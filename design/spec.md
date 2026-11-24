@@ -921,7 +921,14 @@ The name was checked on both sites on 11 November 2026 and was free.
 
 ## Open points
 
-All design questions are decided. These points can only be answered while building.
+One design question is open and must be decided before the v0.3 plan is written. The other points can only be answered while building.
+
+**To decide**
+
+- [ ] Whether Scoreline shows the TAB list where vanilla hides it (before the v0.3 plan). Vanilla 26.3 (`Hud.extractTabList`) draws no TAB list while TAB is held if the game runs its own server (singleplayer, or the host of a LAN world), at most one player is listed, and no scoreboard objective is shown in the list slot. So a player alone in a singleplayer world never sees the columns. Options:
+  - Keep vanilla's rule: the list, and with it the columns, stay hidden when playing alone. Then the client should also not ask for stats while the list is hidden: today it asks whenever TAB is held and the server has the mod, also in a lone singleplayer world.
+  - Show the list with Scoreline's columns whenever the server sent a hello, also alone. That changes a vanilla behaviour, so the TAB overlay section's rule "Fallback: … the vanilla TAB list is shown untouched" and "Kept from vanilla" need a sentence on it. It also means a mixin into the decision in `Hud`, not only into the renderer.
+  - Make it a setting (from v0.4, when settings arrive), with one of the two above as the default for v0.3.
 
 **To verify technically**
 
