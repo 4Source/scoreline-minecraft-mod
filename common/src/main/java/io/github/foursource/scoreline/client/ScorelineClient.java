@@ -3,25 +3,35 @@ package io.github.foursource.scoreline.client;
 import java.util.List;
 
 import io.github.foursource.scoreline.ScorelineCommon;
-import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.RequestTimer;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
-import io.github.foursource.scoreline.net.payload.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 
 /**
- * The client side of the protocol: asks the server for stats while TAB is held and logs the answers.
+ * The client side of the protocol: asks the server for stats while the TAB view is shown, and keeps the answers for it.
  * <p>
- * One instance lives as long as the game client and is reused across servers; {@link #onDisconnect()} resets it between them. The loader module forwards its events here, and every method runs on the
- * client thread. In v0.2 the answers are only logged; the TAB overlay that shows them follows in v0.3.
+ * One instance lives as long as the game client and is reused across servers; {@link #onDisconnect()} resets it between them. The loader module forwards its tick and network events here, and the TAB
+ * view reports each frame it draws. Every method runs on the client thread, which both ticks and draws, so the state needs no synchronization.
  */
 public class ScorelineClient {
+    /** The stats every request asks for: those of the columns, built once so a request allocates no new list. */
+    private static final List<String> REQUEST_STAT_IDS = StatColumn.FIXED.stream().map(StatColumn::statId).toList();
+
     /** Decides when a request is sent; knows whether the current server has the mod. */
     private final RequestTimer requestTimer;
 
     /** The connection to the server. */
     private final ServerConnection connection;
+
+    /** The latest values the server sent; read by the TAB view. */
+    private final ClientStats stats;
+
+    /** Whether the TAB view drew a frame since the last tick. Vanilla decides when the list shows, so a drawn frame is the client's only sign that it is shown. */
+    private boolean drawnSinceLastTick;
+
+    /** Whether the TAB view was drawn during the tick before the last one; tells a frame that opens the list from one that continues it. */
+    private boolean drawnDuringPreviousTick;
 
     /**
      * Creates the client side with no server known yet, so nothing is sent before a hello arrives.
@@ -31,10 +41,11 @@ public class ScorelineClient {
     public ScorelineClient(ServerConnection connection) {
         this.requestTimer = new RequestTimer();
         this.connection = connection;
+        this.stats = new ClientStats();
     }
 
     /**
-     * Handles the server's hello: from now on, requests may be sent while TAB is held.
+     * Handles the server's hello: from now on, requests may be sent while the TAB view is shown, and the view shows stat columns.
      *
      * @param hello the hello the server sent at login
      */
@@ -44,43 +55,84 @@ public class ScorelineClient {
     }
 
     /**
-     * Forgets the server, so the next one starts without a hello. Safe to call after leaving a server without the mod.
+     * Forgets the server, its values and whether the view was shown, so the next server starts without a hello and with an empty list. Safe to call after leaving a server without the mod.
      */
     public void onDisconnect() {
         requestTimer.onDisconnect();
+        stats.clear();
+        drawnSinceLastTick = false;
+        drawnDuringPreviousTick = false;
     }
 
     /**
-     * Sends a request for playtime and deaths when the timer says one is due. Called every client tick, also in the main menu.
+     * Sends a request for the columns' stats when the TAB view is shown and the timer says one is due. Called every client tick, also in the main menu.
+     * <p>
+     * "Shown" means the view drew a frame since the last tick. The flags are moved on before anything else, also without a connection, so a frame drawn on one server cannot count on the next.
      *
-     * @param playerListKeyDown whether the player-list key (TAB by default) is held; passed in so the key state stays with the caller
      * @param nowMillis the current time in milliseconds; passed in so the time source stays with the caller
      */
-    public void onTick(boolean playerListKeyDown, long nowMillis) {
+    public void onTick(long nowMillis) {
+        // Move the frame flags on to this tick first, whatever happens below
+        boolean shown = drawnSinceLastTick;
+        drawnDuringPreviousTick = shown;
+        drawnSinceLastTick = false;
+
         // No connection, or a server without the mod: there is nobody to ask
         if (!connection.checkServerHasChannel(StatsRequestPayload.TYPE)) {
             return;
         }
-        if (requestTimer.shouldSend(playerListKeyDown, nowMillis)) {
-            connection.sendToServer(new StatsRequestPayload(List.of(Protocol.PLAY_TIME, Protocol.DEATHS)));
+
+        // The timer treats "shown" as it treated "TAB held" before: a new showing asks at once, a continued one once per interval
+        if (requestTimer.shouldSend(shown, nowMillis)) {
+            connection.sendToServer(new StatsRequestPayload(REQUEST_STAT_IDS));
         }
     }
 
     /**
-     * Handles the server's stats_response: Logs the stats the server sent, one line per player.
+     * Handles the server's stats_response: keeps its values for the TAB view and writes one DEBUG line.
+     * <p>
+     * A response without a hello is dropped: it is a late answer from the server the client just left, and its values must not appear on the next one.
      *
      * @param response the server's answer: one row per online player, with one value per stat ID
      */
     public void onStatsResponse(StatsResponsePayload response) {
-        for (int playerIndex = 0; playerIndex < response.players().size(); playerIndex++) {
-            PlayerStats playerStats = response.players().get(playerIndex);
-            StringBuilder line = new StringBuilder("Client received: stats_response uuid=");
-            line.append(playerStats.player());
-            // The payload guarantees one value per stat ID, in the same order
-            for (int statIndex = 0; statIndex < response.statIds().size(); statIndex++) {
-                line.append(' ').append(response.statIds().get(statIndex)).append('=').append(playerStats.values().get(statIndex));
-            }
-            ScorelineCommon.PAYLOAD_LOG.debug(line.toString());
+        ScorelineCommon.PAYLOAD_LOG.debug("Client received: stats_response statIds={} players={}", response.statIds(), response.players().size());
+        // Logged before the check, so a dropped late answer still shows up in the log
+        if (!requestTimer.hasHello()) {
+            return;
         }
+
+        stats.onResponse(response);
+    }
+
+    /**
+     * Whether the current server sent a valid hello, so it has Scoreline: the TAB view shows stat columns only then.
+     *
+     * @return {@code true} between a valid hello and the next disconnect
+     */
+    public boolean hasServerHello() {
+        return requestTimer.hasHello();
+    }
+
+    /**
+     * Records that the TAB view drew a frame, so the next tick knows the list is shown. Called by the view on every frame it draws, which is more often than the client ticks.
+     *
+     * @return {@code true} if this frame opens the list: nothing was drawn during the previous tick or since the last one. The view then starts its hearts afresh, as vanilla does when its list opens
+     */
+    public boolean onTabViewDrawn() {
+        // Decided before the flag is set, or every frame would look like a continued showing
+        boolean result = !drawnDuringPreviousTick && !drawnSinceLastTick;
+        drawnSinceLastTick = true;
+
+        return result;
+    }
+
+    /**
+     * The latest values the server sent, for the TAB view.
+     *
+     * @return the table; always the same instance, cleared on disconnect
+     */
+    public ClientStats getStats() {
+        return stats;
     }
 }
