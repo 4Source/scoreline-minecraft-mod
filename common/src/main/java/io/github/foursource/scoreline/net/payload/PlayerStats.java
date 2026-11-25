@@ -26,7 +26,7 @@ public record PlayerStats(UUID player, List<Long> values) {
     public static final StreamCodec<ByteBuf, PlayerStats> STREAM_CODEC = StreamCodec.composite(
             // The player's UUID: two longs, most significant first.
             UUIDUtil.STREAM_CODEC, PlayerStats::player,
-            // The values: a VarInt count (at most MAX_STAT_IDS), then one VarLong per value. Long, because play time in ticks exceeds Integer.MAX_VALUE after about three years of playing.
+            // The values: a VarInt count (at most MAX_STAT_IDS), then one VarLong per value. Long, because mods' stats may exceed Integer.MAX_VALUE; Minecraft's own stats stop counting there.
             ByteBufCodecs.VAR_LONG.apply(ByteBufCodecs.list(Protocol.MAX_STAT_IDS)), PlayerStats::values,
             // Decoding builds the entry from the UUID and the values.
             PlayerStats::new);
