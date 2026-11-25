@@ -33,3 +33,6 @@ CLAUDE.md
 
 # Jazzer's generated corpus (found crashing inputs go to src/test/resources and are committed)
 .cifuzz-corpus/
+
+# Brainstorming sketches from Claude sessions
+.superpowers/
