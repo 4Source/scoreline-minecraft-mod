@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" height="300" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="720" height="300" fill="#ffffff"/>
+<line x1="70" x2="88" y1="20" y2="20" stroke="#2a78d6" stroke-width="2.5" stroke-dasharray=""/>
+<text x="94.0" y="24.0" font-size="12" fill="#24292f" text-anchor="start" >value passed to update</text>
+<line x1="276.4" x2="294.4" y1="20" y2="20" stroke="#eb6834" stroke-width="2.5" stroke-dasharray="7 4"/>
+<text x="300.4" y="24.0" font-size="12" fill="#24292f" text-anchor="start" >displayedValue()</text>
+<rect x="439.59999999999997" y="15" width="10" height="10" rx="2" fill="#1baf7a"/>
+<text x="463.6" y="24.0" font-size="12" fill="#24292f" text-anchor="start" >isBlinking(tick)</text>
+<line x1="70" x2="700" y1="140.6" y2="140.6" stroke="#d0d7de"/>
+<text x="62.0" y="144.6" font-size="12" fill="#6e7781" text-anchor="end" >14</text>
+<line x1="70" x2="700" y1="67.2" y2="67.2" stroke="#d0d7de"/>
+<text x="62.0" y="71.2" font-size="12" fill="#6e7781" text-anchor="end" >20</text>
+<path d="M70.0,67.2 H74.3 V67.2 H78.7 V67.2 H83.0 V67.2 H87.4 V67.2 H91.7 V67.2 H96.1 V67.2 H100.4 V67.2 H104.8 V67.2 H109.1 V67.2 H113.4 V140.6 H117.8 V140.6 H122.1 V140.6 H126.5 V140.6 H130.8 V140.6 H135.2 V140.6 H139.5 V140.6 H143.9 V140.6 H148.2 V140.6 H152.6 V140.6 H156.9 V140.6 H161.2 V140.6 H165.6 V140.6 H169.9 V140.6 H174.3 V140.6 H178.6 V140.6 H183.0 V140.6 H187.3 V140.6 H191.7 V140.6 H196.0 V140.6 H200.3 V140.6 H204.7 V140.6 H209.0 V140.6 H213.4 V140.6 H217.7 V140.6 H222.1 V140.6 H226.4 V140.6 H230.8 V140.6 H235.1 V140.6 H239.4 V140.6 H243.8 V140.6 H248.1 V140.6 H252.5 V140.6 H256.8 V140.6 H261.2 V140.6 H265.5 V140.6 H269.9 V140.6 H274.2 V140.6 H278.6 V140.6 H282.9 V140.6 H287.2 V140.6 H291.6 V140.6 H295.9 V140.6 H300.3 V140.6 H304.6 V140.6 H309.0 V140.6 H313.3 V140.6 H317.7 V140.6 H322.0 V140.6 H326.3 V140.6 H330.7 V140.6 H335.0 V140.6 H339.4 V140.6 H343.7 V140.6 H348.1 V140.6 H352.4 V140.6 H356.8 V140.6 H361.1 V140.6 H365.4 V140.6 H369.8 V140.6 H374.1 V140.6 H378.5 V140.6 H382.8 V140.6 H387.2 V140.6 H391.5 V140.6 H395.9 V140.6 H400.2 V140.6 H404.6 V140.6 H408.9 V140.6 H413.2 V140.6 H417.6 V140.6 H421.9 V140.6 H426.3 V140.6 H430.6 V140.6 H435.0 V140.6 H439.3 V140.6 H443.7 V140.6 H448.0 V140.6 H452.3 V140.6 H456.7 V140.6 H461.0 V140.6 H465.4 V140.6 H469.7 V140.6 H474.1 V140.6 H478.4 V140.6 H482.8 V140.6 H487.1 V140.6 H491.4 V140.6 H495.8 V140.6 H500.1 V140.6 H504.5 V140.6 H508.8 V140.6 H513.2 V140.6 H517.5 V140.6 H521.9 V140.6 H526.2 V140.6 H530.6 V140.6 H534.9 V140.6 H539.2 V140.6 H543.6 V140.6 H547.9 V67.2 H552.3 V67.2 H556.6 V67.2 H561.0 V67.2 H565.3 V67.2 H569.7 V67.2 H574.0 V67.2 H578.3 V67.2 H582.7 V67.2 H587.0 V67.2 H591.4 V67.2 H595.7 V67.2 H600.1 V67.2 H604.4 V67.2 H608.8 V67.2 H613.1 V67.2 H617.4 V67.2 H621.8 V67.2 H626.1 V67.2 H630.5 V67.2 H634.8 V67.2 H639.2 V67.2 H643.5 V67.2 H647.9 V67.2 H652.2 V67.2 H656.6 V67.2 H660.9 V67.2 H665.2 V67.2 H669.6 V67.2 H673.9 V67.2 H678.3 V67.2 H682.6 V67.2 H687.0 V67.2 H691.3 V67.2 H695.7 V67.2 H700.0 V67.2" fill="none" stroke="#2a78d6" stroke-width="2.5" stroke-dasharray=""/>
+<path d="M70.0,67.2 H74.3 V67.2 H78.7 V67.2 H83.0 V67.2 H87.4 V67.2 H91.7 V67.2 H96.1 V67.2 H100.4 V67.2 H104.8 V67.2 H109.1 V67.2 H113.4 V67.2 H117.8 V67.2 H122.1 V67.2 H126.5 V67.2 H130.8 V67.2 H135.2 V67.2 H139.5 V67.2 H143.9 V67.2 H148.2 V67.2 H152.6 V67.2 H156.9 V67.2 H161.2 V67.2 H165.6 V67.2 H169.9 V67.2 H174.3 V67.2 H178.6 V67.2 H183.0 V67.2 H187.3 V67.2 H191.7 V67.2 H196.0 V67.2 H200.3 V67.2 H204.7 V140.6 H209.0 V140.6 H213.4 V140.6 H217.7 V140.6 H222.1 V140.6 H226.4 V140.6 H230.8 V140.6 H235.1 V140.6 H239.4 V140.6 H243.8 V140.6 H248.1 V140.6 H252.5 V140.6 H256.8 V140.6 H261.2 V140.6 H265.5 V140.6 H269.9 V140.6 H274.2 V140.6 H278.6 V140.6 H282.9 V140.6 H287.2 V140.6 H291.6 V140.6 H295.9 V140.6 H300.3 V140.6 H304.6 V140.6 H309.0 V140.6 H313.3 V140.6 H317.7 V140.6 H322.0 V140.6 H326.3 V140.6 H330.7 V140.6 H335.0 V140.6 H339.4 V140.6 H343.7 V140.6 H348.1 V140.6 H352.4 V140.6 H356.8 V140.6 H361.1 V140.6 H365.4 V140.6 H369.8 V140.6 H374.1 V140.6 H378.5 V140.6 H382.8 V140.6 H387.2 V140.6 H391.5 V140.6 H395.9 V140.6 H400.2 V140.6 H404.6 V140.6 H408.9 V140.6 H413.2 V140.6 H417.6 V140.6 H421.9 V140.6 H426.3 V140.6 H430.6 V140.6 H435.0 V140.6 H439.3 V140.6 H443.7 V140.6 H448.0 V140.6 H452.3 V140.6 H456.7 V140.6 H461.0 V140.6 H465.4 V140.6 H469.7 V140.6 H474.1 V140.6 H478.4 V140.6 H482.8 V140.6 H487.1 V140.6 H491.4 V140.6 H495.8 V140.6 H500.1 V140.6 H504.5 V140.6 H508.8 V140.6 H513.2 V140.6 H517.5 V140.6 H521.9 V140.6 H526.2 V140.6 H530.6 V140.6 H534.9 V140.6 H539.2 V140.6 H543.6 V140.6 H547.9 V140.6 H552.3 V140.6 H556.6 V140.6 H561.0 V140.6 H565.3 V140.6 H569.7 V140.6 H574.0 V140.6 H578.3 V140.6 H582.7 V140.6 H587.0 V140.6 H591.4 V140.6 H595.7 V140.6 H600.1 V140.6 H604.4 V140.6 H608.8 V140.6 H613.1 V140.6 H617.4 V140.6 H621.8 V140.6 H626.1 V140.6 H630.5 V140.6 H634.8 V140.6 H639.2 V67.2 H643.5 V67.2 H647.9 V67.2 H652.2 V67.2 H656.6 V67.2 H660.9 V67.2 H665.2 V67.2 H669.6 V67.2 H673.9 V67.2 H678.3 V67.2 H682.6 V67.2 H687.0 V67.2 H691.3 V67.2 H695.7 V67.2 H700.0 V67.2" fill="none" stroke="#eb6834" stroke-width="2.5" stroke-dasharray="7 4"/>
+<text x="62.0" y="210.0" font-size="12" fill="#6e7781" text-anchor="end" >blink</text>
+<rect x="70" y="195" width="630" height="22" fill="#f0f2f4"/>
+<rect x="126.5" y="195" width="3.7" height="22" fill="#1baf7a"/>
+<rect x="130.8" y="195" width="3.7" height="22" fill="#1baf7a"/>
+<rect x="135.2" y="195" width="3.7" height="22" fill="#1baf7a"/>
+<rect x="152.6" y="195" width="3.7" height="22" fill="#1baf7a"/>
+<rect x="156.9" y="195" width="3.7" height="22" fill="#1baf7a"/>
+<rect x="161.2" y="195" width="3.7" height="22" fill="#1baf7a"/>
+<rect x="178.6" y="195" width="3.7" height="22" fill="#1baf7a"/>
+<rect x="183.0" y="195" width="3.7" height="22" fill="#1baf7a"/>
+<rect x="187.3" y="195" width="3.7" height="22" fill="#1baf7a"/>
+<rect x="547.9" y="195" width="3.7" height="22" fill="#1baf7a"/>
+<rect x="552.3" y="195" width="3.7" height="22" fill="#1baf7a"/>
+<rect x="569.7" y="195" width="3.7" height="22" fill="#1baf7a"/>
+<rect x="574.0" y="195" width="3.7" height="22" fill="#1baf7a"/>
+<rect x="578.3" y="195" width="3.7" height="22" fill="#1baf7a"/>
+<line x1="113.4" x2="113.4" y1="49" y2="223" stroke="#6e7781" stroke-dasharray="2 3"/>
+<text x="113.4" y="235.0" font-size="11" fill="#6e7781" text-anchor="middle" >100</text>
+<line x1="126.5" x2="126.5" y1="49" y2="237" stroke="#6e7781" stroke-dasharray="2 3"/>
+<text x="126.5" y="251.0" font-size="11" fill="#6e7781" text-anchor="middle" >103</text>
+<line x1="200.3" x2="200.3" y1="49" y2="223" stroke="#6e7781" stroke-dasharray="2 3"/>
+<text x="200.3" y="235.0" font-size="11" fill="#6e7781" text-anchor="middle" >120</text>
+<line x1="204.7" x2="204.7" y1="49" y2="237" stroke="#6e7781" stroke-dasharray="2 3"/>
+<text x="204.7" y="251.0" font-size="11" fill="#6e7781" text-anchor="middle" >121</text>
+<line x1="547.9" x2="547.9" y1="49" y2="223" stroke="#6e7781" stroke-dasharray="2 3"/>
+<text x="547.9" y="235.0" font-size="11" fill="#6e7781" text-anchor="middle" >200</text>
+<line x1="569.7" x2="569.7" y1="49" y2="237" stroke="#6e7781" stroke-dasharray="2 3"/>
+<text x="569.7" y="251.0" font-size="11" fill="#6e7781" text-anchor="middle" >205</text>
+<line x1="591.4" x2="591.4" y1="49" y2="223" stroke="#6e7781" stroke-dasharray="2 3"/>
+<text x="591.4" y="235.0" font-size="11" fill="#6e7781" text-anchor="middle" >210</text>
+<line x1="639.2" x2="639.2" y1="49" y2="237" stroke="#6e7781" stroke-dasharray="2 3"/>
+<text x="639.2" y="251.0" font-size="11" fill="#6e7781" text-anchor="middle" >221</text>
+<text x="117.4" y="43.0" font-size="12" fill="#24292f" text-anchor="start" >drop: blink until 120</text>
+<text x="551.9" y="43.0" font-size="12" fill="#24292f" text-anchor="start" >rise: blink until 210</text>
+<text x="385.0" y="275.0" font-size="12" fill="#6e7781" text-anchor="middle" >tick (update called every tick)</text>
+</svg>
