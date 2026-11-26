@@ -185,6 +185,7 @@ def hotRoots = [
     'io.github.foursource.scoreline.client.ScorelineClient#onTick',
     'io.github.foursource.scoreline.client.ScorelineClient#onHello',
     'io.github.foursource.scoreline.client.ScorelineClient#onStatsResponse',
+    'io.github.foursource.scoreline.client.tabview.TabListLayout#compute',
     'io.github.foursource.scoreline.server.ScorelineServer#onStatsRequest',
     'io.github.foursource.scoreline.net.payload.HelloPayload#STREAM_CODEC',
     'io.github.foursource.scoreline.net.payload.StatsRequestPayload#STREAM_CODEC',

@@ -1,0 +1,466 @@
+package io.github.foursource.scoreline.client.tabview;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Collections;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+public class TabListLayoutTest {
+    /**
+     * The test's input, starting from the defaults all tests share: screen 427 × 240, no header or footer, heads shown, names 40 px, objective 0, two stat columns with values 30 px and headers 40 px,
+     * metrics 48 / 48 / 24. A slot is then {@code 9 + 40 + 0 + 2 × (8 + 48) + 13} = 174 px and the room holds 20 rows. A test changes only the fields its case is about.
+     */
+    private static final class Input {
+        int screenWidth = 427;
+        int screenHeight = 240;
+        int headerHeight = 0;
+        int footerHeight = 0;
+        boolean showHeads = true;
+        int players = 1;
+        int nameWidth = 40;
+        int objectiveWidth = 0;
+        List<Integer> valueWidths = List.of(30, 30);
+        List<Integer> headerWidths = List.of(40, 40);
+        LayoutMetrics metrics = new LayoutMetrics(48, 48, 24);
+        int firstPlayer = 0;
+        /** Rows to use instead of {@link #players} copies of the same row, for cases where the players differ. */
+        List<RowWidths> rows = null;
+
+        /** The layout for these fields. */
+        TabListLayout compute() {
+            List<RowWidths> actualRows = rows != null ? rows : Collections.nCopies(players, new RowWidths(nameWidth, objectiveWidth, valueWidths));
+            return TabListLayout.compute(new LayoutInput(screenWidth, screenHeight, headerHeight, footerHeight, showHeads, actualRows, headerWidths, metrics, firstPlayer));
+        }
+    }
+
+    /** The layout for the defaults with the given number of players. */
+    private static TabListLayout players(int players) {
+        Input input = new Input();
+        input.players = players;
+        return input.compute();
+    }
+
+    /** The narrowest screen (320 wide, so a slot may be 270 px) with long names, an objective and four stat columns with the given values, as in T-254, T-255 and T-292. */
+    private static Input narrowScreen(int nameWidth, int objectiveWidth, List<Integer> valueWidths) {
+        Input input = new Input();
+        input.screenWidth = 320;
+        input.players = 3;
+        input.nameWidth = nameWidth;
+        input.objectiveWidth = objectiveWidth;
+        input.valueWidths = valueWidths;
+        input.headerWidths = Collections.nCopies(valueWidths.size(), 40);
+        return input;
+    }
+
+    /**
+     * Bug: starter: off-by-one in rows, or a gap or the ping width miscounted
+     */
+    @Test
+    void t247_onePlayer() {
+        TabListLayout layout = new Input().compute();
+
+        assertAll(() -> assertEquals(1, layout.rowCount(), "rowCount"), () -> assertEquals(1, layout.shownPlayers(), "shownPlayers"), () -> assertEquals(0, layout.morePlayers(), "morePlayers"),
+                () -> assertTrue(layout.showsHeads(), "showsHeads"), () -> assertEquals(9, layout.headWidth(), "headWidth"),
+                () -> assertEquals(9 + 40 + 0 + 2 * (8 + 48) + 13, layout.slotWidth(), "slotWidth"), () -> assertEquals(10, layout.headerRowTop(), "headerRowTop"),
+                () -> assertEquals(10 + 9, layout.top(), "top"));
+    }
+
+    /**
+     * Bug: rows not {@code min(players, most rows)}, so the list has empty rows or runs past 20
+     */
+    @Test
+    void t248_rowsUpToTwenty() {
+        assertAll(() -> assertEquals(19, players(19).rowCount(), "19 players: rowCount"), () -> assertEquals(20, players(20).rowCount(), "20 players: rowCount"),
+                () -> assertEquals(20, players(21).rowCount(), "21 players: rowCount"));
+    }
+
+    /**
+     * Bug: the "+N more" row counted as a player
+     */
+    @Test
+    void t250_morePlayersThanFit() {
+        TabListLayout layout = players(50);
+
+        assertAll(() -> assertEquals(20, layout.rowCount(), "rowCount"), () -> assertEquals(19, layout.shownPlayers(), "shownPlayers"),
+                () -> assertEquals(50 - 19, layout.morePlayers(), "morePlayers"));
+    }
+
+    /**
+     * Bug: rows ignore the screen height
+     */
+    @Test
+    void t251_rowsFollowScreenHeight() {
+        Input input = new Input();
+        input.screenHeight = 120;
+        input.players = 15;
+        TabListLayout layout = input.compute();
+
+        // Most rows: (120 - 10 - 9) / 9 = 11, so 10 players and "+5 more".
+        assertAll(() -> assertEquals(11, layout.rowCount(), "rowCount"), () -> assertEquals(10, layout.shownPlayers(), "shownPlayers"),
+                () -> assertEquals(15 - 10, layout.morePlayers(), "morePlayers"));
+    }
+
+    /**
+     * Bug: header, footer or their 1-pixel gaps not taken from the room
+     */
+    @Test
+    void t252_headerAndFooterTakeRoom() {
+        // Most rows: (240 - 10 - (27 + 1) - (14 + 1) - 9) / 9 = 178 / 9 = 19, 2 px short of 20, so a missed 1-pixel gap gives 20.
+        Input nineteen = new Input();
+        nineteen.headerHeight = 27;
+        nineteen.footerHeight = 14;
+        nineteen.players = 19;
+        TabListLayout one = nineteen.compute();
+        Input twenty = new Input();
+        twenty.headerHeight = 27;
+        twenty.footerHeight = 14;
+        twenty.players = 20;
+        TabListLayout two = twenty.compute();
+
+        assertAll(() -> assertEquals(19, one.rowCount(), "19 players: rowCount"), () -> assertEquals(19, one.shownPlayers(), "19 players: shownPlayers"),
+                () -> assertEquals(19, two.rowCount(), "20 players: rowCount"), () -> assertEquals(18, two.shownPlayers(), "20 players: shownPlayers"),
+                () -> assertEquals(20 - 18, two.morePlayers(), "20 players: morePlayers"));
+    }
+
+    /** The narrowest screen with two rows: one with a 40 px name and one with the given longest name, as in T-253. */
+    private static TabListLayout longestName(int longestName) {
+        Input input = new Input();
+        input.screenWidth = 320;
+        input.rows = List.of(new RowWidths(40, 0, List.of(30, 30)), new RowWidths(longestName, 0, List.of(30, 30)));
+        return input.compute();
+    }
+
+    /**
+     * Bug: name not shortened, shortened further than needed, or a slot of exactly the width shrunk
+     */
+    @Test
+    void t253_longNameShrinksToFit() {
+        // The slot may be 320 - 50 = 270 px wide; the rest of the slot takes 9 + 2 × (8 + 48) + 13 = 134.
+        TabListLayout layout = longestName(400);
+
+        assertAll(() -> assertEquals(270 - (9 + 2 * (8 + 48) + 13), layout.nameWidth(), "names 400: nameWidth"), () -> assertEquals(List.of(48, 48), layout.statWidths(), "names 400: statWidths"),
+                () -> assertEquals(136, longestName(137).nameWidth(), "names 137: nameWidth"), () -> assertEquals(136, longestName(136).nameWidth(), "names 136: nameWidth"));
+    }
+
+    /**
+     * Bug: columns dropped before narrowing, or freed room given to names before the stat columns
+     */
+    @Test
+    void t254_statColumnsNarrowBeforeDropping() {
+        TabListLayout layout = narrowScreen(400, 64, List.of(20, 20, 20, 20)).compute();
+
+        // Names at 48: 9 + 48 + 64 + 4 × (8 + 48) + 13 = 358 > 270; narrowed to max(20, 24) = 24: 9 + 48 + 64 + 4 × 32 + 13 = 262 fits.
+        // The 8 px left widen the first column back toward 48.
+        assertAll(() -> assertEquals(List.of(24 + 8, 24, 24, 24), layout.statWidths(), "statWidths"), () -> assertEquals(48, layout.nameWidth(), "nameWidth"),
+                () -> assertEquals(64, layout.objectiveWidth(), "objectiveWidth"));
+    }
+
+    /**
+     * Bug: wrong side dropped, the slot still too wide, or freed room not given back to names
+     */
+    @Test
+    void t255_statColumnsDroppedFromTheRight() {
+        TabListLayout layout = narrowScreen(400, 80, List.of(60, 61, 62, 63)).compute();
+
+        // Narrowing changes nothing; four columns need 428, three 357, two 287, one 9 + 48 + 80 + 68 + 13 = 218 <= 270. The values differ, so the test sees which column is kept.
+        assertAll(() -> assertEquals(List.of(60), layout.statWidths(), "statWidths"), () -> assertEquals(48 + (270 - 218), layout.nameWidth(), "nameWidth"),
+                () -> assertEquals(270, layout.slotWidth(), "slotWidth"));
+    }
+
+    /**
+     * Bug: header row drawn on a server without the mod, or its row of room still taken
+     */
+    @Test
+    void t256_noStatColumnsNoHeaderRow() {
+        Input input = new Input();
+        input.valueWidths = List.of();
+        input.headerWidths = List.of();
+        TabListLayout layout = input.compute();
+        input.screenHeight = 118;
+        input.players = 12;
+        TabListLayout short12 = input.compute();
+
+        assertAll(() -> assertEquals(-1, layout.headerRowTop(), "headerRowTop"), () -> assertEquals(10, layout.top(), "top"), () -> assertEquals(List.of(), layout.statWidths(), "statWidths"),
+                () -> assertEquals((118 - 10) / 9, short12.rowCount(), "height 118, 12 players: rowCount"), () -> assertEquals(12, short12.shownPlayers(), "height 118, 12 players: shownPlayers"));
+    }
+
+    /**
+     * Bug: division by zero rows
+     */
+    @Test
+    void t257_noPlayers() {
+        TabListLayout layout = players(0);
+
+        assertAll(() -> assertEquals(0, layout.shownPlayers(), "shownPlayers"), () -> assertEquals(0, layout.morePlayers(), "morePlayers"));
+    }
+
+    /**
+     * Bug: 0 rows when the room is smaller than one row
+     */
+    @Test
+    void t258_atLeastOneRow() {
+        Input input = new Input();
+        input.headerHeight = 215;
+        input.players = 30;
+        TabListLayout layout = input.compute();
+
+        // Room: 240 - 10 - (215 + 1) - 9 = 5 px, less than one row; still 1 row, which shows "+30 more".
+        assertAll(() -> assertEquals(1, layout.rowCount(), "rowCount"), () -> assertEquals(0, layout.shownPlayers(), "shownPlayers"), () -> assertEquals(30, layout.morePlayers(), "morePlayers"));
+    }
+
+    /**
+     * Bug: first player ignored, so later scrolling needs a redesign; or the players before it counted as "more"
+     */
+    @Test
+    void t259_startsAtFirstPlayer() {
+        Input thirty = new Input();
+        thirty.players = 30;
+        thirty.firstPlayer = 10;
+        TabListLayout fits = thirty.compute();
+        Input twentyFive = new Input();
+        twentyFive.players = 25;
+        twentyFive.firstPlayer = 10;
+        TabListLayout fewer = twentyFive.compute();
+        Input hundred = new Input();
+        hundred.players = 100;
+        hundred.firstPlayer = 10;
+        TabListLayout overflows = hundred.compute();
+
+        // Room for 20: the 20 players from the 11th on all fit; with 25, the first player moves back to 25 - 20 = 5 so the list stays full; of 90 from the 11th on, 19 are shown.
+        assertAll(() -> assertEquals(20, fits.shownPlayers(), "30 players: shownPlayers"), () -> assertEquals(0, fits.morePlayers(), "30 players: morePlayers"),
+                () -> assertEquals(10, fits.firstPlayer(), "30 players: firstPlayer"), () -> assertEquals(25 - 20, fewer.firstPlayer(), "25 players: firstPlayer"),
+                () -> assertEquals(20, fewer.rowCount(), "25 players: rowCount"), () -> assertEquals(20, fewer.shownPlayers(), "25 players: shownPlayers"),
+                () -> assertEquals(0, fewer.morePlayers(), "25 players: morePlayers"), () -> assertEquals(19, overflows.shownPlayers(), "100 players: shownPlayers"),
+                () -> assertEquals(100 - 10 - 19, overflows.morePlayers(), "100 players: morePlayers"));
+    }
+
+    /**
+     * Bug: a header scrolls although the screen has room for it
+     */
+    @Test
+    void t260_headerWidensColumnWhenThereIsRoom() {
+        Input input = new Input();
+        input.headerWidths = List.of(70, 70);
+        TabListLayout layout = input.compute();
+
+        // 9 + 40 + 2 × (8 + 70) + 13 = 218 fits the 377 px easily, so the headers need not scroll.
+        assertEquals(List.of(70, 70), layout.statWidths());
+    }
+
+    /**
+     * Bug: list not centred
+     */
+    @Test
+    void t283_listIsCentred() {
+        assertEquals((427 - 174) / 2, players(1).left());
+    }
+
+    /**
+     * Bug: head width counted on offline-mode servers, which draw no heads, so names start after an empty gap
+     */
+    @Test
+    void t284_noHeadsNoHeadWidth() {
+        Input input = new Input();
+        input.showHeads = false;
+        TabListLayout layout = input.compute();
+
+        assertAll(() -> assertFalse(layout.showsHeads(), "showsHeads"), () -> assertEquals(0, layout.headWidth(), "headWidth"), () -> assertEquals(174 - 9, layout.slotWidth(), "slotWidth"),
+                () -> assertEquals((427 - 165) / 2, layout.left(), "left"), () -> assertEquals(layout.left(), layout.nameLeft(), "nameLeft"));
+    }
+
+    /**
+     * Bug: most rows rounded up
+     */
+    @Test
+    void t286_rowsAtTheHeightBoundary() {
+        Input elevenRows = new Input();
+        elevenRows.players = 11;
+        elevenRows.screenHeight = 10 + 9 + 11 * 9;
+        Input tenRows = new Input();
+        tenRows.players = 11;
+        tenRows.screenHeight = 10 + 9 + 11 * 9 - 1;
+        TabListLayout eleven = elevenRows.compute();
+        TabListLayout ten = tenRows.compute();
+
+        assertAll(() -> assertEquals(11, eleven.rowCount(), "height 118: rowCount"), () -> assertEquals(11, eleven.shownPlayers(), "height 118: shownPlayers"),
+                () -> assertEquals(10, ten.rowCount(), "height 117: rowCount"), () -> assertEquals(9, ten.shownPlayers(), "height 117: shownPlayers"),
+                () -> assertEquals(11 - 9, ten.morePlayers(), "height 117: morePlayers"));
+    }
+
+    /**
+     * Bug: "+N more" shown when everyone fits, or it replaces a player who would fit
+     */
+    @Test
+    void t287_moreOnlyWhenPlayersOverflow() {
+        TabListLayout twenty = players(20);
+        TabListLayout twentyOne = players(21);
+
+        assertAll(() -> assertEquals(20, twenty.shownPlayers(), "20 players: shownPlayers"), () -> assertEquals(0, twenty.morePlayers(), "20 players: morePlayers"),
+                () -> assertEquals(19, twentyOne.shownPlayers(), "21 players: shownPlayers"), () -> assertEquals(21 - 19, twentyOne.morePlayers(), "21 players: morePlayers"));
+    }
+
+    /**
+     * Bug: widths taken from the first or last row instead of the widest
+     */
+    @Test
+    void t288_widestOfAllRows() {
+        Input input = new Input();
+        input.rows = List.of(new RowWidths(40, 10, List.of(50, 20)), new RowWidths(30, 25, List.of(20, 60)));
+        TabListLayout layout = input.compute();
+
+        assertAll(() -> assertEquals(40, layout.nameWidth(), "nameWidth"), () -> assertEquals(25, layout.objectiveWidth(), "objectiveWidth"),
+                () -> assertEquals(List.of(50, 60), layout.statWidths(), "statWidths"));
+    }
+
+    /**
+     * Bug: the shrink floor used as a minimum width, or names grown past the widest name
+     */
+    @Test
+    void t289_namesNeverWiderThanTheWidestName() {
+        Input shortNames = new Input();
+        shortNames.nameWidth = 20;
+
+        assertAll(() -> assertEquals(20, shortNames.compute().nameWidth(), "names 20: nameWidth"),
+                () -> assertEquals(70, narrowScreen(70, 80, List.of(60, 61, 62, 63)).compute().nameWidth(), "T-255 with names 70: nameWidth"));
+    }
+
+    /**
+     * Bug: list drawn over the server's header
+     */
+    @Test
+    void t290_listStartsBelowTheServerHeader() {
+        Input input = new Input();
+        input.headerHeight = 27;
+        TabListLayout layout = input.compute();
+
+        assertAll(() -> assertEquals(10 + 27 + 1, layout.headerRowTop(), "headerRowTop"), () -> assertEquals(10 + 27 + 1 + 9, layout.top(), "top"));
+    }
+
+    /**
+     * Bug: slot wider than the screen when the objective alone is too wide, or a header row kept over no stat columns
+     */
+    @Test
+    void t291_objectiveNarrowsLast() {
+        Input input = new Input();
+        input.screenWidth = 320;
+        input.nameWidth = 400;
+        input.objectiveWidth = 300;
+        TabListLayout layout = input.compute();
+
+        assertAll(() -> assertEquals(List.of(), layout.statWidths(), "statWidths"), () -> assertEquals(270 - (9 + 48 + 13), layout.objectiveWidth(), "objectiveWidth"),
+                () -> assertEquals(48, layout.nameWidth(), "nameWidth"), () -> assertEquals(-1, layout.headerRowTop(), "headerRowTop"), () -> assertEquals(10, layout.top(), "top"));
+    }
+
+    /**
+     * Bug: freed room given to names before the stat columns, or the stat columns left narrow
+     */
+    @Test
+    void t292_freedRoomWidensStatColumnsFirst() {
+        TabListLayout layout = narrowScreen(400, 137, List.of(20, 20, 20, 20)).compute();
+
+        // Two narrow columns need 9 + 48 + 137 + 2 × 32 + 13 = 271 > 270, one needs 239. Of the 31 px left, the column takes 24 back to 48 and names the other 7.
+        assertAll(() -> assertEquals(List.of(48), layout.statWidths(), "statWidths"), () -> assertEquals(48 + (31 - 24), layout.nameWidth(), "nameWidth"));
+    }
+
+    /** The layout for the defaults with the given number of players, asked to start at {@code firstPlayer}, as in T-293. */
+    private static TabListLayout scrolledTo(int players, int firstPlayer) {
+        Input input = new Input();
+        input.players = players;
+        input.firstPlayer = firstPlayer;
+        return input.compute();
+    }
+
+    /**
+     * Bug: {@code firstPlayer} not clamped, clamped off by one, or the upper bound negative when the list is shorter than the rows
+     */
+    @Test
+    void t293_firstPlayerIsClamped() {
+        // Room for 20 rows: with 30 players the list is full from 0 to 30 - 20 = 10; with 10 players only 0 keeps it full.
+        assertAll(() -> assertEquals(0, scrolledTo(30, -1).firstPlayer(), "30 players, first -1"), () -> assertEquals(30 - 20, scrolledTo(30, 11).firstPlayer(), "30 players, first 11"),
+                () -> assertEquals(0, scrolledTo(10, 3).firstPlayer(), "10 players, first 3"));
+    }
+
+    /**
+     * Bug: a slot of exactly the width after narrowing counted as too wide, so a column is left out
+     */
+    @Test
+    void t294_exactFitAfterNarrowingKeepsAllColumns() {
+        // Narrowed to 24: 9 + 48 + 72 + 4 × (8 + 24) + 13 = 270, exactly the width.
+        assertEquals(List.of(24, 24, 24, 24), narrowScreen(400, 72, List.of(20, 20, 20, 20)).compute().statWidths());
+    }
+
+    /**
+     * Bug: a part's x off: the head counted twice, the objective or a {@code STAT_GAP} missed or counted twice, a column moved by its own width instead of the one before, or the ping icon off by the
+     * 2 pixels before it
+     */
+    @Test
+    void t297_positionsOfTheSlotsParts() {
+        Input input = new Input();
+        input.objectiveWidth = 20;
+        input.valueWidths = List.of(50, 30);
+        TabListLayout layout = input.compute();
+
+        // Columns of different widths and an objective, so each missed or swapped part moves at least one x.
+        // Slot: 9 + 40 + 20 + (8 + 50) + (8 + 48) + 13 = 196; left: (427 - 196) / 2 = 115.
+        assertAll(() -> assertEquals(List.of(50, 48), layout.statWidths(), "statWidths"), () -> assertEquals(196, layout.slotWidth(), "slotWidth"), () -> assertEquals(115, layout.left(), "left"),
+                () -> assertEquals(115 + 9, layout.nameLeft(), "nameLeft"), () -> assertEquals(124 + 40, layout.objectiveLeft(), "objectiveLeft"),
+                () -> assertEquals(164 + 20 + 8, layout.statLeft(0), "statLeft(0)"), () -> assertEquals(192 + 50 + 8, layout.statLeft(1), "statLeft(1)"),
+                () -> assertEquals(115 + 196 - 11, layout.pingLeft(), "pingLeft"));
+    }
+
+    /**
+     * Bug: the view drawing a column the layout left out, over the ping icon
+     */
+    @Test
+    void t298_statLeftOnlyForShownColumns() {
+        TabListLayout two = new Input().compute();
+        // T-255's layout keeps only the leftmost of four columns.
+        TabListLayout one = narrowScreen(400, 80, List.of(60, 61, 62, 63)).compute();
+
+        assertAll(() -> assertThrows(IndexOutOfBoundsException.class, () -> two.statLeft(-1), "two columns: statLeft(-1)"),
+                () -> assertThrows(IndexOutOfBoundsException.class, () -> two.statLeft(2), "two columns: statLeft(2)"),
+                () -> assertThrows(IndexOutOfBoundsException.class, () -> one.statLeft(1), "one column kept: statLeft(1)"));
+    }
+
+    /**
+     * Bug: rows off by one, a row below the list accepted, or the footer drawn over the last row
+     */
+    @Test
+    void t299_rowAndFooterPositions() {
+        TabListLayout layout = players(21);
+
+        // 20 rows below the header row, so top is 10 + 9 = 19; the last row is "+2 more", in row shownPlayers = 19.
+        assertAll(() -> assertEquals(19, layout.rowTop(0), "rowTop(0)"), () -> assertEquals(19 + 19 * 9, layout.rowTop(layout.shownPlayers()), "rowTop(19)"),
+                () -> assertEquals(19 + 20 * 9 + 1, layout.footerTop(), "footerTop"), () -> assertThrows(IndexOutOfBoundsException.class, () -> layout.rowTop(-1), "rowTop(-1)"),
+                () -> assertThrows(IndexOutOfBoundsException.class, () -> layout.rowTop(20), "rowTop(20)"));
+    }
+
+    /** The narrowest screen with names of the given width and two columns whose headers (70 px) are wider than their values (30 px), as in T-300. */
+    private static TabListLayout wideHeaders(int nameWidth) {
+        Input input = new Input();
+        input.screenWidth = 320;
+        input.nameWidth = nameWidth;
+        input.headerWidths = List.of(70, 70);
+        return input.compute();
+    }
+
+    /**
+     * Bug: headers kept while names shrink, or the room left after the names not given to the headers, or given from the right
+     */
+    @Test
+    void t300_headersGiveWayBeforeNames() {
+        TabListLayout longNames = wideHeaders(400);
+        TabListLayout shortNames = wideHeaders(120);
+
+        // Long names: the headers give way first, then names shrink to 270 - (9 + 2 × (8 + 48) + 13) = 136.
+        // Short names fit at the value width: 9 + 120 + 2 × (8 + 48) + 13 = 254; the 16 px left widen the headers from the left.
+        assertAll(() -> assertEquals(136, longNames.nameWidth(), "names 400: nameWidth"), () -> assertEquals(List.of(48, 48), longNames.statWidths(), "names 400: statWidths"),
+                () -> assertEquals(120, shortNames.nameWidth(), "names 120: nameWidth"), () -> assertEquals(List.of(48 + 16, 48), shortNames.statWidths(), "names 120: statWidths"));
+    }
+}
