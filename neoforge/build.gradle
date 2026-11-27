@@ -22,7 +22,11 @@ neoForge {
         }
         client {
             client()
-            gameDirectory = this.mkdir(this.file('runs/client'))
+            def username = providers.gradleProperty('username').orNull
+            gameDirectory = this.mkdir(this.file(username ? "runs/clients/client-${username}" : 'runs/clients/client-Dev'))
+            if (username) {
+                programArguments.addAll '--username', username
+            }
             logLevel = org.slf4j.event.Level.DEBUG
         }
         data {
@@ -86,6 +90,17 @@ dependencies {
 }
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
+
+// Dev clients are not logged in, so the dev server runs offline and without a whitelist.
+// Written only when missing, so changes made by hand stay.
+tasks.named('runServer') {
+    def properties = file('runs/server/server.properties')
+    doFirst {
+        if (!properties.exists()) {
+            properties.text = 'online-mode=false\nwhite-list=false\n'
+        }
+    }
+}
 
 // JFR refuses to start (and the JVM with it) if the recording's folder does not exist
 tasks.named('runProfileServer') {
