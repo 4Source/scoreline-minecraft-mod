@@ -1,0 +1,385 @@
+package io.github.foursource.scoreline.client.tabview;
+
+import static io.github.foursource.scoreline.net.Protocol.DEATHS;
+import static io.github.foursource.scoreline.net.Protocol.PLAY_TIME;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import io.github.foursource.scoreline.client.FakeServerConnection;
+import io.github.foursource.scoreline.client.ScorelineClient;
+import io.github.foursource.scoreline.client.StatValueFormat;
+import io.github.foursource.scoreline.net.payload.HelloPayload;
+import io.github.foursource.scoreline.net.payload.PlayerStats;
+import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+
+public class TabListStateTest {
+    private static final ListedPlayer A = player(1, "a");
+    private static final ListedPlayer B = player(2, "b");
+    private static final ListedPlayer C = player(3, "c");
+
+    /** Written out rather than read from the class, so a wrong constant shows up here. */
+    private static final String MISSING = "–";
+    /** The stat columns' translation keys, which the fake returns as the headers' texts. */
+    private static final String PLAY_TIME_KEY = "stat.minecraft.play_time";
+    private static final String DEATHS_KEY = "stat.minecraft.deaths";
+
+    private ScorelineClient client;
+    private TabListState state;
+
+    /** A client without a hello yet, and a state with vanilla's order. */
+    @BeforeEach
+    void setUp() {
+        client = new ScorelineClient(new FakeServerConnection());
+        state = new TabListState(client, new VanillaTabListOrder());
+    }
+
+    /** One frame's input with the defaults of the test table; a test changes the fields it needs before {@link #build()}. */
+    private static final class Input {
+        int screenWidth = 427;
+        int screenHeight = 240;
+        List<MeasuredText<String>> serverHeader = List.of();
+        List<MeasuredText<String>> serverFooter = List.of();
+        ObjectiveKind objectiveKind = ObjectiveKind.NONE;
+        List<PlayerEntry<String>> players = List.of(entry(A), entry(B), entry(C));
+        FakeTexts texts = new FakeTexts();
+        long nowMillis = 0;
+        long tick = 0;
+
+        FrameInput<String> build() {
+            return new FrameInput<>(screenWidth, screenHeight, serverHeader, serverFooter, true, objectiveKind, players, texts, new LayoutMetrics(8, 8, 4), 4, nowMillis, tick);
+        }
+    }
+
+    private static ListedPlayer player(long id, String name) {
+        return new ListedPlayer(new UUID(0, id), 0, false, "", name);
+    }
+
+    private static ListedPlayer spectator(ListedPlayer player) {
+        return new ListedPlayer(player.id(), player.tabListOrder(), true, player.teamName(), player.profileName());
+    }
+
+    /** The player's entry with its profile name as display name, 1 px per character, latency 0, health 0 and no number. */
+    private static PlayerEntry<String> entry(ListedPlayer player) {
+        return entry(player, player.profileName().length(), 0, null);
+    }
+
+    private static PlayerEntry<String> entry(ListedPlayer player, int nameWidth, int health, @Nullable MeasuredText<String> number) {
+        return new PlayerEntry<>(player, new MeasuredText<>(player.profileName(), nameWidth), 0, health, number);
+    }
+
+    private static PlayerEntry<String> withLatency(ListedPlayer player, int latencyMillis) {
+        return new PlayerEntry<>(player, new MeasuredText<>(player.profileName(), player.profileName().length()), latencyMillis, 0, null);
+    }
+
+    private static PlayerEntry<String> withHealth(ListedPlayer player, int health) {
+        return entry(player, player.profileName().length(), health, null);
+    }
+
+    /** {@code count} players "p00", "p01", … with UUIDs 1, 2, …, each name {@code nameWidth} px wide. */
+    private static List<PlayerEntry<String>> manyPlayers(int count, int nameWidth) {
+        List<PlayerEntry<String>> players = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            players.add(entry(player(i + 1, String.format("p%02d", i)), nameWidth, 0, null));
+        }
+        return players;
+    }
+
+    private static List<String> profileNames(List<FrameRow<String>> rows) {
+        return rows.stream().map(row -> row.name().text()).toList();
+    }
+
+    /** The one frame of a fresh state for the given player alone, with the given objective. */
+    private TabListFrame<String> onlyFrame(ObjectiveKind kind, PlayerEntry<String> entry) {
+        Input input = new Input();
+        input.objectiveKind = kind;
+        input.players = List.of(entry);
+        return new TabListState(client, new VanillaTabListOrder()).decideFrame(input.build());
+    }
+
+    /** The one row of {@link #onlyFrame}. */
+    private FrameRow<String> onlyRow(ObjectiveKind kind, PlayerEntry<String> entry) {
+        return onlyFrame(kind, entry).rows().getFirst();
+    }
+
+    /** A frame with A alone at the given health and tick, on the shared state. */
+    private FrameRow<String> heartsFrame(int health, long tick) {
+        Input input = new Input();
+        input.objectiveKind = ObjectiveKind.HEARTS;
+        input.players = List.of(withHealth(A, health));
+        input.tick = tick;
+        return state.decideFrame(input.build()).rows().getFirst();
+    }
+
+    /** The row's hearts; fails when the row has another objective. */
+    @SuppressWarnings("unchecked")
+    private static ObjectiveCell.Hearts<String> hearts(FrameRow<String> row) {
+        return assertInstanceOf(ObjectiveCell.Hearts.class, row.objective());
+    }
+
+    /**
+     * Bug: a row built from another player, the ping of another player or a fixed one, stat columns before a hello, or an input value not passed on
+     */
+    @Test
+    void t306_noHelloPassesInputThrough() {
+        Input input = new Input();
+        PlayerEntry<String> a = withLatency(A, 200);
+        input.players = List.of(a);
+        // A line each, so a frame that drops them for empty lists is noticed
+        input.serverHeader = List.of(new MeasuredText<>("header", 6));
+        input.serverFooter = List.of(new MeasuredText<>("footer", 6));
+
+        TabListFrame<String> frame = state.decideFrame(input.build());
+
+        assertEquals(1, frame.rows().size());
+        FrameRow<String> row = frame.rows().getFirst();
+        assertAll(() -> assertEquals(A.id(), row.player(), "player"), () -> assertSame(a.name(), row.name(), "name"), () -> assertFalse(row.isSpectator(), "isSpectator"),
+                () -> assertSame(ObjectiveCell.empty(), row.objective(), "objective"), () -> assertEquals(0, row.objective().width(), "objective width"),
+                () -> assertEquals(List.of(), row.stats(), "stats"), () -> assertEquals(ListSprite.PING_4, row.ping(), "ping"), () -> assertEquals(List.of(), frame.headers(), "headers"),
+                () -> assertEquals(-1, frame.layout().headerRowTop(), "headerRowTop"), () -> assertEquals(427, frame.screenWidth(), "screenWidth"),
+                () -> assertSame(input.serverHeader, frame.serverHeader(), "serverHeader"), () -> assertSame(input.serverFooter, frame.serverFooter(), "serverFooter"));
+    }
+
+    /**
+     * Bug: input order drawn, or the caller's list sorted in place
+     */
+    @Test
+    void t307_rowsSortedInputUntouched() {
+        Input input = new Input();
+        // Mutable, so a sort in place does not throw but changes the caller's order
+        input.players = new ArrayList<>(List.of(entry(C), entry(A), entry(B)));
+
+        TabListFrame<String> frame = state.decideFrame(input.build());
+
+        assertEquals(List.of("a", "b", "c"), profileNames(frame.rows()));
+        assertEquals(List.of("c", "a", "b"), input.players.stream().map(e -> e.player().profileName()).toList());
+    }
+
+    /**
+     * Bug: missing values shown as 0, a new "–" per missing cell, values in the wrong column, a header made from another key, or headers not measured or out of order
+     */
+    @Test
+    void t308_statsAndHeaders() {
+        client.onHello(HelloPayload.current());
+        client.onStatsResponse(new StatsResponsePayload(List.of(PLAY_TIME, DEATHS), List.of(new PlayerStats(A.id(), List.of(72_000L, 3L)))));
+        Input input = new Input();
+        input.players = List.of(entry(A), entry(B));
+        input.texts.withWidth(PLAY_TIME_KEY, 70);
+
+        TabListFrame<String> frame = state.decideFrame(input.build());
+
+        FrameRow<String> a = frame.rows().get(0);
+        FrameRow<String> b = frame.rows().get(1);
+        String playTime = StatValueFormat.TIME.format(72_000);
+        String deaths = StatValueFormat.COUNT.format(3);
+        assertAll(() -> assertEquals(List.of(new MeasuredText<>(playTime, playTime.length()), new MeasuredText<>(deaths, deaths.length())), a.stats(), "A's stats"),
+                () -> assertEquals(List.of(new MeasuredText<>(MISSING, 1), new MeasuredText<>(MISSING, 1)), b.stats(), "B's stats"),
+                () -> assertSame(b.stats().get(0), b.stats().get(1), "one text for every missing cell"), () -> assertEquals(70, frame.layout().statWidths().get(0), "play time column"),
+                () -> assertEquals(List.of(new MeasuredText<>(PLAY_TIME_KEY, 70), new MeasuredText<>(DEATHS_KEY, DEATHS_KEY.length())), frame.headers(), "headers"));
+    }
+
+    /**
+     * Bug: gap or space left out, a blank number format given a column, a missing score drawn, spectators given an objective, or a spectator not marked as one
+     */
+    @Test
+    void t309_objectivePerKind() {
+        MeasuredText<String> number = new MeasuredText<>("n", 20);
+        FrameRow<String> none = onlyRow(ObjectiveKind.NONE, entry(A));
+        TabListFrame<String> integer = onlyFrame(ObjectiveKind.INTEGER, entry(A, 1, 0, number));
+        FrameRow<String> noNumber = onlyRow(ObjectiveKind.INTEGER, entry(A));
+        // A blank number format: vanilla gives it no column
+        FrameRow<String> blankNumber = onlyRow(ObjectiveKind.INTEGER, entry(A, 1, 0, new MeasuredText<>("", 0)));
+        TabListFrame<String> hearts = onlyFrame(ObjectiveKind.HEARTS, entry(A, 1, 20, null));
+        FrameRow<String> spectatorHearts = onlyRow(ObjectiveKind.HEARTS, entry(spectator(A), 1, 20, null));
+        FrameRow<String> spectatorInteger = onlyRow(ObjectiveKind.INTEGER, entry(spectator(A), 1, 0, number));
+
+        assertAll(() -> assertSame(ObjectiveCell.empty(), none.objective(), "NONE"), () -> assertEquals(new ObjectiveCell.Score<>(number, 1 + 4), integer.rows().getFirst().objective(), "INTEGER"),
+                () -> assertEquals(1 + 4 + 20, integer.layout().objectiveWidth(), "INTEGER width"), () -> assertSame(ObjectiveCell.empty(), noNumber.objective(), "INTEGER without a number"),
+                () -> assertSame(ObjectiveCell.empty(), blankNumber.objective(), "INTEGER with a blank number"),
+                () -> assertEquals(new ObjectiveCell.Hearts<>(20, 20, false), hearts.rows().getFirst().objective(), "HEARTS"),
+                () -> assertEquals(1 + 90, hearts.layout().objectiveWidth(), "HEARTS width"), () -> assertSame(ObjectiveCell.empty(), spectatorHearts.objective(), "spectator HEARTS"),
+                () -> assertTrue(spectatorHearts.isSpectator(), "spectator HEARTS isSpectator"), () -> assertSame(ObjectiveCell.empty(), spectatorInteger.objective(), "spectator INTEGER"),
+                () -> assertTrue(spectatorInteger.isSpectator(), "spectator INTEGER isSpectator"));
+    }
+
+    /**
+     * Bug: a new HealthBlink every frame, so a drop never blinks, or the tick not passed
+     */
+    @Test
+    void t310_heartsBlinkAcrossFrames() {
+        HealthBlink expected = new HealthBlink(20);
+
+        ObjectiveCell.Hearts<String> first = hearts(heartsFrame(20, 0));
+        assertAll(() -> assertFalse(first.isBlinking(), "blinking at 0"), () -> assertEquals(20, first.displayedHealth(), "displayed at 0"));
+
+        expected.update(18, 3);
+        ObjectiveCell.Hearts<String> atThree = hearts(heartsFrame(18, 3));
+        expected.update(18, 6);
+        boolean expectedBlinkingAtSix = expected.isBlinking(6);
+        int expectedDisplayedAtSix = expected.displayedValue();
+        ObjectiveCell.Hearts<String> atSix = hearts(heartsFrame(18, 6));
+
+        // Written out next to HealthBlink's answer, so a changed HealthBlink cannot hide a missed blink
+        assertAll(() -> assertEquals(18, atThree.health(), "health at 3"), () -> assertFalse(atThree.isBlinking(), "blinking at 3"),
+                () -> assertEquals(20, atThree.displayedHealth(), "displayed at 3"), () -> assertTrue(atSix.isBlinking(), "blinking at 6"),
+                () -> assertEquals(20, atSix.displayedHealth(), "displayed at 6"), () -> assertEquals(expectedBlinkingAtSix, atSix.isBlinking(), "HealthBlink's blinking at 6"),
+                () -> assertEquals(expectedDisplayedAtSix, atSix.displayedHealth(), "HealthBlink's displayed at 6"));
+    }
+
+    /**
+     * Bug: hearts kept from the last showing, so a change made while the list was closed blinks
+     */
+    @Test
+    void t311_reopenedListStartsHeartsAfresh() {
+        heartsFrame(20, 0);
+        client.onTick(50);
+        // A tick without a frame: the list counts as closed (onTabViewDrawn, T-277)
+        client.onTick(100);
+
+        ObjectiveCell.Hearts<String> cell = hearts(heartsFrame(18, 2));
+
+        assertAll(() -> assertFalse(cell.isBlinking(), "isBlinking"), () -> assertEquals(18, cell.displayedHealth(), "displayedHealth"));
+    }
+
+    /**
+     * Bug: the HealthBlink of a player who left or became a spectator kept, so the return shows the old health
+     */
+    @Test
+    void t312_absentPlayerLosesHearts() {
+        assertAll(() -> assertEquals(18, displayedAfterReturn(List.of(withHealth(A, 20))), "B left"),
+                () -> assertEquals(18, displayedAfterReturn(List.of(withHealth(A, 20), entry(spectator(B), 1, 20, null))), "B a spectator"));
+    }
+
+    /** B's displayed health when A and B are at 20, then the middle frame's players are shown, then B returns at 18; on a fresh state. */
+    private int displayedAfterReturn(List<PlayerEntry<String>> middleFrame) {
+        TabListState fresh = new TabListState(client, new VanillaTabListOrder());
+        Input input = new Input();
+        input.objectiveKind = ObjectiveKind.HEARTS;
+
+        input.players = List.of(withHealth(A, 20), withHealth(B, 20));
+        fresh.decideFrame(input.build());
+        input.players = middleFrame;
+        input.tick = 1;
+        fresh.decideFrame(input.build());
+        input.players = List.of(withHealth(A, 20), withHealth(B, 18));
+        input.tick = 2;
+
+        return hearts(fresh.decideFrame(input.build()).rows().get(1)).displayedHealth();
+    }
+
+    /**
+     * Bug: only shown rows counted, headers or numbers left out of the scroll, a negative overflow, or the frame's time not passed
+     */
+    @Test
+    void t313_scrollFromLargestOverflow() {
+        // The last of 25 in sorted order is 300 px wide but below "+N more"
+        Input wide = new Input();
+        wide.screenWidth = 320;
+        wide.players = manyPlayers(25, 10);
+        PlayerEntry<String> last = wide.players.getLast();
+        wide.players.set(24, entry(last.player(), 300, 0, null));
+        wide.nowMillis = 12_345;
+        TabListFrame<String> wideFrame = state.decideFrame(wide.build());
+        assertAll(() -> assertFalse(profileNames(wideFrame.shownRows()).contains("p24"), "p24 not shown"),
+                () -> assertEquals(300 - wideFrame.layout().nameWidth(), wideFrame.scroll().maxOverflow(), "hidden wide name"),
+                () -> assertEquals(12_345, wideFrame.scroll().nowMillis(), "nowMillis"));
+
+        Input narrow = new Input();
+        narrow.screenWidth = 320;
+        narrow.players = manyPlayers(25, 10);
+        assertEquals(0, state.decideFrame(narrow.build()).scroll().maxOverflow(), "names 10 px");
+
+        client.onHello(HelloPayload.current());
+
+        Input header = new Input();
+        header.screenWidth = 320;
+        header.players = List.of(entry(A, 10, 0, null), entry(B, 10, 0, null), entry(C, 10, 0, null));
+        header.texts.withWidth(PLAY_TIME_KEY, 300);
+        TabListFrame<String> headerFrame = state.decideFrame(header.build());
+        assertEquals(300 - headerFrame.layout().statWidths().get(0), headerFrame.scroll().maxOverflow(), "wide header");
+
+        // Headers narrower than their columns, and no rows: every overflow is negative
+        Input empty = new Input();
+        empty.players = List.of();
+        empty.texts.withWidth(PLAY_TIME_KEY, 3).withWidth(DEATHS_KEY, 3);
+        assertEquals(0, state.decideFrame(empty.build()).scroll().maxOverflow(), "never below 0");
+    }
+
+    /**
+     * Bug: numbers left out of the scroll
+     */
+    @Test
+    void t313_scrollCountsNumbers() {
+        Input input = new Input();
+        input.screenWidth = 320;
+        input.objectiveKind = ObjectiveKind.INTEGER;
+        input.players = List.of(entry(A, 1, 0, new MeasuredText<>("n", 300)), entry(B), entry(C));
+
+        TabListFrame<String> frame = state.decideFrame(input.build());
+
+        assertEquals(1 + 4 + 300 - frame.layout().objectiveWidth(), frame.scroll().maxOverflow());
+    }
+
+    /**
+     * Bug: the header of a left-out column read past the layout's columns
+     */
+    @Test
+    void t314_leftOutColumnHeaderNotRead() {
+        client.onHello(HelloPayload.current());
+        client.onStatsResponse(new StatsResponsePayload(List.of(DEATHS), List.of(new PlayerStats(A.id(), List.of(7L)))));
+        Input input = new Input();
+        input.screenWidth = 320;
+        input.players = List.of(entry(A, 300, 0, null), entry(B, 300, 0, null), entry(C, 300, 0, null));
+        input.texts.withWidth("7", 260);
+
+        TabListFrame<String> frame = assertDoesNotThrow(() -> state.decideFrame(input.build()));
+
+        assertAll(() -> assertEquals(List.of(8), frame.layout().statWidths(), "deaths left out"), () -> assertTrue(frame.rows().stream().allMatch(row -> row.stats().size() == 2), "two stats per row"),
+                () -> assertEquals(2, frame.headers().size(), "headers"), () -> assertEquals(300 - frame.layout().nameWidth(), frame.scroll().maxOverflow(), "maxOverflow"),
+                () -> assertEquals(68, frame.scroll().maxOverflow(), "maxOverflow written out"));
+    }
+
+    /**
+     * Bug: the server's header or footer passed as a line count or left out, so the list overlaps the header or runs into the footer
+     */
+    @Test
+    void t334_serverHeaderAndFooterHeights() {
+        Input input = new Input();
+        input.screenHeight = 100;
+        input.players = manyPlayers(25, 3);
+        input.serverHeader = List.of(new MeasuredText<>("first", 5), new MeasuredText<>("second", 6));
+        input.serverFooter = List.of(new MeasuredText<>("footer", 6));
+
+        TabListFrame<String> frame = state.decideFrame(input.build());
+
+        assertAll(() -> assertEquals(10 + 2 * 9 + 1, frame.layout().top(), "top below the header"), () -> assertEquals((100 - 29 - (9 + 1)) / 9, frame.layout().rowCount(), "rows above the footer"));
+    }
+
+    /**
+     * Bug: all players drawn over "+N more", an off-by-one in the shown rows, or a crash on an empty list
+     */
+    @Test
+    void t315_shownRowsAndEmptyList() {
+        Input many = new Input();
+        many.players = manyPlayers(21, 3);
+        TabListFrame<String> frame = state.decideFrame(many.build());
+        assertAll(() -> assertEquals(21, frame.rows().size(), "rows"), () -> assertEquals(frame.rows().subList(0, 19), frame.shownRows(), "shownRows"));
+
+        Input none = new Input();
+        none.players = List.of();
+        TabListFrame<String> empty = assertDoesNotThrow(() -> state.decideFrame(none.build()));
+        assertAll(() -> assertEquals(List.of(), empty.rows(), "rows"), () -> assertEquals(List.of(), empty.shownRows(), "shownRows"));
+    }
+}

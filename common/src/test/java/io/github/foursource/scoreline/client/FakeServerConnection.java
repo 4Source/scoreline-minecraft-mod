@@ -11,7 +11,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 /**
  * A connection for tests: the server's channels are a set the test changes, and every payload sent is recorded instead of sent.
  */
-class FakeServerConnection implements ServerConnection {
+public class FakeServerConnection implements ServerConnection {
     /** The payload types the server can receive; tests add and remove them. */
     final Set<Type<?>> channels = new HashSet<>();
 
