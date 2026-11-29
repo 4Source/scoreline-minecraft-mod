@@ -60,22 +60,38 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
         statWidths = List.copyOf(statWidths);
     }
 
-    /** The width of the head and the space after it: {@link #HEAD_WIDTH} when {@link #showsHeads}, else 0. */
+    /**
+     * The width of the head and the space after it.
+     *
+     * @return {@link #HEAD_WIDTH} when {@link #showsHeads}, else {@code 0}
+     */
     public int headWidth() {
         return showsHeads ? HEAD_WIDTH : 0;
     }
 
-    /** The width of one slot, the same in every row; for now also the width of the whole list without its background border. */
+    /**
+     * The width of one slot, the same in every row; for now also the width of the whole list without its background border.
+     *
+     * @return head, name, objective, every shown stat column with its gap, and ping, together
+     */
     public int slotWidth() {
         return slotWidth(headWidth(), nameWidth, objectiveWidth, statWidths);
     }
 
-    /** The x where names start: right after the head, or at {@link #left} without heads. */
+    /**
+     * The x where names start.
+     *
+     * @return right after the head, or {@link #left} without heads
+     */
     public int nameLeft() {
         return left + headWidth();
     }
 
-    /** The x where the objective starts, right after the names' width. */
+    /**
+     * The x where the objective starts.
+     *
+     * @return right after the names' width
+     */
     public int objectiveLeft() {
         return nameLeft() + nameWidth;
     }
@@ -96,7 +112,11 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
         return x;
     }
 
-    /** The x of the ping icon: in the slot's last {@link #PING_WIDTH} pixels, 2 after the part before it, as vanilla's {@code x + slotWidth - 11}. */
+    /**
+     * The x of the ping icon.
+     *
+     * @return in the slot's last {@link #PING_WIDTH} pixels, 2 after the part before it, as vanilla's {@code x + slotWidth - 11}
+     */
     public int pingLeft() {
         return left + slotWidth() - PING_WIDTH + 2;
     }
@@ -114,7 +134,11 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
         return top + row * ROW_HEIGHT;
     }
 
-    /** The y where the server's footer starts: 1 pixel below the last row, as in vanilla. */
+    /**
+     * The y where the server's footer starts.
+     *
+     * @return 1 pixel below the last row, as in vanilla
+     */
     public int footerTop() {
         return top + rowCount * ROW_HEIGHT + 1;
     }

@@ -300,4 +300,30 @@ public class ScorelineClientTest {
 
         assertEquals(OptionalLong.empty(), client.getStats().value(A, DEATHS));
     }
+
+    /**
+     * Bug: stat columns ("–" only) on a server without Scoreline or after an invalid hello, or no columns after a valid one
+     */
+    @Test
+    void t304_statColumnsOnlyAfterValidHello() {
+        assertEquals(List.of(), client.statColumns());
+
+        client.onHello(new HelloPayload(0, REFRESH_SECONDS));
+        assertEquals(List.of(), client.statColumns());
+
+        client.onHello(HelloPayload.current());
+        assertEquals(StatColumn.FIXED, client.statColumns());
+    }
+
+    /**
+     * Bug: the previous server's columns shown on the next server, which may not have Scoreline
+     */
+    @Test
+    void t305_disconnectRemovesStatColumns() {
+        client.onHello(HelloPayload.current());
+
+        client.onDisconnect();
+
+        assertEquals(List.of(), client.statColumns());
+    }
 }

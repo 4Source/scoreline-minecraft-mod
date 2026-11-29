@@ -135,4 +135,13 @@ public class ScorelineClient {
     public ClientStats getStats() {
         return stats;
     }
+
+    /**
+     * The stat columns the TAB view shows.
+     *
+     * @return {@link StatColumn#FIXED} between a valid hello and the next disconnect, otherwise an empty list
+     */
+    public List<StatColumn> statColumns() {
+        return hasServerHello() ? StatColumn.FIXED : List.of();
+    }
 }

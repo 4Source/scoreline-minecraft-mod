@@ -6,7 +6,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 /**
  * A connection that allocates nothing, so a benchmark measures only {@link ScorelineClient}: the server has every channel, and sending does nothing.
  */
-class BenchmarkServerConnection implements ServerConnection {
+public class BenchmarkServerConnection implements ServerConnection {
     @Override
     public boolean checkServerHasChannel(Type<?> type) {
         return true;

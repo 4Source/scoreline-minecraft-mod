@@ -84,7 +84,15 @@ tasks.named('test') {
 // An entry is drawing code or code that cannot exist without a running game; code that only reaches the game through
 // Services or a singleton gets the game passed in instead. Each entry says why unit tests cannot run the class.
 // Paths are relative to the class output folder, without ".class".
-def coverageExcludes = []
+def coverageExcludes = [
+    // Drawing code: measures text and calls GuiGraphicsExtractor; needs a running client
+    'io/github/foursource/scoreline/client/tabview/TabView',
+    // Hands the view to the mixin; a holder with no decisions
+    'io/github/foursource/scoreline/client/tabview/TabViewHook',
+    // Mixins are applied into Minecraft's classes and cannot be loaded on their own
+    'io/github/foursource/scoreline/mixin/HudMixin',
+    'io/github/foursource/scoreline/mixin/PlayerTabOverlayAccessor',
+]
 
 // All compiled classes of main. A FileTree is lazy: Gradle evaluates it only when a task runs,
 // after compileJava has produced the classes.
@@ -179,17 +187,32 @@ sourceSets {
     }
 }
 
-// The hot roots: methods the loader calls per tick or per network message, and the codecs of the registered payloads
+// The hot roots: methods the loader calls per tick, per frame or per network message, and the codecs of the registered payloads
 // (Class#STREAM_CODEC). Every measured method they reach must be reached by a benchmark too. A new hot path adds a line.
 def hotRoots = [
-    'io.github.foursource.scoreline.client.ScorelineClient#onTick',
+    'io.github.foursource.scoreline.client.ClientStats#value',
     'io.github.foursource.scoreline.client.ScorelineClient#onHello',
     'io.github.foursource.scoreline.client.ScorelineClient#onStatsResponse',
+    'io.github.foursource.scoreline.client.ScorelineClient#onTabViewDrawn',
+    'io.github.foursource.scoreline.client.ScorelineClient#onTick',
+    'io.github.foursource.scoreline.client.ScorelineClient#statColumns',
+    'io.github.foursource.scoreline.client.StatValueFormat#format',
+    'io.github.foursource.scoreline.client.tabview.HealthBlink#isBlinking',
+    'io.github.foursource.scoreline.client.tabview.HealthBlink#update',
     'io.github.foursource.scoreline.client.tabview.TabListLayout#compute',
-    'io.github.foursource.scoreline.server.ScorelineServer#onStatsRequest',
+    'io.github.foursource.scoreline.client.tabview.TabListLayout#slotWidth',
+    'io.github.foursource.scoreline.client.tabview.TabListLayout#nameLeft',
+    'io.github.foursource.scoreline.client.tabview.TabListLayout#objectiveLeft',
+    'io.github.foursource.scoreline.client.tabview.TabListLayout#statLeft',
+    'io.github.foursource.scoreline.client.tabview.TabListLayout#pingLeft',
+    'io.github.foursource.scoreline.client.tabview.TabListLayout#rowTop',
+    'io.github.foursource.scoreline.client.tabview.TabListLayout#footerTop',
+    'io.github.foursource.scoreline.client.tabview.TextScroll#offset',
+    'io.github.foursource.scoreline.client.tabview.VanillaTabListOrder#compare',
     'io.github.foursource.scoreline.net.payload.HelloPayload#STREAM_CODEC',
     'io.github.foursource.scoreline.net.payload.StatsRequestPayload#STREAM_CODEC',
     'io.github.foursource.scoreline.net.payload.StatsResponsePayload#STREAM_CODEC',
+    'io.github.foursource.scoreline.server.ScorelineServer#onStatsRequest',
 ]
 
 dependencies {
