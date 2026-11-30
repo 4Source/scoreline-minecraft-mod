@@ -49,6 +49,12 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
     /** Width at a slot's right end for the ping icon and the space before it, as in vanilla. */
     public static final int PING_WIDTH = 13;
 
+    /** Width of the ping icon itself, as vanilla draws it. */
+    public static final int PING_ICON_WIDTH = 10;
+
+    /** Height of the ping icon, as vanilla draws it: one pixel less than a row. */
+    public static final int PING_ICON_HEIGHT = 8;
+
     /** Space before each stat column: two spaces of the game's font, so headers that fill their columns still read as separate words. */
     public static final int STAT_GAP = 8;
 
@@ -135,12 +141,40 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
     }
 
     /**
+     * The y where the server's header starts, the counterpart of {@link #footerTop()}.
+     *
+     * @return {@link #TOP_MARGIN} + {@link #BACKGROUND_BORDER}, the same for every layout
+     */
+    public int headerTop() {
+        return TOP_MARGIN + BACKGROUND_BORDER;
+    }
+
+    /**
      * The y where the server's footer starts.
      *
      * @return 1 pixel below the last row, as in vanilla
      */
     public int footerTop() {
         return top + rowCount * ROW_HEIGHT + 1;
+    }
+
+    /**
+     * Whether the layout has a row for the stat headers; it has none when it left out every stat column.
+     *
+     * @return {@code true} unless {@code headerRowTop} is -1
+     */
+    public boolean hasHeaderRow() {
+        return headerRowTop != -1;
+    }
+
+    /**
+     * The widest the slot and the server's lines may be on a screen: {@link #compute} fits the slot into it, and the server's header and footer are wrapped to it.
+     *
+     * @param screenWidth the width of the GUI drawing area
+     * @return the screen's width without {@link #SIDE_MARGIN} and the background's border on both sides
+     */
+    public static int availableWidth(int screenWidth) {
+        return screenWidth - SIDE_MARGIN - 2 * BACKGROUND_BORDER;
     }
 
     /**
@@ -216,7 +250,7 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
         }
 
         // Shrink the slot until it fits; each step only runs while it still does not.
-        final Slot slot = new Slot(input.screenWidth() - SIDE_MARGIN - 2 * BACKGROUND_BORDER, (input.showHeads() ? HEAD_WIDTH : 0), widestName, widestObjective, new ArrayList<>(normalStatWidths));
+        final Slot slot = new Slot(availableWidth(input.screenWidth()), (input.showHeads() ? HEAD_WIDTH : 0), widestName, widestObjective, new ArrayList<>(normalStatWidths));
 
         // Headers give way first: a scrolling header is expected, a scrolling name is not.
         if (!slot.fits()) {
