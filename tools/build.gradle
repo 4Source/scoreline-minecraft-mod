@@ -1,4 +1,4 @@
-// Development tools: the performance comparison, the release version and the logo export. Plain Java, no Minecraft, no ModDevGradle.
+// Development tools: the performance comparison, the release version, the logo export and update.json. Plain Java, no Minecraft, no ModDevGradle.
 // Deliberately without the multiloader-* plugins: they would treat this module as part of the mod.
 // They decide whether a pull request or a release fails, so their coverage gate is stricter than common's.
 plugins {
@@ -33,7 +33,7 @@ tasks.named('test') {
 
 // Coverage gate: 100% of lines and branches, in total and for each class. Only the launchers are left out: each only
 // calls System.exit with its tool's result, which a unit test cannot run.
-def launchers = ['**/PerfCompareLauncher.class', '**/NextVersionLauncher.class', '**/LogoExportLauncher.class']
+def launchers = ['**/PerfCompareLauncher.class', '**/NextVersionLauncher.class', '**/LogoExportLauncher.class', '**/UpdateJsonLauncher.class']
 def measured = files(sourceSets.main.output.classesDirs).asFileTree.matching { exclude launchers }
 
 tasks.named('jacocoTestReport') {
@@ -85,13 +85,24 @@ tasks.register('exportLogo', JavaExec) {
     systemProperty 'java.awt.headless', 'true'
 }
 
+// Adds a release to update.json, the file NeoForge's update check reads: docs.yml runs it when a release is published,
+// release.yml's dry run to show the result. Arguments with --args: <update.json> <minecraft version> <mod version>
+// <changelog file> <homepage>; paths are relative to the root.
+tasks.register('updateJson', JavaExec) {
+    description = 'Adds a release to update.json.'
+    group = 'release'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.foursource.scoreline.tools.release.UpdateJsonLauncher'
+    workingDir = rootProject.projectDir
+}
+
 // Mutation testing, like common's: tools decides whether a pull request or a release fails, and its limits are exactly
 // the < against <= bugs mutation testing finds. The launchers are left out, as in the coverage gate.
 pitest {
     pitestVersion = libs.versions.pitest.core.get()
     junit5PluginVersion = libs.versions.pitest.junit5.get()
     targetClasses = ['io.github.foursource.scoreline.tools.*']
-    excludedClasses = ['io.github.foursource.scoreline.tools.perf.PerfCompareLauncher', 'io.github.foursource.scoreline.tools.release.NextVersionLauncher', 'io.github.foursource.scoreline.tools.release.LogoExportLauncher']
+    excludedClasses = ['io.github.foursource.scoreline.tools.perf.PerfCompareLauncher', 'io.github.foursource.scoreline.tools.release.NextVersionLauncher', 'io.github.foursource.scoreline.tools.release.LogoExportLauncher', 'io.github.foursource.scoreline.tools.release.UpdateJsonLauncher']
     targetTests = ['io.github.foursource.scoreline.tools.*']
     enableDefaultIncrementalAnalysis = false
     outputFormats = ['HTML', 'XML']

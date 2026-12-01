@@ -10,6 +10,8 @@ version = "${version}"
 displayName = "${mod_name}"
 # The mod list's link to the mod's website: the docs site
 displayURL = "https://4source.github.io/scoreline-minecraft-mod/"
+# NeoForge's update check reads this file at every start; docs.yml adds each published release to it
+updateJSONURL = "https://4source.github.io/scoreline-minecraft-mod/update.json"
 # Exported from docs/assets/ by ./gradlew :tools:exportLogo; they lie in common's resources, so at the jar's root.
 # The icon is the square next to the name in the mod list, the banner the image above the mod's details.
 iconFile = "icon.png"
