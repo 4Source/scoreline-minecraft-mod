@@ -134,6 +134,16 @@ jobs:
         if: ${{ !cancelled() }}
         run: ./gradlew :neoforge:runProfileServer
 
+      - name: Install a virtual display and a software renderer
+        if: ${{ !cancelled() }}
+        run: sudo apt-get update && sudo apt-get install -y xvfb mesa-utils
+
+      # Four real client starts with screenshots; starting the vanilla server accepts Mojang's EULA
+      - name: Client startup check
+        # Runs after an earlier red step too, so one run shows every result
+        if: ${{ !cancelled() }}
+        run: scripts/client-check.sh
+
       - name: Upload the results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -146,6 +156,7 @@ jobs:
             tools/build/reports/pitest
             build/smoke-server/console.log
             neoforge/build/perf/profile.jfr
+            build/client-check
           if-no-files-found: ignore
 
   prepare:
