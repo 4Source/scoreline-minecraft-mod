@@ -68,6 +68,32 @@ jobs:
             git-cliff --unreleased --tag "v$VERSION" --strip all
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Set up Gradle (dry run)
+        if: ${{ inputs.dry_run }}
+        uses: gradle/actions/setup-gradle@v6
+
+      # What docs.yml would write when this release is published: the current file from gh-pages plus this release
+      - name: Show the update.json it would write (dry run)
+        if: ${{ inputs.dry_run }}
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+          ORG_GRADLE_PROJECT_spark_curseforge_file_id: ""
+        run: |
+          mkdir -p build/dry-run
+          git show origin/gh-pages:update.json > build/dry-run/update.json 2> /dev/null || rm -f build/dry-run/update.json
+          git-cliff --unreleased --tag "v$VERSION" --strip all > build/dry-run/changelog.md
+          minecraft=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2)
+          ./gradlew --quiet :tools:updateJson \
+            --args="build/dry-run/update.json $minecraft $VERSION build/dry-run/changelog.md https://4source.github.io/scoreline-minecraft-mod/latest/players/download/" > /dev/null
+          {
+            echo
+            echo "## update.json after publishing"
+            echo
+            echo '```json'
+            cat build/dry-run/update.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # The thorough checks against the previous release, before anything is created; in a dry run too
   checks:
     needs: version
