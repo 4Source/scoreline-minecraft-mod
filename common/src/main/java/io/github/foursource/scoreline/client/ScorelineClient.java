@@ -84,6 +84,8 @@ public class ScorelineClient {
 
         // The timer treats "shown" as it treated "TAB held" before: a new showing asks at once, a continued one once per interval
         if (requestTimer.shouldSend(shown, nowMillis)) {
+            // The client startup check searches the log for this line: on a server without Scoreline it must never appear
+            ScorelineCommon.PAYLOAD_LOG.debug("Client sent: stats_request statIds={}", REQUEST_STAT_IDS);
             connection.sendToServer(new StatsRequestPayload(REQUEST_STAT_IDS));
         }
     }
