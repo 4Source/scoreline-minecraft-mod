@@ -857,7 +857,8 @@ The project title carries the search words, and the mod ID stays short.
 | Project title (until graphs exist) | Scoreline – Player Stats in the Tab List |
 | Project title (from v0.11) | Scoreline – Player Stats, Leaderboard & Graphs |
 | Mod ID and URL slug | `scoreline` |
-| Summary | Shows playtime, deaths and any other statistic for every online player right in the TAB list. Configurable columns, server-friendly, with an API for other mods. |
+| Summary (v0.3 and v0.4, fixed columns) | Shows playtime and deaths for every online player right in the TAB list. Server-friendly, with more statistics and configurable columns to come. |
+| Summary (from v0.5, once columns can be chosen) | Shows playtime, deaths and any other statistic for every online player right in the TAB list. Configurable columns, server-friendly, with an API for other mods. |
 
 Licence: MIT for the mod and the API jar.
 
