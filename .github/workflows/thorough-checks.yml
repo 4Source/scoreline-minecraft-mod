@@ -224,7 +224,8 @@ jobs:
         if: always() && steps.upload.outputs.artifact-url != ''
         env:
           URL: ${{ steps.upload.outputs.artifact-url }}
-        run: echo "Screenshots of the client startup check (vanilla, modded, modded-objective, modded-many): [client-check]($URL)" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "Screenshots of the client startup check (vanilla, modded, modded-objective, modded-many): [client-check]($URL)" >> "$GITHUB_STEP_SUMMARY"
 
   nightly:
     if: ${{ github.event_name == 'schedule' || inputs.mode == 'nightly' }}
