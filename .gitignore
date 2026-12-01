@@ -36,3 +36,6 @@ CLAUDE.md
 
 # Brainstorming sketches from Claude sessions
 .superpowers/
+
+# MkDocs' built site (mkdocs build)
+site/

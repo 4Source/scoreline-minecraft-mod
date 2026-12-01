@@ -1,0 +1,5 @@
+# The docs site's tools, pinned so every build uses the same versions. Python 3.11 or newer (mkdocs-material needs it).
+# Install: pip install -r docs/requirements.txt
+mkdocs==1.6.1
+mkdocs-material==9.8.2
+mike==2.2.0
