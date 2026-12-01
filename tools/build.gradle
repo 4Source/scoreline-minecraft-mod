@@ -1,4 +1,4 @@
-// Development tools: the performance comparison and the release version. Plain Java, no Minecraft, no ModDevGradle.
+// Development tools: the performance comparison, the release version and the logo export. Plain Java, no Minecraft, no ModDevGradle.
 // Deliberately without the multiloader-* plugins: they would treat this module as part of the mod.
 // They decide whether a pull request or a release fails, so their coverage gate is stricter than common's.
 plugins {
@@ -18,6 +18,8 @@ repositories {
 
 dependencies {
     implementation(libs.gson)
+    implementation(libs.batik.transcoder)
+    implementation(libs.batik.codec)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
@@ -25,11 +27,13 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // Batik draws with AWT; the Linux build machine has no display
+    systemProperty 'java.awt.headless', 'true'
 }
 
 // Coverage gate: 100% of lines and branches, in total and for each class. Only the launchers are left out: each only
 // calls System.exit with its tool's result, which a unit test cannot run.
-def launchers = ['**/PerfCompareLauncher.class', '**/NextVersionLauncher.class']
+def launchers = ['**/PerfCompareLauncher.class', '**/NextVersionLauncher.class', '**/LogoExportLauncher.class']
 def measured = files(sourceSets.main.output.classesDirs).asFileTree.matching { exclude launchers }
 
 tasks.named('jacocoTestReport') {
@@ -70,13 +74,24 @@ tasks.register('comparePerformance', JavaExec) {
     args('build/perf/baseline', 'build/perf/new')
 }
 
+// Renders the logo's SVG masters in docs/assets/ to PNG: the mod list's icon and banner and the favicon, which are committed so the
+// build itself never renders SVG, and the CurseForge avatar under build/logo/. Run it after changing an SVG.
+tasks.register('exportLogo', JavaExec) {
+    description = 'Exports the logo PNGs from docs/assets/logo.svg and docs/assets/logo-small.svg.'
+    group = 'build'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.foursource.scoreline.tools.release.LogoExportLauncher'
+    workingDir = rootProject.projectDir
+    systemProperty 'java.awt.headless', 'true'
+}
+
 // Mutation testing, like common's: tools decides whether a pull request or a release fails, and its limits are exactly
 // the < against <= bugs mutation testing finds. The launchers are left out, as in the coverage gate.
 pitest {
     pitestVersion = libs.versions.pitest.core.get()
     junit5PluginVersion = libs.versions.pitest.junit5.get()
     targetClasses = ['io.github.foursource.scoreline.tools.*']
-    excludedClasses = ['io.github.foursource.scoreline.tools.perf.PerfCompareLauncher', 'io.github.foursource.scoreline.tools.release.NextVersionLauncher']
+    excludedClasses = ['io.github.foursource.scoreline.tools.perf.PerfCompareLauncher', 'io.github.foursource.scoreline.tools.release.NextVersionLauncher', 'io.github.foursource.scoreline.tools.release.LogoExportLauncher']
     targetTests = ['io.github.foursource.scoreline.tools.*']
     enableDefaultIncrementalAnalysis = false
     outputFormats = ['HTML', 'XML']

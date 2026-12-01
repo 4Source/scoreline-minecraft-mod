@@ -9,6 +9,12 @@ modId = "${mod_id}"
 version = "${version}"
 displayName = "${mod_name}"
 displayURL = "https://github.com/4Source/scoreline-minecraft-mod"
+# Exported from docs/assets/ by ./gradlew :tools:exportLogo; they lie in common's resources, so at the jar's root.
+# The icon is the square next to the name in the mod list, the banner the image above the mod's details.
+iconFile = "icon.png"
+# Scales the 96 px icon down smoothly at small GUI scales, instead of by nearest pixel
+iconBlur = true
+bannerFile = "logo.png"
 credits = "${credits}"
 authors = "${mod_author}"
 description = '''${description}'''
