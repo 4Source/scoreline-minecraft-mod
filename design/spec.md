@@ -775,7 +775,7 @@ The build-and-test workflow runs them on every change, so a failing test blocks 
 4. **Build:** build the jars once, after the full test suite has passed.
 5. **Draft:** create a draft GitHub Release with this version's `CHANGELOG.md` section as its body and the jars attached.
 6. **Publish:** the upload to CurseForge (from v0.3) and to Modrinth (from v0.9) waits for the maintainer's approval.
-7. **Announce (from v0.3):** once the GitHub Release is published and the uploads are done, update `update.json` on the docs site (see Update check).
+7. **Announce (from v0.3):** the maintainer publishes the draft once the uploads are approved; publishing it updates `update.json` on the docs site (see Update check). The release workflow ends at the draft, so the update runs on the release's published event.
 
 - The version lives in `gradle.properties`; the build writes it into the mod metadata of each loader.
 - A dry-run option shows the next version and changelog without creating anything.
