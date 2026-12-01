@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -53,13 +54,15 @@ public class TabListStateTest {
         List<MeasuredText<String>> serverHeader = List.of();
         List<MeasuredText<String>> serverFooter = List.of();
         ObjectiveKind objectiveKind = ObjectiveKind.NONE;
+        @Nullable
+        MeasuredText<String> objectiveHeader = null;
         List<PlayerEntry<String>> players = List.of(entry(A), entry(B), entry(C));
         FakeTexts texts = new FakeTexts();
         long nowMillis = 0;
         long tick = 0;
 
         FrameInput<String> build() {
-            return new FrameInput<>(screenWidth, screenHeight, serverHeader, serverFooter, true, objectiveKind, players, texts, new LayoutMetrics(8, 8, 4), 4, nowMillis, tick);
+            return new FrameInput<>(screenWidth, screenHeight, serverHeader, serverFooter, true, objectiveKind, objectiveHeader, players, texts, new LayoutMetrics(8, 8, 4), 4, nowMillis, tick);
         }
     }
 
@@ -381,5 +384,53 @@ public class TabListStateTest {
         none.players = List.of();
         TabListFrame<String> empty = assertDoesNotThrow(() -> state.decideFrame(none.build()));
         assertAll(() -> assertEquals(List.of(), empty.rows(), "rows"), () -> assertEquals(List.of(), empty.shownRows(), "shownRows"));
+    }
+
+    /** The one frame of a fresh state for A alone with a 10 px number and the given objective heading, as in T-342. */
+    private TabListFrame<String> numberWithHeading(@Nullable MeasuredText<String> objectiveHeader) {
+        Input input = new Input();
+        input.objectiveKind = ObjectiveKind.INTEGER;
+        input.objectiveHeader = objectiveHeader;
+        input.players = List.of(entry(A, 1, 0, new MeasuredText<>("n", 10)));
+        return new TabListState(client, new VanillaTabListOrder()).decideFrame(input.build());
+    }
+
+    /**
+     * Bug: the gap left out of the heading's width, or the heading not passed to the painter
+     */
+    @Test
+    void t342_objectiveHeadingWidthAndFrame() {
+        MeasuredText<String> heading = new MeasuredText<>("Kills", 30);
+        TabListFrame<String> withHeading = numberWithHeading(heading);
+        TabListFrame<String> withoutHeading = numberWithHeading(null);
+
+        assertAll(() -> assertEquals(1 + 30, withHeading.layout().objectiveWidth(), "heading: objectiveWidth"), () -> assertSame(heading, withHeading.objectiveHeader(), "heading: frame"),
+                () -> assertEquals(1 + 4 + 10, withoutHeading.layout().objectiveWidth(), "no heading: objectiveWidth"), () -> assertNull(withoutHeading.objectiveHeader(), "no heading: frame"),
+                () -> assertEquals(-1, withoutHeading.layout().headerRowTop(), "no heading: headerRowTop"));
+    }
+
+    /**
+     * Bug: a heading that is not shown lengthening the scroll, or a shown one not scrolling
+     */
+    @Test
+    void t343_objectiveHeadingScrollsOnlyWhenShown() {
+        Input hearts = new Input();
+        hearts.screenWidth = 320;
+        hearts.objectiveKind = ObjectiveKind.HEARTS;
+        hearts.objectiveHeader = new MeasuredText<>("h", 200);
+        hearts.players = List.of(entry(A, 200, 20, null), entry(B, 200, 20, null), entry(C, 200, 20, null));
+        TabListFrame<String> shown = state.decideFrame(hearts.build());
+
+        // Every player a spectator: no objective, so no heading, though the input has one
+        Input spectators = new Input();
+        spectators.screenWidth = 320;
+        spectators.objectiveKind = ObjectiveKind.HEARTS;
+        spectators.objectiveHeader = new MeasuredText<>("h", 200);
+        spectators.players = List.of(entry(spectator(A), 10, 20, null), entry(spectator(B), 10, 20, null), entry(spectator(C), 10, 20, null));
+        TabListFrame<String> hidden = state.decideFrame(spectators.build());
+
+        // The headings give way to the hearts' 91, names shrink to 270 - (9 + 91 + 13) = 157; the heading's overflow is larger than the names' 43
+        assertAll(() -> assertEquals(91, shown.layout().objectiveWidth(), "objectiveWidth"), () -> assertEquals(270 - (9 + 91 + 13), shown.layout().nameWidth(), "nameWidth"),
+                () -> assertEquals(1 + 200 - 91, shown.scroll().maxOverflow(), "shown heading: maxOverflow"), () -> assertEquals(0, hidden.scroll().maxOverflow(), "spectators: maxOverflow"));
     }
 }

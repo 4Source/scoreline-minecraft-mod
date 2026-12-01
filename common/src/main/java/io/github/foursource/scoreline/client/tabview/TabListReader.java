@@ -127,7 +127,18 @@ public class TabListReader implements TabListTexts<FormattedCharSequence> {
         List<MeasuredText<FormattedCharSequence>> headerLines = wrap(acc.header(), font, TabListLayout.availableWidth(screenWidth));
         List<MeasuredText<FormattedCharSequence>> footerLines = wrap(acc.footer(), font, TabListLayout.availableWidth(screenWidth));
 
-        return new FrameInput<>(screenWidth, screenHeight, headerLines, footerLines, minecraft.getConnection().onlineMode(), objectiveKind, players, this, metrics, spaceWidth, nowMillis, tick);
+        @Nullable
+        MeasuredText<FormattedCharSequence> objectiveHeader = null;
+        if (displayObjective != null) {
+            Component objectiveHeaderText = ObjectiveHeader.textOf(displayObjective);
+            if (objectiveHeaderText != null) {
+                FormattedCharSequence sequence = objectiveHeaderText.getVisualOrderText();
+                objectiveHeader = new MeasuredText<>(sequence, font.width(sequence));
+            }
+        }
+
+        return new FrameInput<>(screenWidth, screenHeight, headerLines, footerLines, minecraft.getConnection().onlineMode(), objectiveKind, objectiveHeader, players, this, metrics, spaceWidth,
+                nowMillis, tick);
     }
 
     /**

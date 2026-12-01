@@ -63,6 +63,8 @@ public class TabViewFrameBenchmark {
         List<Row> rows;
         int screenWidth;
         ObjectiveKind objectiveKind;
+        /** The objective's display name, which the reader makes and measures once per frame. */
+        String objectiveHeading;
         /** Per row: the number objective's score as text, or null for health. */
         String[] scoreTexts;
         /** Per row: the current health, for a health objective. */
@@ -76,12 +78,14 @@ public class TabViewFrameBenchmark {
          *
          * @param players how many players are listed
          * @param nameWidth the widest name; the others are up to 9 px narrower
+         * @param objectiveHeading the objective's display name, the heading of its column
          * @param headerWidths the width of each stat column's header name, as the game's language would give it
          * @param hasEveryValue false: every second player has no values, so its cells show {@link TabListState#MISSING}
          */
-        void setUp(int players, int screenWidth, int nameWidth, ObjectiveKind objectiveKind, List<Integer> headerWidths, boolean hasEveryValue) {
+        void setUp(int players, int screenWidth, int nameWidth, ObjectiveKind objectiveKind, String objectiveHeading, List<Integer> headerWidths, boolean hasEveryValue) {
             this.screenWidth = screenWidth;
             this.objectiveKind = objectiveKind;
+            this.objectiveHeading = objectiveHeading;
             ScorelineClient client = new ScorelineClient(new BenchmarkServerConnection());
             // Without a hello the client drops the response and the view shows no stat columns
             client.onHello(HelloPayload.current());
@@ -125,7 +129,7 @@ public class TabViewFrameBenchmark {
         }
     }
 
-    /** B-03: a common GUI size, a number objective, every player with values and headers that fit; nothing changes between frames. */
+    /** B-03: a common GUI size, a number objective with a heading, every player with values and headings that fit; nothing changes between frames. */
     @State(Scope.Thread)
     public static class Typical extends Frame {
         @Param({ "1", "20", "50" })
@@ -133,18 +137,19 @@ public class TabViewFrameBenchmark {
 
         @Setup
         public void setUp() {
-            setUp(players, 427, 40, ObjectiveKind.INTEGER, List.of(40, 30), true);
+            setUp(players, 427, 40, ObjectiveKind.INTEGER, "Kills", List.of(40, 30), true);
         }
     }
 
     /**
-     * B-04: the narrowest GUI, long names, every tenth player a spectator, hearts that drop and blink for every second player, a header wider than its column and every second player without values.
+     * B-04: the narrowest GUI, long names, every tenth player a spectator, hearts that drop and blink for every second player, a heading above the hearts and a stat header that are both wider than
+     * their columns, and every second player without values.
      */
     @State(Scope.Thread)
     public static class Worst extends Frame {
         @Setup
         public void setUp() {
-            setUp(50, 320, 200, ObjectiveKind.HEARTS, List.of(120, 30), false);
+            setUp(50, 320, 200, ObjectiveKind.HEARTS, "Health of every player", List.of(120, 30), false);
             // The first frame opens the list and creates the hearts without blinking; from then on every drop blinks
             TabListFrame<String> first = frame(this);
             TabListLayout layout = first.layout();
@@ -153,6 +158,9 @@ public class TabViewFrameBenchmark {
             }
             if (layout.statWidths().isEmpty() || 120 <= layout.statWidths().getFirst()) {
                 throw new IllegalStateException("the first header should be wider than its column, so it scrolls");
+            }
+            if (!layout.hasObjectiveHeader() || ObjectiveCell.GAP + first.objectiveHeader().width() <= layout.objectiveWidth()) {
+                throw new IllegalStateException("the hearts' heading should be shown and wider than its column, so it scrolls");
             }
             // Over the next blink cycle and a drop, every player whose health drops shows blinking hearts in some frame
             Set<UUID> dropping = new HashSet<>();
@@ -196,7 +204,8 @@ public class TabViewFrameBenchmark {
             frame.dropHealth(tick);
         }
 
-        // What the reader builds each frame: a new list of entries, each with its measured name and number
+        // What the reader builds each frame: the measured heading, and a new list of entries, each with its measured name and number
+        MeasuredText<String> objectiveHeader = text(frame.objectiveHeading);
         List<PlayerEntry<String>> players = new ArrayList<>(frame.rows.size());
         for (int i = 0; i < frame.rows.size(); i++) {
             Row row = frame.rows.get(i);
@@ -204,8 +213,8 @@ public class TabViewFrameBenchmark {
             MeasuredText<String> number = score == null ? null : text(score);
             players.add(new PlayerEntry<>(row.player(), new MeasuredText<>(row.name(), row.nameWidth()), row.latencyMillis(), frame.health[i], number));
         }
-        FrameInput<String> input = new FrameInput<>(frame.screenWidth, SCREEN_HEIGHT, SERVER_HEADER, SERVER_FOOTER, true, frame.objectiveKind, players, frame.texts, METRICS, SPACE_WIDTH,
-                frame.nowMillis, tick);
+        FrameInput<String> input = new FrameInput<>(frame.screenWidth, SCREEN_HEIGHT, SERVER_HEADER, SERVER_FOOTER, true, frame.objectiveKind, objectiveHeader, players, frame.texts, METRICS,
+                SPACE_WIDTH, frame.nowMillis, tick);
 
         TabListFrame<String> decided = frame.state.decideFrame(input);
         TabListPainter.paint(decided, new TabListColors(TabListColors.DEFAULT_ROW_BACKGROUND), frame.texts, frame.canvas);

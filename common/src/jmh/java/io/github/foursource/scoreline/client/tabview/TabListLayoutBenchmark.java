@@ -26,8 +26,8 @@ public class TabListLayoutBenchmark {
 
     @Setup
     public void setUp() {
-        fits = new LayoutInput(427, 240, 18, 9, true, rows(40, 0, 30), HEADER_WIDTHS, METRICS, 0);
-        shrinks = new LayoutInput(320, 240, 18, 9, true, rows(200, 60, 70), HEADER_WIDTHS, METRICS, 0);
+        fits = new LayoutInput(427, 240, 18, 9, true, rows(40, 0, 30), HEADER_WIDTHS, 0, METRICS, 0);
+        shrinks = new LayoutInput(320, 240, 18, 9, true, rows(200, 60, 70), HEADER_WIDTHS, 0, METRICS, 0);
         if (TabListLayout.compute(shrinks).statWidths().size() != 1) {
             throw new IllegalStateException("the narrow case should leave out one stat column");
         }

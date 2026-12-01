@@ -24,13 +24,14 @@ import java.util.Objects;
  * @param statWidths the width of each stat column that is shown, from the left; columns left out because they did not fit are missing from the end
  * @param left the x of the slot's left edge; the list is centred on the screen, and its background reaches {@link #BACKGROUND_BORDER} further
  * @param top the y of the first player row, below the header row if there is one
- * @param headerRowTop the y of the header row with the stat names, or −1 when there is no header row
+ * @param headerRowTop the y of the header row with the headings, or −1 when there is no header row
+ * @param hasObjectiveHeader whether the header row shows the objective's heading: it has one and the objective column has content
  * @param firstPlayer the index in {@code rows} of the first player shown, after clamping (see {@link #compute}); the view keeps it for the next frame
  * @param shownPlayers how many players are drawn, from {@code firstPlayer} on
  * @param morePlayers how many players come below the last one shown, summed up as "+N more" in the last row; 0 when all fit, and then there is no "+N more" row
  */
-public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int objectiveWidth, List<Integer> statWidths, int left, int top, int headerRowTop, int firstPlayer, int shownPlayers,
-        int morePlayers) {
+public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int objectiveWidth, List<Integer> statWidths, int left, int top, int headerRowTop, boolean hasObjectiveHeader,
+        int firstPlayer, int shownPlayers, int morePlayers) {
     /** Space above the list's background (or above the server header's background). With {@link #BACKGROUND_BORDER} the first row starts at y 10, as in vanilla. */
     public static final int TOP_MARGIN = 9;
 
@@ -159,7 +160,7 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
     }
 
     /**
-     * Whether the layout has a row for the stat headers; it has none when it left out every stat column.
+     * Whether the layout has a row for the headings; it has none when it kept no stat column and shows no objective heading.
      *
      * @return {@code true} unless {@code headerRowTop} is -1
      */
@@ -188,15 +189,16 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
      * <li><b>stat columns</b>: as many as {@code headerWidths} has entries; 0 means none (no hello). Column <i>c</i> of a row is {@code valueWidths.get(c)}.</li>
      * <li><b>widest name</b>, <b>widest objective</b>, <b>widest value</b> of column <i>c</i>: the largest of that width over all {@code rows}, not only the shown ones; 0 when {@code rows} is
      * empty.</li>
+     * <li><b>objective heading</b>: shown when {@code objectiveHeaderWidth > 0} and the widest objective is above 0, so a heading never makes an empty column.</li>
      * <li><b>players</b> = {@code rows.size() - firstPlayer}: the players from {@code firstPlayer} on, with {@code firstPlayer} as clamped in step 4.</li>
      * </ul>
      * <h4>1. Stat column widths</h4> Column <i>c</i>'s <b>value width</b> is {@code max(widest value, minStatWidth)}; its <b>normal width</b> is {@code max(value width, header width)}, so a header
      * that has room does not scroll; its <b>narrow width</b> is {@code max(widest value, narrowStatWidth)}. A header wider than the width its column gets scrolls. All columns start at their normal
-     * width.
-     * <h4>2. Fit one slot into the width</h4> Names start at the widest name, the objective at the widest objective. While the slot does not fit, these run in order, and each stops as soon as it
-     * fits:
+     * width. Likewise the objective's <b>normal width</b> is {@code max(widest objective, objectiveHeaderWidth)} when its heading is shown, else the widest objective.
+     * <h4>2. Fit one slot into the width</h4> Names start at the widest name, the objective at its normal width. While the slot does not fit, these run in order, and each stops as soon as it fits:
      * <ol type="a">
-     * <li><b>Headers give way</b>: all stat columns go to their value width at once. A scrolling header is expected, a scrolling name is not, so headers go first.</li>
+     * <li><b>Headers give way</b>: all stat columns go to their value width at once, and the objective to its widest objective. A scrolling header is expected, a scrolling name is not, so headers go
+     * first.</li>
      * <li><b>Names shrink</b> to {@code available} minus the rest of the slot, but not below {@code min(widest name, minNameWidth)}. So names already narrower than {@code minNameWidth} never shrink,
      * and {@code minNameWidth} is a floor, not a minimum width. A name wider than the names' width scrolls.</li>
      * <li><b>Stat columns narrow</b>: all of them go to their narrow width at once.</li>
@@ -205,12 +207,13 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
      * narrowest screen. Its values that are wider scroll. Hearts (90) always fit: head, the shortest name and ping take 70 of the narrowest screen's 270.</li>
      * </ol>
      * Names and the objective are never left out. Then <b>room left over is given back</b>, spare = {@code available - slot}, in the reverse order of the shrinking: each stat column still kept, from
-     * the left, widens toward its value width, by {@code min(spare, max(0, value width - its width))}; then names widen by {@code min(spare, widest name - name)}; last each stat column, from the
-     * left, widens toward its normal width, by {@code min(spare, normal width - its width)}, so names get room before headers. When nothing had to shrink, nothing changes here.
-     * <h4>3. Most rows</h4> There is a <b>header row</b> when at least one column kept has a heading. Only stat columns have one, so there is a header row exactly when step 2 kept at least one stat
-     * column. The room is {@code screenHeight - TOP_MARGIN - BACKGROUND_BORDER}, minus {@code headerHeight + 1} when {@code headerHeight > 0}, minus {@code footerHeight + 1} when
-     * {@code footerHeight > 0} (vanilla leaves one pixel after each), minus {@link #ROW_HEIGHT} when there is a header row. <b>Most rows</b> = {@code room / ROW_HEIGHT}, rounded down, then at most
-     * {@link #MAX_ROWS} and at least 1 (also when the room is 0 or negative).
+     * the left, widens toward its value width, by {@code min(spare, max(0, value width - its width))}; then names widen by {@code min(spare, widest name - name)}; last the headings widen from the
+     * left: first the objective toward its normal width, then each stat column toward its normal width, each by {@code min(spare, normal width - its width)}, so names get room before headings. When
+     * nothing had to shrink, nothing changes here.
+     * <h4>3. Most rows</h4> There is a <b>header row</b> when at least one column kept has a heading: when step 2 kept at least one stat column, or the objective heading is shown. The room is
+     * {@code screenHeight - TOP_MARGIN - BACKGROUND_BORDER}, minus {@code headerHeight + 1} when {@code headerHeight > 0}, minus {@code footerHeight + 1} when {@code footerHeight > 0} (vanilla leaves
+     * one pixel after each), minus {@link #ROW_HEIGHT} when there is a header row. <b>Most rows</b> = {@code room / ROW_HEIGHT}, rounded down, then at most {@link #MAX_ROWS} and at least 1 (also when
+     * the room is 0 or negative).
      * <h4>4. Rows and "+N more"</h4> First <b>{@code firstPlayer} is clamped</b> to {@code 0 … max(0, rows.size() - most rows)}, so the list stays full: scrolling stops when the last player reaches
      * the bottom row, and a list that gets shorter while scrolled moves back up. Only this method knows most rows, so the view cannot clamp it; it keeps the returned {@code firstPlayer} for the next
      * frame. Then {@code rowCount = min(players, most rows)}.
@@ -248,15 +251,18 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
         for (int column = 0; column < input.headerWidths().size(); column++) {
             normalStatWidths.set(column, Math.max(valueStatWidths.get(column), input.headerWidths().get(column)));
         }
+        boolean hasObjectiveHeader = input.objectiveHeaderWidth() > 0 && widestObjective > 0;
+        final int normalObjectiveWidth = hasObjectiveHeader ? Math.max(widestObjective, input.objectiveHeaderWidth()) : widestObjective;
 
         // Shrink the slot until it fits; each step only runs while it still does not.
-        final Slot slot = new Slot(availableWidth(input.screenWidth()), (input.showHeads() ? HEAD_WIDTH : 0), widestName, widestObjective, new ArrayList<>(normalStatWidths));
+        final Slot slot = new Slot(availableWidth(input.screenWidth()), (input.showHeads() ? HEAD_WIDTH : 0), widestName, normalObjectiveWidth, new ArrayList<>(normalStatWidths));
 
         // Headers give way first: a scrolling header is expected, a scrolling name is not.
         if (!slot.fits()) {
             for (int i = 0; i < slot.statWidths.size(); i++) {
                 slot.statWidths.set(i, valueStatWidths.get(i));
             }
+            slot.objectiveWidth = widestObjective;
         }
 
         // Names first: long names are mostly rank prefixes, the stats are what the list is opened for.
@@ -288,14 +294,15 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
         // Then names, never wider than the widest name.
         slot.nameWidth = slot.nameWidth + Math.min(slot.spare(), widestName - slot.nameWidth);
 
-        // Last, stat columns toward their normal width, so headers that fit need not scroll, from the left.
+        // Last, the headings toward their normal width, so those that fit need not scroll, from the left: the objective's, then the stat columns'.
+        slot.objectiveWidth = slot.objectiveWidth + Math.min(slot.spare(), normalObjectiveWidth - slot.objectiveWidth);
         for (int i = 0; i < slot.statWidths.size(); i++) {
             slot.statWidths.set(i, slot.statWidths.get(i) + Math.min(slot.spare(), normalStatWidths.get(i) - slot.statWidths.get(i)));
         }
 
-        // Rows that fit the height. Only stat columns have headings, so the header row goes with the last stat column.
+        // Rows that fit the height. The header row goes with the last stat column, or stays for the objective's heading.
         // The background's border sits above the first row. Vanilla leaves one pixel after the server's header and before its footer. At least one row, even on a screen too short for it.
-        boolean hasHeaderRow = !slot.statWidths.isEmpty();
+        boolean hasHeaderRow = !slot.statWidths.isEmpty() || hasObjectiveHeader;
         final int listTop = TOP_MARGIN + BACKGROUND_BORDER + (input.headerHeight() > 0 ? input.headerHeight() + 1 : 0);
         final int room = input.screenHeight() - listTop - (input.footerHeight() > 0 ? input.footerHeight() + 1 : 0) - (hasHeaderRow ? ROW_HEIGHT : 0);
         final int mostRows = Math.max(Math.min(room / ROW_HEIGHT, MAX_ROWS), 1);
@@ -313,7 +320,8 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
         final int headerRowTop = hasHeaderRow ? listTop : -1;
         final int top = hasHeaderRow ? listTop + ROW_HEIGHT : listTop;
 
-        return new TabListLayout(rowCount, input.showHeads(), slot.nameWidth, slot.objectiveWidth, slot.statWidths, left, top, headerRowTop, firstPlayer, shownPlayers, morePlayers);
+        return new TabListLayout(rowCount, input.showHeads(), slot.nameWidth, slot.objectiveWidth, slot.statWidths, left, top, headerRowTop, hasObjectiveHeader, firstPlayer, shownPlayers,
+                morePlayers);
     }
 
     /** A slot's width from its parts: head, name, objective, {@link #STAT_GAP} and width of each stat column, ping. {@link Slot} and the record both sum through here, so they cannot differ. */

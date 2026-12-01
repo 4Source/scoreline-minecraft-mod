@@ -47,7 +47,7 @@ public record TabListColors(int rowBackground) {
     }
 
     /**
-     * The stat headers, the line below them and "+N more".
+     * The headings of the header row and "+N more".
      *
      * @return grey
      */

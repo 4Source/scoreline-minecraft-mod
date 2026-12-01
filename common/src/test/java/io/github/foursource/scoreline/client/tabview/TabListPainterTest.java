@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 public class TabListPainterTest {
     private static final UUID A = new UUID(0, 1);
 
-    /** Vanilla's colours and Scoreline's grey, written out so a wrong constant shows up here. */
+    /** Vanilla's colors and Scoreline's grey, written out so a wrong constant shows up here. */
     private static final int WHITE = 0xFFFFFFFF;
     private static final int SPECTATOR = 0x90FFFFFF;
     private static final int GREY = 0xFFAAAAAA;
@@ -93,11 +93,12 @@ public class TabListPainterTest {
         int left = 100;
         int top = 20;
         int headerRowTop = 11;
+        boolean hasObjectiveHeader = false;
         int shownPlayers = 1;
         int morePlayers = 0;
 
         TabListLayout build() {
-            return new TabListLayout(rowCount, showsHeads, nameWidth, objectiveWidth, statWidths, left, top, headerRowTop, 0, shownPlayers, morePlayers);
+            return new TabListLayout(rowCount, showsHeads, nameWidth, objectiveWidth, statWidths, left, top, headerRowTop, hasObjectiveHeader, 0, shownPlayers, morePlayers);
         }
     }
 
@@ -108,13 +109,14 @@ public class TabListPainterTest {
         long nowMillis = 0;
         List<FrameRow<String>> rows = List.of(row(false, text("alex"), ObjectiveCell.empty()));
         List<MeasuredText<String>> headers = List.of(text("Play Time"), text("Deaths"));
+        MeasuredText<String> objectiveHeader = null;
         List<MeasuredText<String>> serverHeader = List.of();
         List<MeasuredText<String>> serverFooter = List.of();
         TabListColors colors = new TabListColors(TabListColors.DEFAULT_ROW_BACKGROUND);
 
         List<Object> paint() {
             RecordingCanvas canvas = new RecordingCanvas();
-            TabListPainter.paint(new TabListFrame<>(SCREEN_WIDTH, layout, new TextScroll(maxOverflow, nowMillis), rows, headers, serverHeader, serverFooter), colors, TEXTS, canvas);
+            TabListPainter.paint(new TabListFrame<>(SCREEN_WIDTH, layout, new TextScroll(maxOverflow, nowMillis), rows, headers, objectiveHeader, serverHeader, serverFooter), colors, TEXTS, canvas);
             return canvas.calls;
         }
     }
@@ -189,7 +191,7 @@ public class TabListPainterTest {
                 new Fill(backgroundLeft(slot), 11 - 1, backgroundRight(slot), 20 + 9, LIST_BACKGROUND),
                 // The header row
                 new Scissor(layout.statLeft(0), 11, layout.statLeft(0) + 30, 20), new Text("Play Time", layout.statLeft(0), 11, GREY), new NoScissor(),
-                new Scissor(layout.statLeft(1), 11, layout.statLeft(1) + 20, 20), new Text("Deaths", layout.statLeft(1), 11, GREY), new NoScissor(), new Line(100, 100 + slot - 1, 19, GREY),
+                new Scissor(layout.statLeft(1), 11, layout.statLeft(1) + 20, 20), new Text("Deaths", layout.statLeft(1), 11, GREY), new NoScissor(),
                 // The row
                 new Fill(100, 20, 100 + slot, 28, ROW_BACKGROUND), new Head(A, 100, 20), new Scissor(layout.nameLeft(), 20, layout.nameLeft() + 40, 29), new Text("alex", layout.nameLeft(), 20, WHITE),
                 new NoScissor(), new Text("abcde", layout.statLeft(0) + 30 - 5, 20, WHITE), new Text("abc", layout.statLeft(1) + 20 - 3, 20, WHITE),
@@ -237,17 +239,20 @@ public class TabListPainterTest {
     }
 
     /**
-     * Bug: a header row drawn without stat columns, or the line across the first player
+     * Bug: a header row drawn when the layout has none, or the line below it still drawn
      */
     @Test
-    void t325_headerRowOnlyWithStatColumns() {
+    void t325_headerRowOnlyWhenLayoutHasOne() {
         Frame frame = new Frame();
         TabListLayout layout = frame.layout;
         List<Object> calls = frame.paint();
         assertAll(() -> assertTrue(layout.hasHeaderRow(), "hasHeaderRow"),
-                () -> assertEquals(List.of(new Scissor(layout.statLeft(0), 11, layout.statLeft(0) + 30, 20), new Text("Play Time", layout.statLeft(0), 11, GREY), new NoScissor(),
-                        new Scissor(layout.statLeft(1), 11, layout.statLeft(1) + 20, 20), new Text("Deaths", layout.statLeft(1), 11, GREY), new NoScissor(),
-                        new Line(100, 100 + layout.slotWidth() - 1, 19, GREY)), calls.subList(1, 8), "header row"));
+                () -> assertEquals(
+                        List.of(new Scissor(layout.statLeft(0), 11, layout.statLeft(0) + 30, 20), new Text("Play Time", layout.statLeft(0), 11, GREY), new NoScissor(),
+                                new Scissor(layout.statLeft(1), 11, layout.statLeft(1) + 20, 20), new Text("Deaths", layout.statLeft(1), 11, GREY), new NoScissor()),
+                        calls.subList(1, 7), "header row"),
+                () -> assertEquals(new Fill(100, 20, 100 + layout.slotWidth(), 28, ROW_BACKGROUND), calls.get(7), "the row right after the headers"),
+                () -> assertEquals(List.of(), callsOf(calls, Line.class), "no line below the header row"));
 
         Layout withoutColumns = new Layout();
         withoutColumns.statWidths = List.of();
@@ -256,8 +261,7 @@ public class TabListPainterTest {
         noHeaderRow.layout = withoutColumns.build();
         List<Object> noHeaderCalls = noHeaderRow.paint();
         int slot = noHeaderRow.layout.slotWidth();
-        assertAll(() -> assertFalse(noHeaderRow.layout.hasHeaderRow(), "hasHeaderRow"), () -> assertEquals(List.of(), callsOf(noHeaderCalls, Line.class), "no line"),
-                () -> assertTrue(callsOf(noHeaderCalls, Text.class).stream().noneMatch(t -> t.color() == GREY), "no header"),
+        assertAll(() -> assertFalse(noHeaderRow.layout.hasHeaderRow(), "hasHeaderRow"), () -> assertTrue(callsOf(noHeaderCalls, Text.class).stream().noneMatch(t -> t.color() == GREY), "no header"),
                 () -> assertEquals(new Fill(backgroundLeft(slot), 20 - 1, backgroundRight(slot), 20 + 9, LIST_BACKGROUND), noHeaderCalls.getFirst(), "background from top - 1"));
     }
 
@@ -502,5 +506,58 @@ public class TabListPainterTest {
         assertAll(() -> assertEquals(new Fill(backgroundLeft(slot), 10, backgroundRight(slot), 20 + 9, LIST_BACKGROUND), calls.getFirst(), "list background"),
                 () -> assertTrue(calls.contains(new Text("+30", 100 + (slot - 3) / 2, layout.rowTop(0), GREY)), "+30 in the first row"),
                 () -> assertEquals(List.of(), callsOf(calls, Head.class), "no player"));
+    }
+
+    /** A frame with an objective heading {@code width} px wide, whose layout shows it when {@code hasObjectiveHeader}, with the given stat columns. */
+    private static Frame objectiveHeading(int width, boolean hasObjectiveHeader, List<Integer> statWidths) {
+        Layout layout = new Layout();
+        layout.hasObjectiveHeader = hasObjectiveHeader;
+        layout.statWidths = statWidths;
+        Frame frame = new Frame();
+        frame.layout = layout.build();
+        frame.objectiveHeader = wide('o', width);
+        return frame;
+    }
+
+    /**
+     * Bug: the heading over the gap, unclipped, drawn only with stat columns, or drawn when the layout left it out
+     */
+    @Test
+    void t344_objectiveHeading() {
+        Frame frame = objectiveHeading(10, true, List.of(30, 20));
+        TabListLayout layout = frame.layout;
+        int left = layout.objectiveLeft();
+        List<Object> heading = List.of(new Scissor(left + 1, 11, left + 21, 20), new Text("o".repeat(10), left + 1, 11, GREY), new NoScissor());
+        List<Object> calls = frame.paint();
+        assertAll(() -> assertEquals(heading, calls.subList(1, 4), "heading first in the header row"),
+                () -> assertEquals(new Scissor(layout.statLeft(0), 11, layout.statLeft(0) + 30, 20), calls.get(4), "stat headers after it"));
+
+        Frame alone = objectiveHeading(10, true, List.of());
+        List<Object> aloneCalls = alone.paint();
+        int aloneLeft = alone.layout.objectiveLeft();
+        assertAll(
+                () -> assertEquals(List.of(new Scissor(aloneLeft + 1, 11, aloneLeft + 21, 20), new Text("o".repeat(10), aloneLeft + 1, 11, GREY), new NoScissor()), aloneCalls.subList(1, 4),
+                        "without stat columns: the heading"),
+                () -> assertEquals(1, callsOf(aloneCalls, Text.class).stream().filter(t -> t.color() == GREY).count(), "without stat columns: the heading alone"));
+
+        List<Text> leftOut = callsOf(objectiveHeading(10, false, List.of(30, 20)).paint(), Text.class);
+        assertTrue(leftOut.stream().noneMatch(t -> t.text().startsWith("o")), "left out by the layout");
+    }
+
+    /**
+     * Bug: the heading not scrolled, or its overflow worked out without the gap
+     */
+    @Test
+    void t345_objectiveHeadingScrolls() {
+        Frame moving = objectiveHeading(50, true, List.of(30, 20));
+        moving.maxOverflow = 1 + 50 - 21;
+        moving.nowMillis = TextScroll.HOLD_MILLIS + 1000;
+        Frame atEnd = objectiveHeading(50, true, List.of(30, 20));
+        atEnd.maxOverflow = 1 + 50 - 21;
+        atEnd.nowMillis = TextScroll.HOLD_MILLIS + 2000;
+        int left = moving.layout.objectiveLeft();
+
+        assertAll(() -> assertTrue(moving.paint().contains(new Text("o".repeat(50), left + 1 - TextScroll.PIXELS_PER_SECOND, 11, GREY)), "moving left"),
+                () -> assertTrue(atEnd.paint().contains(new Text("o".repeat(50), left + 1 - 30, 11, GREY)), "at its end"));
     }
 }

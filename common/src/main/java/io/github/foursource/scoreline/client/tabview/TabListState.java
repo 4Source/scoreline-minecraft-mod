@@ -76,6 +76,7 @@ public class TabListState {
         long tick = input.tick();
         int widestName = 0;
         int widestObjective = 0;
+        final int objectiveHeaderWidth = input.objectiveHeader() != null ? input.objectiveHeader().width() + ObjectiveCell.GAP : 0;
         List<FrameRow<T>> frameRows = new ArrayList<>(players.size());
         Set<UUID> listed = new HashSet<>(players.size());
         List<RowWidths> rowsWidths = new ArrayList<>(players.size());
@@ -135,19 +136,23 @@ public class TabListState {
 
         // The server's lines are one row height apart, as the painter draws them; the kept first player stays where it was, clamped by the layout
         LayoutInput layoutInput = new LayoutInput(input.screenWidth(), input.screenHeight(), input.serverHeader().size() * TabListLayout.ROW_HEIGHT,
-                input.serverFooter().size() * TabListLayout.ROW_HEIGHT, input.showHeads(), rowsWidths, statHeaderWidths, input.metrics(), firstPlayer);
+                input.serverFooter().size() * TabListLayout.ROW_HEIGHT, input.showHeads(), rowsWidths, statHeaderWidths, objectiveHeaderWidth, input.metrics(), firstPlayer);
         TabListLayout layout = TabListLayout.compute(layoutInput);
         firstPlayer = layout.firstPlayer();
 
-        // One scroll for the frame, from the largest overflow of all names, objective values and shown headers, so all scrolling text moves in sync
+        // One scroll for the frame, from the largest overflow of all names, objective values and shown headings, so all scrolling text moves in sync.
+        // The objective's heading counts only when the layout shows it, so a hidden one does not lengthen the scroll
         int maxOverflow = Math.max(0, widestName - layout.nameWidth());
         maxOverflow = Math.max(maxOverflow, widestObjective - layout.objectiveWidth());
+        if (layout.hasObjectiveHeader()) {
+            maxOverflow = Math.max(maxOverflow, objectiveHeaderWidth - layout.objectiveWidth());
+        }
         for (int i = 0; i < layout.statWidths().size(); i++) {
             maxOverflow = Math.max(maxOverflow, statHeaderWidths.get(i) - layout.statWidths().get(i));
         }
 
         TextScroll scroll = new TextScroll(maxOverflow, input.nowMillis());
 
-        return new TabListFrame<>(input.screenWidth(), layout, scroll, frameRows, statHeaders, input.serverHeader(), input.serverFooter());
+        return new TabListFrame<>(input.screenWidth(), layout, scroll, frameRows, statHeaders, input.objectiveHeader(), input.serverHeader(), input.serverFooter());
     }
 }

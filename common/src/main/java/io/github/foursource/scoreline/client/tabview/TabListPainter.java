@@ -2,6 +2,8 @@ package io.github.foursource.scoreline.client.tabview;
 
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Draws a decided frame of the list onto a {@link TabListCanvas}: what is drawn, in which order, colours and words. Plain Java.
  * <p>
@@ -49,7 +51,7 @@ public final class TabListPainter {
             int listTop = layout.hasHeaderRow() ? layout.headerRowTop() : layout.top();
             canvas.fill(backgroundLeft, listTop - TabListLayout.BACKGROUND_BORDER, backgroundRight, layout.top() + layout.rowCount() * TabListLayout.ROW_HEIGHT, colors.listBackground());
 
-            drawHeaderRow(canvas, layout, frame.scroll(), frame.headers(), colors.secondary());
+            drawHeaderRow(canvas, layout, frame.scroll(), frame.headers(), frame.objectiveHeader(), colors.secondary());
             List<FrameRow<T>> shownRows = frame.shownRows();
             for (int r = 0; r < shownRows.size(); r++) {
                 drawRow(canvas, layout, layout.rowTop(r), frame.scroll(), shownRows.get(r), texts, colors);
@@ -88,12 +90,20 @@ public final class TabListPainter {
     }
 
     /**
-     * The stat headers above their columns, with a line below across the slot. Each header is clipped to its column and scrolls when it is wider. Nothing without a header row, that is, when the
-     * layout left out every stat column.
+     * The headings above their columns: the objective's first, after its gap, when the layout shows it, then the stat headers. Each heading is clipped to its column and scrolls when it is wider.
+     * Nothing without a header row.
      *
-     * @param color the colour of the headers and the line
+     * @param objectiveHeader the objective's heading; only read when the layout {@link TabListLayout#hasObjectiveHeader() has one}, which it never has without one
+     * @param color the colour of the headings
      */
-    private static <T> void drawHeaderRow(TabListCanvas<T> canvas, TabListLayout layout, TextScroll scroll, List<MeasuredText<T>> headers, int color) {
+    private static <T> void drawHeaderRow(TabListCanvas<T> canvas, TabListLayout layout, TextScroll scroll, List<MeasuredText<T>> headers, @Nullable MeasuredText<T> objectiveHeader, int color) {
+        if (layout.hasObjectiveHeader()) {
+            int objectiveLeft = layout.objectiveLeft() + ObjectiveCell.GAP;
+            int objectiveWidth = layout.objectiveWidth();
+            canvas.enableScissor(objectiveLeft, layout.headerRowTop(), layout.objectiveLeft() + objectiveWidth, layout.top());
+            canvas.text(objectiveHeader.text(), objectiveLeft - scroll.offset(ObjectiveCell.GAP + objectiveHeader.width() - objectiveWidth), layout.headerRowTop(), color);
+            canvas.disableScissor();
+        }
         if (layout.hasHeaderRow()) {
             for (int c = 0; c < layout.statWidths().size(); c++) {
                 int statLeft = layout.statLeft(c);
@@ -103,7 +113,6 @@ public final class TabListPainter {
                 canvas.text(header.text(), statLeft - scroll.offset(header.width() - statWidth), layout.headerRowTop(), color);
                 canvas.disableScissor();
             }
-            canvas.horizontalLine(layout.left(), layout.left() + layout.slotWidth() - 1, layout.top() - 1, color);
         }
     }
 

@@ -27,6 +27,7 @@ public class TabListLayoutTest {
         int objectiveWidth = 0;
         List<Integer> valueWidths = List.of(30, 30);
         List<Integer> headerWidths = List.of(40, 40);
+        int objectiveHeaderWidth = 0;
         LayoutMetrics metrics = new LayoutMetrics(48, 48, 24);
         int firstPlayer = 0;
         /** Rows to use instead of {@link #players} copies of the same row, for cases where the players differ. */
@@ -35,7 +36,7 @@ public class TabListLayoutTest {
         /** The layout for these fields. */
         TabListLayout compute() {
             List<RowWidths> actualRows = rows != null ? rows : Collections.nCopies(players, new RowWidths(nameWidth, objectiveWidth, valueWidths));
-            return TabListLayout.compute(new LayoutInput(screenWidth, screenHeight, headerHeight, footerHeight, showHeads, actualRows, headerWidths, metrics, firstPlayer));
+            return TabListLayout.compute(new LayoutInput(screenWidth, screenHeight, headerHeight, footerHeight, showHeads, actualRows, headerWidths, objectiveHeaderWidth, metrics, firstPlayer));
         }
     }
 
@@ -462,5 +463,109 @@ public class TabListLayoutTest {
         // Short names fit at the value width: 9 + 120 + 2 × (8 + 48) + 13 = 254; the 16 px left widen the headers from the left.
         assertAll(() -> assertEquals(136, longNames.nameWidth(), "names 400: nameWidth"), () -> assertEquals(List.of(48, 48), longNames.statWidths(), "names 400: statWidths"),
                 () -> assertEquals(120, shortNames.nameWidth(), "names 120: nameWidth"), () -> assertEquals(List.of(48 + 16, 48), shortNames.statWidths(), "names 120: statWidths"));
+    }
+
+    /** The defaults with a 20 px objective whose heading is {@code objectiveHeaderWidth} wide, as in T-338. */
+    private static TabListLayout objectiveHeading(int objectiveHeaderWidth) {
+        Input input = new Input();
+        input.objectiveWidth = 20;
+        input.objectiveHeaderWidth = objectiveHeaderWidth;
+        return input.compute();
+    }
+
+    /**
+     * Bug: the heading not widening the column, or narrowing it
+     */
+    @Test
+    void t338_objectiveHeadingWidensColumn() {
+        TabListLayout wide = objectiveHeading(31);
+        TabListLayout narrow = objectiveHeading(15);
+
+        assertAll(() -> assertEquals(31, wide.objectiveWidth(), "heading 31: objectiveWidth"), () -> assertTrue(wide.hasObjectiveHeader(), "heading 31: hasObjectiveHeader"),
+                () -> assertEquals(20, narrow.objectiveWidth(), "heading 15: objectiveWidth"));
+    }
+
+    /** 12 players without stat columns, objective {@code objectiveWidth} px with a heading {@code objectiveHeaderWidth} px, on a screen {@code screenHeight} high, as in T-339. */
+    private static TabListLayout withoutStatColumns(int objectiveWidth, int objectiveHeaderWidth, int screenHeight) {
+        Input input = new Input();
+        input.players = 12;
+        input.valueWidths = List.of();
+        input.headerWidths = List.of();
+        input.objectiveWidth = objectiveWidth;
+        input.objectiveHeaderWidth = objectiveHeaderWidth;
+        input.screenHeight = screenHeight;
+        return input.compute();
+    }
+
+    /**
+     * Bug: an empty column with a heading, a header row only for stat columns, or a header row without its height
+     */
+    @Test
+    void t339_objectiveHeadingNeedsContent() {
+        TabListLayout empty = withoutStatColumns(0, 31, 240);
+        TabListLayout heading = withoutStatColumns(20, 31, 240);
+        TabListLayout noHeading = withoutStatColumns(20, 0, 240);
+
+        assertAll(() -> assertEquals(0, empty.objectiveWidth(), "objective 0: objectiveWidth"), () -> assertFalse(empty.hasObjectiveHeader(), "objective 0: hasObjectiveHeader"),
+                () -> assertEquals(-1, empty.headerRowTop(), "objective 0: headerRowTop"), () -> assertTrue(heading.hasObjectiveHeader(), "objective 20: hasObjectiveHeader"),
+                () -> assertEquals(10, heading.headerRowTop(), "objective 20: headerRowTop"), () -> assertEquals(10 + 9, heading.top(), "objective 20: top"),
+                () -> assertFalse(noHeading.hasObjectiveHeader(), "heading 0: hasObjectiveHeader"), () -> assertEquals(-1, noHeading.headerRowTop(), "heading 0: headerRowTop"),
+                () -> assertEquals((100 - 10 - 9) / 9, withoutStatColumns(20, 31, 100).rowCount(), "height 100 with the heading: rowCount"),
+                () -> assertEquals((100 - 10) / 9, withoutStatColumns(20, 0, 100).rowCount(), "height 100 without a heading: rowCount"));
+    }
+
+    /** The narrowest screen with names of the given width, a 20 px objective with a 61 px heading, and two columns whose headers (70 px) are wider than their values (30 px), as in T-340. */
+    private static TabListLayout wideObjectiveHeading(int nameWidth) {
+        Input input = new Input();
+        input.screenWidth = 320;
+        input.nameWidth = nameWidth;
+        input.objectiveWidth = 20;
+        input.objectiveHeaderWidth = 61;
+        input.headerWidths = List.of(70, 70);
+        return input.compute();
+    }
+
+    /**
+     * Bug: the objective's heading kept while names shrink, or not given the room left over
+     */
+    @Test
+    void t340_objectiveHeadingGivesWayBeforeNames() {
+        TabListLayout shortNames = wideObjectiveHeading(100);
+        TabListLayout longNames = wideObjectiveHeading(120);
+
+        // Short names: after the headings give way 9 + 100 + 20 + 2 × (8 + 48) + 13 = 254, so the objective gets the 16 px left.
+        // Long names: 9 + 120 + 20 + 112 + 13 = 274, so names shrink by 4 and nothing is left over.
+        assertAll(() -> assertEquals(20 + (270 - 254), shortNames.objectiveWidth(), "names 100: objectiveWidth"), () -> assertEquals(List.of(48, 48), shortNames.statWidths(), "names 100: statWidths"),
+                () -> assertEquals(120 - (274 - 270), longNames.nameWidth(), "names 120: nameWidth"), () -> assertEquals(20, longNames.objectiveWidth(), "names 120: objectiveWidth"));
+    }
+
+    /**
+     * Bug: stat headings widened before the objective's, which is further left
+     */
+    @Test
+    void t341_objectiveHeadingWidensBeforeStatHeadings() {
+        TabListLayout layout = wideObjectiveHeading(60);
+
+        // The whole heading, then the rest 270 - (9 + 60 + 61 + 112 + 13) = 15 to the first stat column.
+        assertAll(() -> assertEquals(61, layout.objectiveWidth(), "objectiveWidth"), () -> assertEquals(List.of(48 + 15, 48), layout.statWidths(), "statWidths"));
+    }
+
+    /**
+     * Bug: the objective's heading given room before the names
+     */
+    @Test
+    void t346_namesWidenBeforeObjectiveHeading() {
+        Input input = new Input();
+        input.screenWidth = 320;
+        input.nameWidth = 500;
+        input.objectiveWidth = 20;
+        input.objectiveHeaderWidth = 61;
+        input.valueWidths = List.of(100, 100, 100, 100);
+        input.headerWidths = List.of(70, 70, 70, 70);
+        TabListLayout layout = input.compute();
+
+        // Names shrink to 48, columns are left out until 9 + 48 + 20 + 108 + 13 = 198 fits; the 72 px left go to the names.
+        assertAll(() -> assertEquals(List.of(100), layout.statWidths(), "statWidths"), () -> assertEquals(48 + (270 - 198), layout.nameWidth(), "nameWidth"),
+                () -> assertEquals(20, layout.objectiveWidth(), "objectiveWidth"));
     }
 }
