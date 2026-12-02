@@ -86,13 +86,13 @@ tasks.named('test') {
 // Paths are relative to the class output folder, without ".class".
 def coverageExcludes = [
     // Connects the reader, the state and the painter; needs a running client
-    'io/github/foursource/scoreline/client/tabview/TabView',
+    'io/github/foursource/scoreline/client/ui/tabview/TabView',
     // Hands the view to the mixin; a holder with no decisions
-    'io/github/foursource/scoreline/client/tabview/TabViewHook',
+    'io/github/foursource/scoreline/client/ui/tabview/TabViewHook',
     // Reads the player list, scoreboard and options of a running client and measures with its font
-    'io/github/foursource/scoreline/client/tabview/TabListReader',
+    'io/github/foursource/scoreline/client/ui/tabview/TabListReader',
     // Drawing code: calls GuiGraphicsExtractor; needs a running client
-    'io/github/foursource/scoreline/client/tabview/GuiCanvas',
+    'io/github/foursource/scoreline/client/ui/tabview/GuiCanvas',
     // Mixins are applied into Minecraft's classes and cannot be loaded on their own
     'io/github/foursource/scoreline/mixin/HudMixin',
     'io/github/foursource/scoreline/mixin/PlayerTabOverlayAccessor',
@@ -197,10 +197,10 @@ def hotRoots = [
     'io.github.foursource.scoreline.client.ScorelineClient#onHello',
     'io.github.foursource.scoreline.client.ScorelineClient#onStatsResponse',
     'io.github.foursource.scoreline.client.ScorelineClient#onTick',
-    'io.github.foursource.scoreline.client.tabview.TabListLayout#compute',
-    'io.github.foursource.scoreline.client.tabview.TabListPainter#paint',
-    'io.github.foursource.scoreline.client.tabview.TabListState#decideFrame',
-    'io.github.foursource.scoreline.client.tabview.VanillaTabListOrder#compare',
+    'io.github.foursource.scoreline.client.ui.tabview.TabListLayout#compute',
+    'io.github.foursource.scoreline.client.ui.tabview.TabListPainter#paint',
+    'io.github.foursource.scoreline.client.ui.tabview.TabListState#decideFrame',
+    'io.github.foursource.scoreline.client.ui.tabview.VanillaTabListOrder#compare',
     'io.github.foursource.scoreline.net.payload.HelloPayload#STREAM_CODEC',
     'io.github.foursource.scoreline.net.payload.StatsRequestPayload#STREAM_CODEC',
     'io.github.foursource.scoreline.net.payload.StatsResponsePayload#STREAM_CODEC',

@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import io.github.foursource.scoreline.CapturedLog;
+import io.github.foursource.scoreline.client.ui.tabview.StatColumn;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;

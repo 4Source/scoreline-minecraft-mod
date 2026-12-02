@@ -1,10 +1,10 @@
 package io.github.foursource.scoreline;
 
 import io.github.foursource.scoreline.client.ScorelineClient;
-import io.github.foursource.scoreline.client.tabview.TabListState;
-import io.github.foursource.scoreline.client.tabview.TabView;
-import io.github.foursource.scoreline.client.tabview.TabViewHook;
-import io.github.foursource.scoreline.client.tabview.VanillaTabListOrder;
+import io.github.foursource.scoreline.client.ui.tabview.TabListState;
+import io.github.foursource.scoreline.client.ui.tabview.TabView;
+import io.github.foursource.scoreline.client.ui.tabview.TabViewHook;
+import io.github.foursource.scoreline.client.ui.tabview.VanillaTabListOrder;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import io.github.foursource.scoreline.platform.NeoForgeServerConnection;

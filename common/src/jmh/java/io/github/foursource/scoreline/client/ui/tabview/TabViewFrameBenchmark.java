@@ -1,0 +1,314 @@
+package io.github.foursource.scoreline.client.ui.tabview;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import org.jspecify.annotations.Nullable;
+import org.openjdk.jmh.annotations.Benchmark;
+import org.openjdk.jmh.annotations.Param;
+import org.openjdk.jmh.annotations.Scope;
+import org.openjdk.jmh.annotations.Setup;
+import org.openjdk.jmh.annotations.State;
+import org.openjdk.jmh.infra.Blackhole;
+
+import io.github.foursource.scoreline.client.BenchmarkServerConnection;
+import io.github.foursource.scoreline.client.ScorelineClient;
+import io.github.foursource.scoreline.client.ui.tabview.StatColumn;
+import io.github.foursource.scoreline.net.Protocol;
+import io.github.foursource.scoreline.net.payload.HelloPayload;
+import io.github.foursource.scoreline.net.payload.PlayerStats;
+import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+
+/**
+ * One frame of the TAB list as {@code TabView} draws it: the input is built as the reader builds it, then {@link TabListState#decideFrame} decides the frame and {@link TabListPainter#paint} paints it
+ * on a canvas that only hands every call to the {@link Blackhole}.
+ * <p>
+ * The game's font is not available here, so texts are strings and a text's width is its length times {@link #CHAR_WIDTH}; stat headers get the widths a scenario sets. Reading the game and drawing
+ * with it are drawing code and not measured, but the objects the reader creates per frame (the player entries, their measured names and numbers, the colours) are created here too, so the allocation
+ * matches the game's.
+ */
+@State(Scope.Thread)
+public class TabViewFrameBenchmark {
+    /** About 60 frames per second. */
+    private static final long FRAME_MILLIS = 16;
+    /** Milliseconds per HUD tick (20 ticks per second). */
+    private static final long TICK_MILLIS = 50;
+    /** The average width of a character in the game's font, standing in for measuring with the font. */
+    private static final int CHAR_WIDTH = 6;
+    /** The highest health a player has, in half hearts. */
+    private static final int FULL_HEALTH = 20;
+    /** How often a dropping player's health drops, in ticks: one blink cycle, so its hearts blink in half the ticks. */
+    private static final long DROP_EVERY_TICKS = 6;
+    private static final int SCREEN_HEIGHT = 240;
+    private static final int SPACE_WIDTH = 4;
+    private static final LayoutMetrics METRICS = new LayoutMetrics(48, 48, 24);
+    /** Two lines of server header and one of footer, as a typical server sends them. */
+    private static final List<MeasuredText<String>> SERVER_HEADER = List.of(text("Welcome to the server"), text("play.example.net"));
+    private static final List<MeasuredText<String>> SERVER_FOOTER = List.of(text("Have fun"));
+
+    /** One listed player and what the game supplies for it each frame. */
+    private record Row(ListedPlayer player, String name, int nameWidth, int latencyMillis) {}
+
+    /** What one frame reads, and the state that the game and the view keep between frames. */
+    abstract static class Frame {
+        TabListState state;
+        StringTexts texts;
+        final BlackholeCanvas canvas = new BlackholeCanvas();
+        /** The listed players in the order the client's player list holds them, which is not the sorted order. */
+        List<Row> rows;
+        int screenWidth;
+        ObjectiveKind objectiveKind;
+        /** The objective's display name, which the reader makes and measures once per frame. */
+        String objectiveHeading;
+        /** Per row: the number objective's score as text, or null for health. */
+        String[] scoreTexts;
+        /** Per row: the current health, for a health objective. */
+        int[] health;
+        long nowMillis;
+        /** The last tick in which the dropping players lost health. */
+        long lastDropTick = -1;
+
+        /**
+         * Builds the players, the client's stats and the view's state.
+         *
+         * @param players how many players are listed
+         * @param nameWidth the widest name; the others are up to 9 px narrower
+         * @param objectiveHeading the objective's display name, the heading of its column
+         * @param headerWidths the width of each stat column's header name, as the game's language would give it
+         * @param hasEveryValue false: every second player has no values, so its cells show {@link TabListState#MISSING}
+         */
+        void setUp(int players, int screenWidth, int nameWidth, ObjectiveKind objectiveKind, String objectiveHeading, List<Integer> headerWidths, boolean hasEveryValue) {
+            this.screenWidth = screenWidth;
+            this.objectiveKind = objectiveKind;
+            this.objectiveHeading = objectiveHeading;
+            ScorelineClient client = new ScorelineClient(new BenchmarkServerConnection());
+            // Without a hello the client drops the response and the view shows no stat columns
+            client.onHello(HelloPayload.current());
+            state = new TabListState(client, new VanillaTabListOrder());
+
+            rows = new ArrayList<>(players);
+            scoreTexts = new String[players];
+            health = new int[players];
+            List<PlayerStats> stats = new ArrayList<>(players);
+            for (int i = 0; i < players; i++) {
+                // Names count down and teams alternate, so the sort has real work to do
+                String team = i % 3 == 0 ? "" : "team" + i % 3;
+                ListedPlayer player = new ListedPlayer(new UUID(0, i), 0, i % 10 == 9, team, "player" + (players - i));
+                // Latencies across every ping sprite
+                rows.add(new Row(player, player.profileName(), nameWidth - i % 10, i * 97 % 1_200));
+                scoreTexts[i] = objectiveKind == ObjectiveKind.INTEGER ? Integer.toString(1_000 + 37 * i) : null;
+                health[i] = FULL_HEALTH;
+                if (hasEveryValue || i % 2 == 0) {
+                    // About an hour of playtime, which formats as "1.00 h", and a few deaths
+                    stats.add(new PlayerStats(player.id(), List.of(72_000L + i, (long) i)));
+                }
+            }
+            client.onStatsResponse(new StatsResponsePayload(List.of(Protocol.PLAY_TIME, Protocol.DEATHS), stats));
+
+            List<StatColumn> columns = client.statColumns();
+            Map<String, Integer> translatedWidths = new HashMap<>();
+            for (int c = 0; c < columns.size(); c++) {
+                translatedWidths.put(columns.get(c).translationKey(), headerWidths.get(c));
+            }
+            texts = new StringTexts(translatedWidths);
+        }
+
+        /** The game's side of a health objective: every second player loses half a heart once every {@link #DROP_EVERY_TICKS}, back to full after the last one. */
+        void dropHealth(long tick) {
+            if (tick % DROP_EVERY_TICKS == 0 && tick != lastDropTick) {
+                lastDropTick = tick;
+                for (int i = 0; i < health.length; i += 2) {
+                    health[i] = health[i] > 1 ? health[i] - 1 : FULL_HEALTH;
+                }
+            }
+        }
+    }
+
+    /** B-03: a common GUI size, a number objective with a heading, every player with values and headings that fit; nothing changes between frames. */
+    @State(Scope.Thread)
+    public static class Typical extends Frame {
+        @Param({ "1", "20", "50" })
+        public int players;
+
+        @Setup
+        public void setUp() {
+            setUp(players, 427, 40, ObjectiveKind.INTEGER, "Kills", List.of(40, 30), true);
+        }
+    }
+
+    /**
+     * B-04: the narrowest GUI, long names, every tenth player a spectator, hearts that drop and blink for every second player, a heading above the hearts and a stat header that are both wider than
+     * their columns, and every second player without values.
+     */
+    @State(Scope.Thread)
+    public static class Worst extends Frame {
+        @Setup
+        public void setUp() {
+            setUp(50, 320, 200, ObjectiveKind.HEARTS, "Health of every player", List.of(120, 30), false);
+            // The first frame opens the list and creates the hearts without blinking; from then on every drop blinks
+            TabListFrame<String> first = frame(this);
+            TabListLayout layout = first.layout();
+            if (layout.nameWidth() >= 200) {
+                throw new IllegalStateException("the names should shrink");
+            }
+            if (layout.statWidths().isEmpty() || 120 <= layout.statWidths().getFirst()) {
+                throw new IllegalStateException("the first header should be wider than its column, so it scrolls");
+            }
+            if (!layout.hasObjectiveHeader() || ObjectiveCell.GAP + first.objectiveHeader().width() <= layout.objectiveWidth()) {
+                throw new IllegalStateException("the hearts' heading should be shown and wider than its column, so it scrolls");
+            }
+            // Over the next blink cycle and a drop, every player whose health drops shows blinking hearts in some frame
+            Set<UUID> dropping = new HashSet<>();
+            for (int i = 0; i < rows.size(); i += 2) {
+                dropping.add(rows.get(i).player().id());
+            }
+            Set<UUID> blinked = new HashSet<>();
+            long endMillis = nowMillis + 2 * DROP_EVERY_TICKS * TICK_MILLIS;
+            while (nowMillis < endMillis) {
+                for (FrameRow<String> row : frame(this).rows()) {
+                    if (row.objective() instanceof ObjectiveCell.Hearts<String> hearts && hearts.isBlinking()) {
+                        blinked.add(row.player());
+                    }
+                }
+            }
+            if (!blinked.equals(dropping)) {
+                throw new IllegalStateException("exactly the players whose health drops should blink");
+            }
+        }
+    }
+
+    // B-03: per-frame work that grows faster than the players (a sort or lookup per cell), or more objects per player than before
+    @Benchmark
+    public TabListFrame<String> b03_typicalFrame(Typical frame, Blackhole blackhole) {
+        frame.canvas.blackhole = blackhole;
+        return frame(frame);
+    }
+
+    // B-04: blinking or scroll state recomputed from scratch per player, a new "–" string per missing cell, an object per player for dropping the hearts of players who left, or an object per heart
+    @Benchmark
+    public TabListFrame<String> b04_worstFrame(Worst frame, Blackhole blackhole) {
+        frame.canvas.blackhole = blackhole;
+        return frame(frame);
+    }
+
+    /** One frame as {@code TabView} draws it: the reader's input, then the decisions, then the painting. */
+    private static TabListFrame<String> frame(Frame frame) {
+        frame.nowMillis += FRAME_MILLIS;
+        long tick = frame.nowMillis / TICK_MILLIS;
+        if (frame.objectiveKind == ObjectiveKind.HEARTS) {
+            frame.dropHealth(tick);
+        }
+
+        // What the reader builds each frame: the measured heading, and a new list of entries, each with its measured name and number
+        MeasuredText<String> objectiveHeader = text(frame.objectiveHeading);
+        List<PlayerEntry<String>> players = new ArrayList<>(frame.rows.size());
+        for (int i = 0; i < frame.rows.size(); i++) {
+            Row row = frame.rows.get(i);
+            String score = frame.scoreTexts[i];
+            MeasuredText<String> number = score == null ? null : text(score);
+            players.add(new PlayerEntry<>(row.player(), new MeasuredText<>(row.name(), row.nameWidth()), row.latencyMillis(), frame.health[i], number));
+        }
+        FrameInput<String> input = new FrameInput<>(frame.screenWidth, SCREEN_HEIGHT, SERVER_HEADER, SERVER_FOOTER, true, frame.objectiveKind, objectiveHeader, players, frame.texts, METRICS,
+                SPACE_WIDTH, frame.nowMillis, tick);
+
+        TabListFrame<String> decided = frame.state.decideFrame(input);
+        TabListPainter.paint(decided, new TabListColors(TabListColors.DEFAULT_ROW_BACKGROUND), frame.texts, frame.canvas);
+        return decided;
+    }
+
+    private static MeasuredText<String> text(String text) {
+        return new MeasuredText<>(text, text.length() * CHAR_WIDTH);
+    }
+
+    /** The game's texts as strings: a new measured text per call, as the reader creates a new component per call. */
+    private record StringTexts(Map<String, Integer> translatedWidths) implements TabListTexts<String> {
+        @Override
+        public MeasuredText<String> literal(String text) {
+            return text(text);
+        }
+
+        @Override
+        public MeasuredText<String> translatable(String key, Object... args) {
+            Integer width = translatedWidths.get(key);
+            return width == null ? text(key) : new MeasuredText<>(key, width);
+        }
+    }
+
+    /** A canvas that hands every call's arguments to the blackhole, so the JIT cannot drop the painting. One overload per type, so nothing is boxed. */
+    private static final class BlackholeCanvas implements TabListCanvas<String> {
+        /** Null in setup, which paints without a blackhole. */
+        @Nullable
+        Blackhole blackhole;
+
+        @Override
+        public void fill(int left, int top, int right, int bottom, int color) {
+            consume(left);
+            consume(top);
+            consume(right);
+            consume(bottom);
+            consume(color);
+        }
+
+        @Override
+        public void horizontalLine(int left, int right, int y, int color) {
+            consume(left);
+            consume(right);
+            consume(y);
+            consume(color);
+        }
+
+        @Override
+        public void text(String text, int x, int y, int color) {
+            consume(text);
+            consume(x);
+            consume(y);
+            consume(color);
+        }
+
+        @Override
+        public void drawSprite(ListSprite sprite, int x, int y, int width, int height) {
+            consume(sprite);
+            consume(x);
+            consume(y);
+            consume(width);
+            consume(height);
+        }
+
+        @Override
+        public void drawHead(UUID player, int x, int y) {
+            consume(player);
+            consume(x);
+            consume(y);
+        }
+
+        @Override
+        public void enableScissor(int left, int top, int right, int bottom) {
+            consume(left);
+            consume(top);
+            consume(right);
+            consume(bottom);
+        }
+
+        @Override
+        public void disableScissor() {
+            consume(0);
+        }
+
+        private void consume(Object value) {
+            if (blackhole != null) {
+                blackhole.consume(value);
+            }
+        }
+
+        private void consume(int value) {
+            if (blackhole != null) {
+                blackhole.consume(value);
+            }
+        }
+    }
+}

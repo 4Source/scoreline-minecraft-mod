@@ -3,6 +3,7 @@ package io.github.foursource.scoreline.client;
 import java.util.List;
 
 import io.github.foursource.scoreline.ScorelineCommon;
+import io.github.foursource.scoreline.client.ui.tabview.StatColumn;
 import io.github.foursource.scoreline.net.RequestTimer;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
