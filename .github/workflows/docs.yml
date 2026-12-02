@@ -6,7 +6,7 @@ name: Docs
 # a push to gh-pages from elsewhere shows up with the next run.
 # - a published release: the docs as <major.minor> with the alias latest, which the root redirects to. Until v0.9 only
 #   that version (and dev) is kept; older ones are deleted. Then the release is added to update.json, the file
-#   NeoForge's update check reads; release.yml ends at the draft, so publishing it is what announces the version.
+#   NeoForge's update check reads; publish.yml ends at the draft, so publishing it is what announces the version.
 # - a push to master that changes the docs: the docs as dev, for checking before a release.
 # - by hand: the chosen branch as dev. GitHub offers the button only once this file is on master.
 on:
@@ -125,7 +125,7 @@ jobs:
           git fetch origin gh-pages
           git worktree add -B gh-pages build/gh-pages origin/gh-pages
 
-      # The release's notes are this version's CHANGELOG.md section, which release.yml's draft job wrote
+      # The release's notes are this version's CHANGELOG.md section, which publish.yml's draft job wrote
       - name: Add the release to update.json
         env:
           TAG: ${{ github.event.release.tag_name }}

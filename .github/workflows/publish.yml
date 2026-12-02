@@ -1,0 +1,221 @@
+name: Publish
+
+# Finishes a release that release.yml prepared. release.yml ends once it has opened the release pull request with
+# auto-merge; the merge of that pull request starts this workflow, so nothing waits for the pull request's checks.
+# Ends with a draft GitHub Release that holds the jar, and the jar's upload to CurseForge once the maintainer approves
+# it (environment curseforge). The maintainer then publishes the draft, which updates update.json (docs.yml).
+# Tag and release are made with the GitHub App token, so the repository has one bot.
+on:
+  pull_request:
+    types: [closed]
+    branches: [master]
+
+permissions:
+  contents: read
+
+# A release merge shares release.yml's group, so a release is never prepared and published at the same time. Every
+# other closed pull request gets a group of its own: the group is set before the jobs' if is read, and a run in the
+# shared group would cancel a release run that waits there.
+concurrency:
+  group: ${{ github.event.pull_request.merged && startsWith(github.event.pull_request.head.ref, 'release/v') && 'release' || format('publish-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+env:
+  GIT_CLIFF_VERSION: 2.14.2
+
+jobs:
+  version:
+    # A merged pull request from a release branch of this repository that a bot opened; the first step checks that it
+    # is our GitHub App. Every other closed pull request skips the whole workflow
+    if: ${{ github.event.pull_request.merged && startsWith(github.event.pull_request.head.ref, 'release/v') && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'Bot' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      merge_commit: ${{ github.event.pull_request.merge_commit_sha }}
+    steps:
+      - name: Create the App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Check that the GitHub App opened the pull request
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          if [ "$AUTHOR" != "${APP_SLUG}[bot]" ]; then
+            echo "::error::The release pull request was opened by $AUTHOR, not by ${APP_SLUG}[bot]; nothing is published"
+            exit 1
+          fi
+
+      - name: Take the version from the branch name
+        id: version
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          version="${BRANCH#release/v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$BRANCH does not name a version of the form X.Y.Z"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  tag:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Create the App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Check out the merge commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.merge_commit }}
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Check the version in gradle.properties
+        run: scripts/check-version.sh "$VERSION"
+
+      - name: Create and push the tag
+        run: |
+          git tag "v$VERSION"
+          git push origin "v$VERSION"
+
+  build:
+    needs: [version, tag]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/v${{ needs.version.outputs.version }}
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # release.yml's checks already ran the smoke test and the load run, before anything was created
+      - name: Build
+        run: ./gradlew build
+
+      - name: Upload the jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-jar
+          path: neoforge/build/libs/scoreline-${{ needs.version.outputs.version }}+*-neoforge.jar
+          if-no-files-found: error
+
+  draft:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Create the App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Check out the tag with full history
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/v${{ needs.version.outputs.version }}
+          fetch-depth: 0
+
+      - name: Download the jar
+        uses: actions/download-artifact@v8
+        with:
+          name: release-jar
+          path: release-jar
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          pipx install "git-cliff==$GIT_CLIFF_VERSION"
+          git-cliff --latest --strip all > release-notes.md
+          prerelease=()
+          if [[ "$VERSION" == 0.* ]]; then
+            prerelease=(--prerelease)
+          fi
+          gh release create "v$VERSION" release-jar/*.jar \
+            --draft --verify-tag "${prerelease[@]}" \
+            --title "v$VERSION" \
+            --notes-file release-notes.md
+
+  # Waits for the maintainer's approval (environment curseforge, required reviewer), then uploads the jar. The draft
+  # GitHub Release is published by hand afterwards; publishing it updates update.json (docs.yml).
+  publish-curseforge:
+    needs: [version, draft]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: curseforge
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Check out the tag with full history
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/v${{ needs.version.outputs.version }}
+          fetch-depth: 0
+
+      - name: Download the jar
+        uses: actions/download-artifact@v8
+        with:
+          name: release-jar
+          path: release-jar
+
+      - name: Collect the upload's details
+        id: details
+        run: |
+          pipx install "git-cliff==$GIT_CLIFF_VERSION"
+          git-cliff --latest --strip all > changelog.md
+          echo "minecraft=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+          # The spec's channels: alpha until v0.8, beta from v0.9 to v0.14, release from 1.0
+          minor=$(echo "$VERSION" | cut -d. -f2)
+          if [[ "$VERSION" != 0.* ]]; then
+            echo "type=release" >> "$GITHUB_OUTPUT"
+          elif [ "$minor" -ge 9 ]; then
+            echo "type=beta" >> "$GITHUB_OUTPUT"
+          else
+            echo "type=alpha" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload to CurseForge
+        uses: Kira-NT/mc-publish@v3.3
+        with:
+          curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: release-jar/*.jar
+          name: Scoreline ${{ needs.version.outputs.version }}
+          version: ${{ needs.version.outputs.version }}
+          version-type: ${{ steps.details.outputs.type }}
+          changelog-file: changelog.md
+          loaders: neoforge
+          game-versions: ${{ steps.details.outputs.minecraft }}
+          # The version is given exactly, so no filter may drop it
+          game-version-filter: none
+          java: 25
+          # Optional on either side: mc-publish tags the file with CurseForge's environments Client and Server
+          environment: client? | server?
