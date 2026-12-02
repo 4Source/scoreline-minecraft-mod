@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Small version for 32 px and below: no grain, no pulse rings, thicker lines and end squares -->
+  <!-- Panel like a Minecraft menu: dark outline, light edge top and left, dark edge bottom and right -->
+  <rect x="2" y="2" width="96" height="96" rx="4" fill="#0b0e13"/>
+  <rect x="5" y="5" width="90" height="90" fill="#232a35"/>
+  <path d="M5 5 H95 V9 H9 V95 H5 Z" fill="#46505f"/>
+  <path d="M95 9 V95 H9 V91 H91 V9 Z" fill="#141920"/>
+  <!-- The chart, drawn in 96 units and scaled to the 100-unit tile -->
+  <g transform="scale(1.0416667) translate(-2 -2)">
+    <!-- Three players: two grey lines, and the green leader, which climbs past the line that led early -->
+    <g fill="none" stroke-linecap="square" stroke-linejoin="miter" stroke-miterlimit="10">
+      <path d="M14 86 L28 80 L40 84 L54 78 L66 80 L80 72" stroke="#5b6b80" stroke-width="6"/>
+      <path d="M14 60 L26 54 L38 46 L50 56 L64 66 L80 58" stroke="#7a8aa0" stroke-width="6"/>
+      <path d="M14 78 L28 62 L40 64 L52 50 L64 48 L80 28" stroke="#5fe08a" stroke-width="8"/>
+    </g>
+    <rect x="75" y="53" width="10" height="10" fill="#7a8aa0" stroke="#151a23" stroke-width="2"/>
+    <rect x="75" y="67" width="10" height="10" fill="#5b6b80" stroke="#151a23" stroke-width="2"/>
+    <rect x="73" y="21" width="14" height="14" fill="#5fe08a" stroke="#151a23" stroke-width="2.5"/>
+  </g>
+</svg>
