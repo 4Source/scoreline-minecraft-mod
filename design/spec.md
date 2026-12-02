@@ -20,7 +20,7 @@ Scoreline is a Minecraft mod that shows player statistics as extra columns in th
 | v0.1 | Skeleton | Empty mod that loads on NeoForge 26.3; the request budget as first tested logic; build workflow with unit tests, smoke test and coverage gate; release flow up to GitHub Releases |
 | v0.2 | Protocol | Hello payload, request and response for playtime and deaths; game tests; stored example messages; performance comparison between versions, mutation testing and fuzzing on pull requests; spark for local runs |
 | v0.3 | TAB view | Scoreline's own player list with two fixed columns; logo; client startup check; first CurseForge upload (alpha); docs site with install, download and player page; NeoForge update check |
-| v0.4 | Settings | `ClientSettings` and `ServerSettings`, YACL settings screen, refresh interval, configuration reference |
+| v0.4 | Settings | `ClientSettings` and `ServerSettings`, YACL settings screen, refresh interval and request burst, time format, configuration reference |
 | v0.5 | Stat picker | Native stat picker, all stats selectable, four stat columns, scrolling the TAB list |
 | v0.6 | Stats API | Stat providers, vanilla stats on the same interface, format presets, API jar, developer guide and Javadoc |
 | v0.7 | Snapshot | Shared snapshot, change tracking, debug command |
@@ -45,7 +45,7 @@ v0.1 to v0.9 build the TAB leaderboard for online players in small steps; v0.10 
 - **v0.1 Skeleton:** an empty mod that loads on NeoForge 26.3, with the build-and-test workflow and the release flow up to GitHub Releases. The request budget is built here as the first tested logic, so the tests and the coverage gate have something to measure.
 - **v0.2 Protocol:** hello payload, request and response. The server answers with playtime and deaths for online players. Each side falls back to vanilla behaviour if the other lacks the mod. From here on, the performance of the new code is compared with the old: allocation on every pull request, time nightly and before each release (see Testing), so later work on larger servers has a baseline to compare with.
 - **v0.3 TAB view:** Scoreline's own player list replaces vanilla's and shows playtime and deaths, in vanilla order. The logo. First alpha upload to CurseForge. Docs site with a download page. NeoForge tells players when a newer version exists (see Update check).
-- **v0.4 Settings:** settings layers, YACL settings screen, server setting for the refresh interval.
+- **v0.4 Settings:** settings layers, YACL settings screen (optional, client only), server settings for the refresh interval and the request burst, changed live on a game that runs its own server; a choice of time format: labeled, digital or decimal.
 - **v0.5 Stat picker:** up to four columns per player, chosen from all statistics (general, per-item, per-block, per-mob). The TAB list can be scrolled.
 - **v0.6 Stats API:** other mods can add stats; these are selectable like vanilla stats. Format presets with options. Separate API jar.
 - **v0.7 Snapshot:** shared snapshot, change tracking, debug command.
@@ -91,7 +91,7 @@ The project uses the MultiLoader Template: almost all code lives in a shared mod
 
 | Dependency | Why | Notes |
 | --- | --- | --- |
-| YetAnotherConfigLib (YACL) 3.9.7+ | Config files and settings screen | From v0.4, required on client and server. NeoForge and Fabric builds exist for 26.3. v0.1 to v0.3 have no dependencies |
+| YetAnotherConfigLib (YACL) 3.9.7+ | Settings screen | From v0.4, optional and on the client only: without it Scoreline runs with the settings from its files and has no settings screen. A server never needs it. NeoForge and Fabric builds exist for 26.3. v0.1 to v0.3 have no dependencies |
 | Mod Menu (Fabric only) | Config button in the mod list | Optional, from v0.9 |
 
 **Names and places**
@@ -116,7 +116,7 @@ Vanilla's list (`PlayerTabOverlay`) lays everything out in one long method, caps
 
 - **Columns:** two fixed columns, playtime and deaths.
 - **Implementation:** a mixin in `common` replaces the call that draws vanilla's list with Scoreline's view, so it works on every loader. Vanilla's own list stays untouched. No new key binding: the view uses vanilla's player-list key.
-- **Other mods:** the hook wraps the call in a way that chains with other mods hooking the same call (MixinExtras `@WrapOperation`), so two such mods do not crash the game. Changes other mods make inside vanilla's list (for example ping numbers or styling) do not appear in Scoreline's view; the install page says so, and from v0.4 players can choose vanilla's list on servers without Scoreline.
+- **Other mods:** the hook wraps the call in a way that chains with other mods hooking the same call (MixinExtras `@WrapOperation`), so two such mods do not crash the game. Changes other mods make inside vanilla's list (for example ping numbers or styling) do not appear in Scoreline's view; the install page says so.
 - **When it shows:** exactly when vanilla would show its list. In particular vanilla's rule stays: on a game that runs its own server (singleplayer, or the host of a LAN world) with at most one player listed and no scoreboard objective in the list slot, nothing is shown.
 - **Requests:** the client asks for stats only while the view is actually shown and the server sent a hello. A player alone in singleplayer therefore sends no requests.
 - **Kept from vanilla:** only players the server lists; vanilla's order (the server's tab-list order, then spectators last, then team, then name); player heads (only on online-mode servers, as in vanilla); names with team colours and display names (`getNameForDisplay`); ping icons; the server's header and footer; the scoreboard objective in the list slot, drawn as in vanilla (a number, or hearts including their blinking) right after the name; unlike vanilla, with a heading when the objective has a display name of its own (see Header row). Vanilla's sprites (ping, hearts) are drawn from the game's own resources; no vanilla code or texture is copied.
@@ -124,7 +124,7 @@ Vanilla's list (`PlayerTabOverlay`) lays everything out in one long method, caps
 - **Header row:** the stat name above each stat column, using Minecraft's translated stat names, on one line, and the objective's display name above the objective column. The objective gets a heading only when its display name was set and is not blank: vanilla uses the objective's internal name when none is given, which is not meant for players, so that one is not shown; a display name with the same text as the internal name and no style of its own counts as not set. Stat names are grey; the objective's display name keeps its own colour, and is grey where it has none; the header row has no row background, so it is not read as a player. There is a header row when at least one shown column has a heading, so a list whose stat columns are all left out (see below) has one only for the objective's heading. On a server without Scoreline the list therefore differs from vanilla's when the objective has a display name.
 - **Long header names:** a name wider than its column scrolls, like vanilla's button labels: it stands still at its start for about 1.5 seconds, scrolls to its end, pauses, and returns. Only names that do not fit scroll, and all scrolling text (headers, and player names and objective values that do not fit, see below) moves in sync. A stat column is as wide as its widest value, but at least about eight characters, and as wide as its header when there is room for it. The objective column likewise widens for its heading when there is room, but only when some player shows an objective, so an empty column never appears for a heading alone.
 - **Optional icon:** a header may show an icon in front of its name. v0.3 has none; item and block stats can use their item (v0.5), API stats an optional icon (v0.6). Text is always there, icons are an addition.
-- **Formatting:** values look exactly as on the vanilla statistics screen, right-aligned.
+- **Formatting:** values look exactly as on the vanilla statistics screen, right-aligned. From v0.4 time values use the labeled time format by default, and a player may choose the digital or the decimal one instead (see v0.4).
 - **Missing data:** a column shows "–" until the first response arrives.
 - **Rows:** one list of at most 20 rows, as in vanilla, and fewer if the screen is too short for 20 rows plus the server's header and footer. Unlike vanilla, the list never wraps into a second list beside the first: with stat columns a slot (one player's entry: head, name, objective, stat columns, ping) is wide, lists side by side do not go well with scrolling, and that code would be thrown away when scrolling comes. Columns are never squeezed and nothing is drawn off the screen. If not all players fit, the last row shows "+N more" instead of a player, where N counts the players below the last one shown. Until scrolling comes in v0.5, a server with more than 20 players therefore shows 19 of them and "+N more" (21 players: 19 and "+2 more").
 - **When the list is too wide:** long display names (rank prefixes), hearts and, from v0.5, four stat columns can make the list wider than the screen. Then, in this order: the objective and the stat columns give up the room for their headings, the objective down to its widest value and the stat columns down to their widest value or eight characters (the headings scroll); names narrow, down to about eight characters, and a name that does not fit scrolls like a header, so the end of the name, where the player's own name usually is, is never cut off; stat columns narrow to the wider of their widest shown value and four characters (their headers scroll in the narrower space); if it still does not fit, stat columns are left out from the right; if even that is not enough, the objective narrows and a value that does not fit scrolls like a header (hearts always fit). Room that a step frees is given back in the reverse order: first the stat columns still shown widen back to the width of their values, from the left, then names grow, but never wider than the widest name, and last the objective and then the stat columns widen for their headings, from the left. Names get room before headers, because a scrolling header is expected and a scrolling name is not.
@@ -133,7 +133,7 @@ Vanilla's list (`PlayerTabOverlay`) lays everything out in one long method, caps
 
 **v0.4**
 
-- **Setting:** "Use Scoreline's player list on servers without Scoreline" (on by default). Off shows vanilla's list there; servers with Scoreline always use Scoreline's view.
+- **Time format:** one of three. Labeled (the default) writes whole units, each with its letter: `01 h 30 m 00 s` below a day, `3 d 04 h` below a year, `2 y 147 d` from a year on. Digital writes elapsed time as a stopwatch does, hours, minutes and seconds with colons: `01:30:00`; the hours keep counting past a day (`76:05:06`), grouped like counts from a thousand on (`8,760:00:00` for a year), so it never shows days or years. Decimal writes the largest unit with two decimals, as vanilla's statistics screen does (`1.50 h`). A negative time gets a leading minus (`-01 h 30 m 00 s`, `-01:30:00`): vanilla's stats never go below zero, but a stat added through the API may.
 
 **v0.5**
 
@@ -149,7 +149,7 @@ Vanilla's list (`PlayerTabOverlay`) lays everything out in one long method, caps
 
 The client asks for data only while TAB is held, and the server answers only that client.
 
-1. **Hello (server → client, on join):** protocol version, refresh interval in seconds, the stat modes, and the definitions of API stats (ID, translatable name, kind, format preset with options). The table below shows which part arrives in which step.
+1. **Hello (server → client, on join):** protocol version, refresh interval (in milliseconds from protocol version 2, and in whole seconds for older clients), the stat modes, and the definitions of API stats (ID, translatable name, kind, format preset with options). The table below shows which part arrives in which step.
 2. **Request (client → server, on TAB press):** the stat IDs of the player's configured columns.
 3. **Response (server → that client):** for each online player, the UUID and the requested values.
 4. **Refresh:** while TAB stays held, the client repeats the request at the announced interval.
@@ -157,7 +157,7 @@ The client asks for data only while TAB is held, and the server answers only tha
 **Server rules**
 
 - Unknown stat IDs and stats whose mode hides them from the requesting player are ignored.
-- Each player has a request budget that refills over time.
+- Each player has a request budget that refills over time: one request per refresh interval less a headroom of 1 %, rounded up to whole milliseconds and at least 1 ms; with a burst set by the server (five by default). A client that keeps to the interval never runs out; the burst absorbs a few extra requests (TAB pressed again, network delay), and the headroom returns them over time. A change of the interval or the burst changes the budget of every player at once: a smaller burst takes effect with the player's next request, a larger one fills up over time.
 - **Shared snapshot (from v0.7):** once per refresh interval, and only if someone requested data recently, the main thread copies the requested stats of all online players into a fixed snapshot. Requests are answered from that snapshot off the main thread, so the main thread's work does not grow with the number of players holding TAB.
 - Until v0.7, values are read directly on the main thread. Nothing ever touches the disk.
 
@@ -173,7 +173,9 @@ Only the server announces its protocol version; the server never learns the clie
 
 - The server sends nothing unasked except the hello. Every other server message answers a client request.
 - The client uses only features that both its own protocol version and the server's announced one have.
-- A released payload's format never changes. A new shape is a new payload type. The only exception is the hello, which may grow by fields appended at its end; older clients skip them.
+- A released payload's format never changes within a channel version (see below). A new shape is a new payload type. The only exception is the hello, which may grow by fields appended at its end; older clients skip them.
+- **Two version numbers:** the channel version (NeoForge's, given when the payloads are registered; `"1"` since v0.2) and the protocol version in the hello, read like `channel.protocol`. The protocol version counts compatible changes: new payload types and fields appended to the hello. The channel version is raised only for a change that breaks compatibility, such as a payload whose format changes or loses a field. When a modded client joins a modded server, NeoForge compares the channel versions and refuses the login if they differ, naming Scoreline in the message (NeoForge 26.3, `NetworkComponentNegotiator`: an optional channel may be missing on one side, but if both sides have it, the versions must match). So a break shows as a clear refusal instead of wrong data, and the player knows to update. A vanilla client or server is not affected. The protocol version never starts again: it keeps counting across channel versions, so a version number in a log names exactly one format and the golden file folders stay unique. At a channel break the old channel's golden files are deleted, because no peer can send them any more (they stay in the old releases), and the check of released example messages skips releases with an older channel version. A channel version change needs a new major version of Scoreline (see What is guaranteed); a new major version may come without one, for example for an API change.
+- A new login forgets the previous server's hello and values, also when a proxy (for example Velocity) moves the player to another server without disconnecting; the new server's hello follows its login.
 - A later hello on the same connection replaces the earlier one: version and interval. It is not a TAB press, so it sends nothing by itself; while TAB is held, the next request is due one new interval after the last one. A hello with an invalid version is ignored and changes nothing.
 - **What is guaranteed:** from v1.0 on, a client keeps working with every newer server of the same major version, and a server with every older client of it. A new major version may drop this. Before v1.0, mixing versions is designed to work but not guaranteed. The guarantee is checked before each release (see Testing, Gates); if keeping it ever costs too much, the window is narrowed in this spec first.
 
@@ -182,7 +184,7 @@ Only the server announces its protocol version; the server never learns the clie
 | Step | Hello payload carries | Request carries |
 | --- | --- | --- |
 | v0.2 | Protocol version, refresh interval (fixed at 2 seconds) | The stat IDs wanted; the client always sends playtime and deaths |
-| v0.4 | Refresh interval from the server config | Unchanged |
+| v0.4 | Protocol version 2. Refresh interval from the server config, also in milliseconds (an appended field; the seconds stay for older clients, rounded up); sent again when the host of a singleplayer or LAN game changes it | Unchanged |
 | v0.5 | Unchanged | The player's chosen stat IDs |
 | v0.6 | Definitions of API stats | Unchanged |
 | v0.7 | Unchanged | Unchanged; answers come from the shared snapshot |
@@ -194,14 +196,34 @@ A vanilla stat's ID is Minecraft's own stat name, the one scoreboard objectives 
 
 ## Configuration (v0.4, extended in later steps)
 
-YACL stores the config files and draws the settings screen; all other code reaches the settings only through Scoreline's own `ClientSettings` or `ServerSettings` classes.
+Scoreline's own `ClientSettings` and `ServerSettings` classes store the config files as JSON, with the Gson library that ships with Minecraft; all other code reaches the settings only through them. YACL only draws the settings screen, and only when it is installed: it is an optional dependency on the client and is never needed on a server. Without YACL the mod list's config button stays disabled and the settings are changed by editing the files while the game is closed.
+
+Each setting is defined once in code: its key in the file, default, allowed values, the version it arrived in, and its translated name and description. The same definition feeds the file, the settings screen and the facts of the configuration reference (see Documentation). A value outside the allowed values, or one that cannot be read, is replaced by the nearest allowed value or the default, and a warning is logged; a file that cannot be read at all leaves every setting at its default and is not overwritten. A missing file is written with the defaults.
+
+A modpack can ship its own defaults in the game's `defaultconfigs/` folder (NeoForge's place for them, `defaultConfigPath` in `fml.toml`), as a file of the same name. Each setting takes its value, key by key, from `config/`, else from `defaultconfigs/`, else the mod's default. So a key a modpack update adds to its defaults also reaches players who already have a config file, as long as that file lacks the key. Scoreline only reads the modpack's file and never writes it; its values follow the same rules (corrected with a warning; an unreadable file is skipped with a warning). NeoForge applies `defaultconfigs/` only to configs registered through its own config system, so Scoreline does this itself.
+
+**The settings screen**
+
+The screen has one tab per area, and shows a tab only once it holds a setting:
+
+| Tab | Since | Holds |
+| --- | --- | --- |
+| General | v0.4 | The time format and other settings of the whole mod |
+| Server | v0.4 | The server settings, on a game that runs its own server (see below); later perhaps for operators of a dedicated server |
+| Player list | v0.5 | The stat columns |
+| Graph | v0.11 | The graph screen's settings, such as the tile cache size |
+
+**Changing server settings while the server runs**
+
+- On a game that runs its own server (singleplayer, or the host of a LAN world), the settings screen also shows the server settings. A change takes effect at once and is saved; if the file cannot be written, the change is not applied, the old value stays and the log names the file; after a change of the refresh interval, the server sends every player with Scoreline a new hello with it (see Mixed mod versions), so LAN guests get it too. The request burst is not in the hello, so its change sends nothing.
+- A dedicated server reads `config/scoreline-server.json` when it starts. There is no settings screen for operators: it would need new payloads for reading and changing the server's settings, and a permission check, while most mods offer none either. It may come after v0.8, when there is more than one server setting to change.
+- Players on someone else's server, LAN guests included, see only their own client settings.
 
 **Client settings**
 
 | Setting | Since | Default | Notes |
 | --- | --- | --- | --- |
-| Show stat columns | v0.4 | On | Switches the extra TAB columns on or off for this player |
-| Scoreline's list on servers without Scoreline | v0.4 | On | Off shows vanilla's player list on servers that sent no hello (see TAB view) |
+| Time format | v0.4 | Labeled | Labeled (`01 h 30 m 00 s`), digital (`01:30:00`) or decimal (`1.50 h`, as vanilla's statistics screen) for time stats (see TAB view) |
 | Stat columns 1 to 4 | v0.5 | Playtime, deaths, none, none | Each is a button that opens the stat picker (described under Graph screen); only stats the server allows are offered |
 | Visibility (hide me, opt-in) | v0.8 | Visible | Chosen by the player, stored on the server |
 | Tile cache size | v0.11 | 128 MB | 32 to 512 MB |
@@ -214,7 +236,8 @@ Saved to `config/scoreline-client.json`.
 
 | Setting | Since | Default | Notes |
 | --- | --- | --- | --- |
-| Refresh interval | v0.4 | 2 seconds | How often clients may refresh while TAB is held |
+| Refresh interval | v0.4 | 1,000 ms | How often clients may refresh while TAB is held; 50 ms to 60 s, in steps of 50 ms. Stats change at most once per game tick (50 ms) and the client checks once per tick, so a shorter interval or a finer step would change nothing. The limits only rule out values that cannot work: whether the server handles the chosen interval for its number of players is the admin's call. Clients before v0.4 read whole seconds, so they ask at most once a second |
+| Request burst | v0.4 | 5 | Requests one player may send in a row before the refill limits them; 1 to 20. A larger burst forgives more extra requests (TAB pressed again and again) but lets a modified client send more at once; the refill, which follows the refresh interval, still bounds the rate over time |
 | Default stat mode | v0.8 | Coarse for others | Applies to every stat without an override |
 | Mode overrides | v0.8 | none | A mode for a single stat or a whole category, for example everything under "picked up" |
 | History retention per level | v0.10 | 48 hours, 90 days, forever | Minutes, hours, days; ranges under History recording |
@@ -223,7 +246,7 @@ Saved to `config/scoreline-client.json`.
 
 Saved to `config/scoreline-server.json`.
 
-v0.1 to v0.3 have no settings: the columns and the refresh interval are fixed. The stat modes below arrive in v0.8.
+v0.1 to v0.3 have no settings: the columns, the refresh interval and the request burst are fixed. The stat modes below arrive in v0.8.
 
 | Stat mode | Behaviour |
 | --- | --- |
@@ -235,14 +258,14 @@ v0.1 to v0.3 have no settings: the columns and the refresh interval are fixed. T
 
 **The settings layers**
 
-- Holds every client setting: the four stat columns, the tile cache size, and what the graph screen remembers per server.
+- `ClientSettings` holds every client setting: the four stat columns, the tile cache size, and what the graph screen remembers per server.
 - Offers getters, setters and a change listener for each of them.
 - The YACL screen, the TAB view, the graph screen and any future view use only this class.
 - A change to the columns triggers a fresh request, so TAB shows new columns immediately.
-- If YACL is ever replaced, only this class and the screen code change.
-- The server side has the same kind of layer, `ServerSettings`, for the refresh interval, stat modes and retention.
+- If YACL is ever replaced, only the screen code changes.
+- The server side has the same kind of layer, `ServerSettings`, for the refresh interval, the request burst, stat modes and retention.
 
-Editing the JSON file by hand while the game runs is not picked up until restart.
+Editing the JSON file by hand while the game runs is not picked up until restart, and the next change made in the settings screen overwrites it.
 
 ## Stats API (v0.6)
 
@@ -702,7 +725,7 @@ Everything that decides something is tested by machine; only the thin layer that
 | Game tests, server side | The mod loads, hello is sent, a request gets the right answer, hidden stats are not sent, the request budget holds; a vanilla client gets no Scoreline message and still plays, and appears in modded clients' lists; a hostile modified client (flooding, the largest request, unknown or hidden stats) cannot harm the server; a player who leaves is forgotten, also over many joins and leaves; from v0.7, the work per tick does not grow with the number of players holding TAB (counted, not timed) | Minecraft's game-test framework on a headless server with mock players; a mock player's connection can act as a modded or a vanilla client |
 | Jar check | The published jar is complete: version filled in, service registrations present, no test classes, no spark | Opens the built jar in the build, without starting Minecraft |
 | Smoke test | A dedicated server starts with the **built jar**, logs Scoreline's version and stops cleanly | A dedicated server with the jar in its mods folder, stopped with `stop` |
-| Load run | 50 mock players, each asking every 2 seconds for 30 seconds, get every answer: the request budget never refuses a client that follows the protocol, and nothing is dropped under sustained load. Correctness only: its timings are uploaded for reading, never compared | The manual profiling run's load on a headless server, nightly and before a release |
+| Load run | 50 mock players, each asking at the default refresh interval for 30 seconds, get every answer: the request budget never refuses a client that follows the protocol, and nothing is dropped under sustained load. Correctness only: its timings are uploaded for reading, never compared | The manual profiling run's load on a headless server, nightly and before a release |
 | Client startup check (from v0.3) | The built jar loads in a real client with the right version, and all client hooks attach. It also takes screenshots of the drawing layer (the TAB view with a few players, the TAB view with more players than fit, "+N more" and a scrolling header, the settings screen, later the stat picker and the graph screen) and attaches them to the pull request | A real client on a virtual display, started once and quit; see New Minecraft versions |
 | Client against servers (from v0.3) | The modded client joins a vanilla server and sends no request, and joins a modded server and gets a response | The client startup check, extended to join a local vanilla server, then a local modded server |
 | Manual runs | Speed under load: the load run started by hand, with Java Flight Recorder's method timing read by a person. Storage volume (from v0.10): 50 always-online players for a year on real files, reporting bytes, file counts and the time of writing, packing and deleting | Started by hand when a change makes them worth it; never a gate |
@@ -810,28 +833,38 @@ NeoForge checks for mod updates at game start: it reads the JSON file named by `
 
 ## Documentation
 
-The documentation is an MkDocs site with the Material theme on GitHub Pages, with one docs version per minor release plus `dev` (managed by `mike`), following the apihistory setup in a lighter form.
+The documentation is an MkDocs site with the Material theme on GitHub Pages, with one docs version per minor release whose docs changed, plus `dev` (managed by `mike`), following the apihistory setup in a lighter form.
+
+A minor release that changes no page joins the newest docs version, as NeoForge's docs do: that version takes the new minor's name, the minors it covered become aliases of it (their addresses keep working), and the version selector shows the range, for example `0.4 – 0.6`. Pages that are shared between versions (see Rules) do not count as a change.
 
 The site lives at GitHub's default address, `https://4source.github.io/scoreline-minecraft-mod/`, with no own domain. Every released jar keeps this address for good (`updateJSONURL`, and the `homepage` in `update.json`), so the GitHub account and the repository are not renamed. If an own domain is added later, the old address must keep serving `update.json`, for example through a redirect page.
 
-Until the public launch in v0.9, only the latest docs are published. Kept versions, one per minor release, start with v0.9.
+Until the public launch in v0.9, only the latest docs are published. Kept versions, one per minor release whose docs changed, start with v0.9.
 
 **Structure, by reader**
 
+The pages everyone needs come first, without a section; then what Scoreline shows; then one section per reader.
+
 | Section | Content |
 | --- | --- |
-| Players | Downloading, installing, choosing TAB columns, the settings screen, hiding yourself, later the graph screen |
-| Server admins | Installing; a configuration reference with every setting (what it does, allowed values, default, since which version, effect of changing it); stat modes with examples; commands; later storage sizing and retention |
+| (none) | Home; download, with the supported Minecraft, Java and loader versions; installing, on the client, the server or both; the config files, with the rules both files follow, the modpack defaults among them; common issues, each with its cause and fix, for the version the docs describe |
+| Features | The TAB list, choosing TAB columns, later the graph screen |
+| Players | The client configuration: the settings screen and every client setting; hiding yourself |
+| Server admins | The server configuration: every server setting; stat modes with examples; commands; later storage sizing and retention |
 | Mod developers | Getting started (add the dependency, write a provider, register it, see it in the TAB list); concepts (counter and gauge, format presets); a complete example mod; compatibility policy; API reference |
-| Release information | Changelog; supported Minecraft and loader versions |
+| Release information | Changelog |
+
+A page's address does not follow its section: the pages without a section and the changelog lie at the site's root (`download/`, `install/`, `config-files/`, `common-issues/`, `changelog/`), the others below a folder for their topic (`features/`, `players/`, `admins/`, `developers/`). So a section can be renamed or regrouped without moving a page that other docs versions or outside links reach.
 
 **Rules**
 
 - The API reference is Javadoc generated by Gradle from the `api` module, published next to each docs version and linked from the developer pages.
-- The configuration reference is generated from the setting definitions in code, which also feed the settings screen. The build fails if the generated pages are out of date.
+- The configuration reference is two hand-written pages, one per settings file: the client configuration under Players, the server configuration under Server admins, each linking to the other. Each has one generated block per setting of its file. The block holds the facts from the setting definitions in code, which also feed the settings screen: the name in the screen, the key, the default, the allowed values and the version it arrived in. What the setting does and the effect of changing it are written around the block, at whatever length they need; the in-game description is only the short version. The build fails if a block is out of date, a setting of the page's file has no block, or a block names a setting that no longer exists. The generator is a development tool in the `tools` module and never part of the mod.
 - Publishing a release deploys the docs for that version.
-- The **download page** links to every place the mod can be downloaded from: CurseForge (from v0.3), Modrinth (from v0.9) and GitHub Releases. It lists the supported Minecraft versions with the newest Scoreline version for each. It has a fixed address that always shows the current page, because the update check's `homepage` points to it.
-- The install pages for players and admins say that NeoForge's update check contacts the docs site at every game start, and how to turn it off in NeoForge's own config.
+- The **download page** links to every place the mod can be downloaded from: CurseForge (from v0.3), Modrinth (from v0.9) and GitHub Releases. It lists the supported Minecraft versions and loaders with the newest Scoreline version for each. It has a fixed address that always shows the current page, `download/` at the root of each docs version, because the update check's `homepage` points to it and older docs versions load it by its path. It never moves; neither does the changelog's `changelog/`.
+- **Shared pages:** the download page and the changelog keep their place in every docs version, but every version shows their newest content: in a version older than `latest`, the page loads the same page from `latest` when it opens. The newest Scoreline version for each Minecraft version comes from `update.json` at the site root, which knows every Minecraft version while `master` knows only the newest. Without JavaScript a page shows the content it was built with.
+- The **changelog** opens at the newest entry of the docs version it is visited from; newer entries stay above it. An address with its own anchor opens there instead.
+- The install page says that NeoForge's update check contacts the docs site at every game start, and how to turn it off in NeoForge's own config.
 - The docs for a version are part of that version being done.
 
 **By version**
@@ -839,7 +872,7 @@ Until the public launch in v0.9, only the latest docs are published. Kept versio
 | Step | Docs added |
 | --- | --- |
 | v0.3 | Site skeleton, install page, download page, player page, `update.json` |
-| v0.4 | Configuration reference |
+| v0.4 | Client and server configuration; the shared pages move to the site's root and the TAB list under Features |
 | v0.5 | Choosing columns with the stat picker |
 | v0.6 | Developer guide and Javadoc |
 | v0.8 | Stat modes and commands |
@@ -905,9 +938,10 @@ No design question is open. The other points can only be answered while building
 - [ ] Whether the publishing action supports 26.x versions, and how long CurseForge's review takes (v0.3). Answered in v0.3: `mc-publish` v3.3.2 supports NeoForge (from v3.3.0) and passes `26.3` through with `game-version-filter: none`; CurseForge knows `26.3` and `NeoForge` as game versions, and a file uploaded by API to a project under review waits in that review. Its `environment: client? | server?` sets CurseForge's `Client` and `Server` tags. Open: the review's duration, known after the first upload (about one business day in the maintainer's experience).
 - [x] The format NeoForge 26.3 expects for `update.json` (`promos` keys, changelog sections, `homepage`), and how its update check is switched off (v0.3). As in NeoForge's docs (Update Checker): a `homepage`, `promos` with `<Minecraft version>-latest` and `-recommended`, and one object per Minecraft version mapping each mod version to its changelog. `versionCheck = false` in `config/fml.toml` switches the check off; `VersionChecker.startVersionCheck` then returns at once, for every mod, not only Scoreline.
 - [x] How a page and a file at the docs site root, outside `mike`'s versioned folders, are deployed without being removed by the next docs deploy (v0.3). `mike` changes only its version folders, `versions.json` and the root redirect, and leaves other files on `gh-pages` alone (its README, "Deploying"). `update.json` is therefore committed to the root of `gh-pages` directly, by the docs workflow's job after each release's deploy.
-- [ ] YACL 3.9.7 class and method names, and how YACL is referenced from the `common` module (v0.4).
-- [ ] What NeoForge fires on the client when a proxy (for example Velocity) moves the player to another backend server, and whether a modded-to-vanilla switch leaves the old hello in place, so the client keeps sending requests to a server without the mod (v0.4, when hellos start to repeat).
+- [x] YACL 3.9.7 class and method names, and how YACL is referenced from the `common` module (v0.4). YACL publishes one jar per loader (`dev.isxander:yet-another-config-lib:3.9.7+26.3-neoforge` and `-fabric` on `https://maven.isxander.dev/releases`) and no loader-neutral one; its mod ID is `yet_another_config_lib_v3`. Its config storage (`ConfigClassHandler`) is not used, see Configuration. The screen is built with `YetAnotherConfigLib.createBuilder()`, `ConfigCategory`, `Option` and the controller builders in `dev.isxander.yacl3.api.controller`; how `common` compiles against it is decided in the v0.4 plan.
+- [x] What NeoForge fires on the client when a proxy (for example Velocity) moves the player to another backend server, and whether a modded-to-vanilla switch leaves the old hello in place, so the client keeps sending requests to a server without the mod (v0.4, when hellos start to repeat). The proxy sends the client back into the configuration phase (`ClientPacketListener.handleConfigurationStart`), which does not call `Minecraft.disconnect`, so NeoForge 26.3 fires no `ClientPlayerNetworkEvent.LoggingOut`; the next login packet fires `LoggingIn` again (`ClientPacketListener.handleLogin`). The channels are negotiated again in the configuration phase, so no request reaches a vanilla server, but the old hello would stay and the list would keep the old server's stat columns. The client therefore forgets the hello at `LoggingIn` too. The server sends the hello from `PlayerLoggedInEvent`, after the login packet, so it always arrives after that reset.
 - [ ] YACL button options that open the stat picker screen (v0.5).
+- [x] Whether the hello should carry the refresh interval in milliseconds (decided for v0.4): yes, as a field appended to the hello (protocol version 2), so the settings, the budget and the client all use milliseconds and intervals below a second are possible. The seconds stay for clients before v0.4, which sends the interval twice. With v1.0 the seconds go: the channel version goes to `"2"` and the hello loses its seconds field (see Two version numbers). Clients before v1.0 are then refused by a v1.0 server and the other way round; mixing versions is not guaranteed before v1.0.
 - [ ] `ServiceLoader` registration across separate mods on NeoForge and Fabric, with a small test mod (v0.6).
 - [ ] The hook for stat changes in 26.3 and its mapping names (v0.7).
 - [ ] Storage estimates against real data, including the cost of the start values (v0.10).
