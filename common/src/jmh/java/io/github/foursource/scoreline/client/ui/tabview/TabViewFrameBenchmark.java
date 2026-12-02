@@ -18,7 +18,6 @@ import org.openjdk.jmh.infra.Blackhole;
 
 import io.github.foursource.scoreline.client.BenchmarkServerConnection;
 import io.github.foursource.scoreline.client.ScorelineClient;
-import io.github.foursource.scoreline.client.ui.tabview.StatColumn;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
