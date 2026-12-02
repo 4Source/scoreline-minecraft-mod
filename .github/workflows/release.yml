@@ -117,8 +117,9 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # The thorough checks against the previous release, before anything is created; in a dry run too
-  checks:
+  # The thorough checks against the previous release, before anything is created; in a dry run too. Parallel jobs, so
+  # each fails on its own and the slowest one, the performance comparison, sets the time.
+  checks-performance:
     needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 150
@@ -152,13 +153,41 @@ jobs:
         if: always()
         run: cat build/perf/comparison.md >> "$GITHUB_STEP_SUMMARY" 2> /dev/null || true
 
+      - name: Upload the results
+        # Also after a time limit, so a hung check leaves its logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-performance
+          path: |
+            build/perf
+            !build/perf/baseline-src/**
+          if-no-files-found: ignore
+
+  checks-mutation-fuzzing:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ORG_GRADLE_PROJECT_spark_curseforge_file_id: ""
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
       - name: Mutation testing
-        # Runs after an earlier red step too, so one run shows every result
-        if: ${{ !cancelled() }}
         run: ./gradlew :common:pitest :tools:pitest
 
       - name: Fuzz each decoder
-        # Runs after an earlier red step too, so one run shows every result
+        # Runs after a red mutation testing too, so one run shows every result
         if: ${{ !cancelled() }}
         env:
           JAZZER_FUZZ: 1
@@ -167,52 +196,99 @@ jobs:
             ./gradlew :common:test --tests "*$target"
           done
 
+      - name: Upload the reports
+        # Also after a time limit, so a hung check leaves its logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-mutation
+          path: |
+            common/build/reports/pitest
+            tools/build/reports/pitest
+          if-no-files-found: ignore
+
+  checks-smoke-load:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ORG_GRADLE_PROJECT_spark_curseforge_file_id: ""
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
       - name: Build
-        # Runs after an earlier red step too, so one run shows every result
-        if: ${{ !cancelled() }}
         run: ./gradlew build
 
       - name: Smoke test with the built jar
-        # Runs after an earlier red step too, so one run shows every result
-        if: ${{ !cancelled() }}
         run: scripts/smoke.sh
 
       # 50 mock players for 30 s must get every answer; the timings it prints are uploaded, never compared
       - name: Load run
-        # Runs after an earlier red step too, so one run shows every result
+        # Runs after a red smoke test too, so one run shows every result
         if: ${{ !cancelled() }}
         run: ./gradlew :neoforge:runProfileServer
 
+      - name: Upload the results
+        # Also after a time limit, so a hung check leaves its logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-smoke-load
+          path: |
+            build/smoke-server/console.log
+            neoforge/build/perf/profile.jfr
+          if-no-files-found: ignore
+
+  checks-client:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ORG_GRADLE_PROJECT_spark_curseforge_file_id: ""
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
       - name: Install a virtual display and a software renderer
-        if: ${{ !cancelled() }}
         run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0 libegl1 libegl-mesa0 mesa-vulkan-drivers mesa-utils
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
 
       # Four real client starts with screenshots; starting the vanilla server accepts Mojang's EULA
       - name: Client startup check
-        # Runs after an earlier red step too, so one run shows every result
-        if: ${{ !cancelled() }}
         run: scripts/client-check.sh
 
-      - name: Upload the results
-        if: ${{ !cancelled() }}
+      - name: Upload the screenshots and logs
+        # Also after a time limit, so a hung check leaves its logs
+        if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: release-checks
-          path: |
-            build/perf
-            !build/perf/baseline-src/**
-            common/build/reports/pitest
-            tools/build/reports/pitest
-            build/smoke-server/console.log
-            neoforge/build/perf/profile.jfr
-            build/client-check
+          name: release-client-check
+          path: build/client-check
           if-no-files-found: ignore
 
   prepare:
-    needs: [version, checks]
+    needs: [version, checks-performance, checks-mutation-fuzzing, checks-smoke-load, checks-client]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
-    # Includes waiting for the build check, the thorough checks and the merge of the release pull request
+    # Includes waiting for the release pull request's checks and its merge; a failed check ends the wait
     timeout-minutes: 80
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -276,6 +352,15 @@ jobs:
                 exit 1
                 ;;
             esac
+            # A failed check never lets the pull request merge: stop now instead of at the time limit
+            failed=$(gh pr view "release/v$VERSION" --json statusCheckRollup --jq '[.statusCheckRollup[]
+              | select(.conclusion == "FAILURE" or .conclusion == "TIMED_OUT" or .conclusion == "CANCELLED"
+                  or .conclusion == "STARTUP_FAILURE" or .state == "FAILURE" or .state == "ERROR")
+              | .name // .context] | join(", ")')
+            if [ -n "$failed" ]; then
+              echo "::error::Checks of the release pull request failed: $failed. Fix them on release/v$VERSION, or close the pull request and delete the branch to start again."
+              exit 1
+            fi
             sleep 30
           done
           merge_commit=$(gh pr view "release/v$VERSION" --json mergeCommit --jq .mergeCommit.oid)
@@ -330,7 +415,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      # The checks job already ran the smoke test and the load run, before anything was created
+      # The checks jobs already ran the smoke test and the load run, before anything was created
       - name: Build
         run: ./gradlew build
 

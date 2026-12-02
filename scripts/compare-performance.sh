@@ -7,6 +7,7 @@
 #                       an allocation regression is measured once more and fails only if it repeats
 #   --accepted <file>   release mode: regressions listed there (key, tab, reason) are reported as ACCEPTED
 # Without --allocation-only: 5 rounds (ROUNDS overrides), 2 forks, time and allocation compared (nightly, release).
+# PERF_STALL_SECONDS (default 300): a benchmark run that prints nothing for that long counts as hung and fails.
 #
 # Builds the baseline in a git worktree under build/perf/baseline-src and measures both versions with the same ruler:
 # the new code's benchmark sources are copied over the baseline's, both benchmark jars are built, and both run with
@@ -51,6 +52,8 @@ else
     jmhOptions=(-f 2 -wi 3 -i 5 -w 1s -r 1s)
 fi
 jmhOptions+=(-bm avgt -tu ns -prof gc -foe true -rf json)
+# JMH prints a line about every second; its own iteration timeout does not end a forked JVM that hangs
+stallSeconds=${PERF_STALL_SECONDS:-300}
 
 perf=build/perf
 baselineSrc=$perf/baseline-src
@@ -127,6 +130,29 @@ newJar=$(buildJar .) || {
     exit 1
 }
 
+# Passes the output of a benchmark run through; ends the run when it printed nothing for $stallSeconds s
+# $1 the jar, which the host JVM's and its forks' command lines contain
+watchOutput() {
+    local line readStatus
+    while true; do
+        readStatus=0
+        IFS= read -r -t "$stallSeconds" line || readStatus=$?
+        if [ "$readStatus" -eq 0 ]; then
+            printf '%s\n' "$line"
+        elif [ "$readStatus" -gt 128 ]; then
+            # What the run printed last, without a line break
+            [ -z "$line" ] || printf '%s\n' "$line"
+            echo "Performance comparison failed: the benchmarks of $1 printed nothing for $stallSeconds s"
+            pkill -f -- "$1" 2> /dev/null || true
+            return 1
+        else
+            # The end of the output; a last line without a line break
+            [ -z "$line" ] || printf '%s\n' "$line"
+            return 0
+        fi
+    done
+}
+
 # Runs the jar $1 and writes its results to the folder $2; further arguments select benchmarks (JMH include patterns).
 # Minecraft's logging writes into the working directory, so the jars run in a scratch folder.
 runJar() {
@@ -136,7 +162,8 @@ runJar() {
     local results
     results=$(cd "$perf/jmh-workdir" && pwd)/results.json
     rm -f -- "$results"
-    if ! (cd "$perf/jmh-workdir" && java -jar "$OLDPWD/$jar" "${jmhOptions[@]}" -rff "$results" "$@"); then
+    if ! (cd "$perf/jmh-workdir" && java -jar "$OLDPWD/$jar" "${jmhOptions[@]}" -rff "$results" "$@" 2>&1) |
+        watchOutput "$jar"; then
         echo "Performance comparison failed: the benchmarks of $jar did not run"
         return 1
     fi
