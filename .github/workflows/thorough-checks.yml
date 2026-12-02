@@ -27,6 +27,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run; runs on master and nightly runs each get a group of their own
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   ORG_GRADLE_PROJECT_spark_curseforge_file_id: ""
 
