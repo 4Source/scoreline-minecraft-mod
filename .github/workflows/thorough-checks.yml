@@ -227,19 +227,16 @@ jobs:
         run: |
           echo "Screenshots of the client startup check (vanilla, modded, modded-objective, modded-many): [client-check]($URL)" >> "$GITHUB_STEP_SUMMARY"
 
-  nightly:
+  # Nightly: decides the baseline, then runs the checks as parallel jobs, so each fails on its own and the slowest one,
+  # the performance comparison, sets the time; nightly-report opens the issue and remembers the checked commit
+  nightly-baseline:
     if: ${{ github.event_name == 'schedule' || inputs.mode == 'nightly' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    permissions:
-      contents: read
-      issues: write
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.baseline.outputs.run }}
+      ref: ${{ steps.baseline.outputs.ref }}
     steps:
-      - name: Check out with full history
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
       # The last checked commit is kept as a file in a cache entry, so no commit to master is needed
       - name: Restore the last checked commit
         uses: actions/cache/restore@v6
@@ -261,105 +258,188 @@ jobs:
           echo "ref=${INPUT:-${last:-HEAD~1}}" >> "$GITHUB_OUTPUT"
           echo "run=true" >> "$GITHUB_OUTPUT"
 
+  nightly-performance:
+    needs: nightly-baseline
+    if: ${{ needs.nightly-baseline.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Check out with full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
       - name: Set up Java
-        if: steps.baseline.outputs.run == 'true'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 25
 
       - name: Set up Gradle
-        if: steps.baseline.outputs.run == 'true'
         uses: gradle/actions/setup-gradle@v6
 
       - name: Compare time and allocation
-        id: compare
-        if: steps.baseline.outputs.run == 'true'
         env:
-          BASE: ${{ steps.baseline.outputs.ref }}
+          BASE: ${{ needs.nightly-baseline.outputs.ref }}
         run: |
           if ! git cat-file -e "$BASE:common/src/jmh" 2> /dev/null; then
             export ALLOW_NO_BASELINE=1
           fi
           scripts/compare-performance.sh --accepted perf-accepted.txt "$BASE"
 
+      - name: Write the table into the job summary
+        if: always()
+        run: cat build/perf/comparison.md >> "$GITHUB_STEP_SUMMARY" 2> /dev/null || echo "No comparison was written" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the results
+        # Also after a time limit, so a hung check leaves its logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-performance
+          path: |
+            build/perf
+            !build/perf/baseline-src/**
+          if-no-files-found: ignore
+
+  nightly-smoke-load:
+    needs: nightly-baseline
+    if: ${{ needs.nightly-baseline.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
       - name: Build the jar
-        id: build
-        if: always() && steps.baseline.outputs.run == 'true'
         run: ./gradlew build
 
       - name: Smoke test with the built jar
-        id: smoke
-        if: always() && steps.build.outcome == 'success'
         run: scripts/smoke.sh
 
       # 50 mock players for 30 s must get every answer; the timings it prints are uploaded, never compared
       - name: Load run
-        id: load
-        if: always() && steps.build.outcome == 'success'
+        # Runs after a red smoke test too, so one run shows every result
+        if: ${{ !cancelled() }}
         run: ./gradlew :neoforge:runProfileServer
 
+      - name: Upload the results
+        # Also after a time limit, so a hung check leaves its logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-smoke-load
+          path: |
+            build/smoke-server/console.log
+            neoforge/build/perf/profile.jfr
+          if-no-files-found: ignore
+
+  nightly-client:
+    needs: nightly-baseline
+    if: ${{ needs.nightly-baseline.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
       - name: Install a virtual display and a software renderer
-        if: always() && steps.build.outcome == 'success'
         run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0 libegl1 libegl-mesa0 mesa-vulkan-drivers mesa-utils
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
 
       # Four real client starts with screenshots; starting the vanilla server accepts Mojang's EULA
       - name: Client startup check
-        id: clientcheck
-        if: always() && steps.build.outcome == 'success'
         run: scripts/client-check.sh
 
-      - name: Write the summary
-        if: always() && steps.baseline.outputs.run == 'true'
-        run: cat build/perf/comparison.md >> "$GITHUB_STEP_SUMMARY" 2> /dev/null || echo "No comparison was written" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the screenshots and logs
+        # Also after a time limit, so a hung check leaves its logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-client-check
+          path: build/client-check
+          if-no-files-found: ignore
+
+  # Runs after the checks whatever their result: a check that failed or ran into its time limit opens an issue
+  nightly-report:
+    needs: [nightly-baseline, nightly-performance, nightly-smoke-load, nightly-client]
+    if: ${{ always() && needs.nightly-baseline.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out with full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Each artifact lands in a folder of its name; a check that uploaded nothing leaves its folder out
+      - name: Download the results
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: nightly-*
+          path: results
 
       - name: Open an issue on a failure
-        if: failure() && steps.baseline.outputs.run == 'true'
+        if: >-
+          needs.nightly-performance.result != 'success' || needs.nightly-smoke-load.result != 'success'
+          || needs.nightly-client.result != 'success'
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE: ${{ steps.baseline.outputs.ref }}
+          BASE: ${{ needs.nightly-baseline.outputs.ref }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PERFORMANCE: ${{ needs.nightly-performance.result }}
+          SMOKE_LOAD: ${{ needs.nightly-smoke-load.result }}
+          CLIENT: ${{ needs.nightly-client.result }}
         run: |
+          # Without the load run's recording the artifact holds the log at its root
+          smokeLog=$(find results/nightly-smoke-load -name console.log 2> /dev/null | head -n 1)
           {
-            echo "The nightly checks of $GITHUB_SHA failed: performance comparison ${{ steps.compare.outcome }}, smoke test ${{ steps.smoke.outcome }}, load run ${{ steps.load.outcome }}, client startup check ${{ steps.clientcheck.outcome }}."
+            echo "The nightly checks of $GITHUB_SHA failed: performance comparison $PERFORMANCE, smoke test and load run $SMOKE_LOAD, client startup check $CLIENT."
             echo
             echo "Run: $RUN_URL"
             echo
             echo "Commits since the last checked one ($BASE):"
             git log --oneline "$BASE..$GITHUB_SHA" | sed 's/^/- /'
             echo
-            cat build/perf/comparison.md 2> /dev/null || true
-            if [ -f build/smoke-server/console.log ]; then
+            cat results/nightly-performance/comparison.md 2> /dev/null || true
+            if [ -n "$smokeLog" ]; then
               echo
               echo "End of the smoke test's server log:"
               echo '```'
-              tail -n 40 build/smoke-server/console.log
+              tail -n 40 "$smokeLog"
               echo '```'
             fi
           } > issue.md
           gh issue create --title "Nightly checks failed on $(git rev-parse --short HEAD)" --body-file issue.md
 
       - name: Remember the checked commit
-        if: always() && steps.baseline.outputs.run == 'true'
         run: |
           mkdir -p build/nightly
           echo "$GITHUB_SHA" > build/nightly/last-checked
 
       - name: Save the checked commit
-        if: always() && steps.baseline.outputs.run == 'true'
         uses: actions/cache/save@v6
         with:
           path: build/nightly
           key: nightly-checked-${{ github.sha }}
-
-      - name: Upload the results
-        if: always() && steps.baseline.outputs.run == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: nightly
-          path: |
-            build/perf
-            !build/perf/baseline-src/**
-            neoforge/build/perf/profile.jfr
-            build/client-check
-          if-no-files-found: ignore
