@@ -748,7 +748,7 @@ The individual test cases, including boundaries, invalid input and failure cases
 
 ## GitHub setup: tests, releases, version checks
 
-Four GitHub Actions workflows cover the routine work: every change is built and tested, every pull request and every changed night on `master` get the thorough checks, a release is started by hand with a version bump, and a daily job reports new Minecraft versions. The release flow follows the one used in the apihistory project.
+Five GitHub Actions workflows cover the routine work: every change is built and tested, every pull request and every changed night on `master` get the thorough checks, a release is started by hand with a version bump and finished when its pull request is merged, and a daily job reports new Minecraft versions. The release flow follows the one used in the apihistory project.
 
 **Workflows**
 
@@ -756,7 +756,8 @@ Four GitHub Actions workflows cover the routine work: every change is built and 
 | --- | --- | --- |
 | Build and test | Every push and pull request | Builds all loader modules, runs unit tests, the saved fuzzing inputs and game tests, checks coverage and the jar's contents, uploads the jars |
 | Thorough checks | Every pull request; nightly on `master` if it changed since the last nightly run; plus a manual button with an optional baseline (a tag or commit) | On a pull request: compares the allocated bytes of the microbenchmarks with the pull request's base, and runs mutation testing, fuzzing, (from v0.3) the client startup check (screenshots, then a vanilla and a modded server) and (from v0.10) the simulation where their code changed. Nightly: compares time and allocation of the microbenchmarks for the last checked commit and `master` on the same machine, runs the smoke test with the built jar, the load run and (from v0.3) the client startup check, and opens an issue on a failure. Writes the comparison into the job summary and uploads the JMH results and reports |
-| Release | Started by hand, with a dropdown: patch, minor or major | Prepares and merges a release pull request, tags it, builds once, drafts the GitHub Release; store uploads wait for approval |
+| Release | Started by hand, with a dropdown: patch, minor or major | Runs the release checks, then opens the release pull request with auto-merge and ends |
+| Publish | A release pull request from the GitHub App is merged (closed as merged) | Tags the merge commit, builds once, drafts the GitHub Release; store uploads wait for approval |
 | Version check | Daily, plus a manual button | Compares the newest Minecraft release with the supported one and checks whether NeoForge, Fabric, YACL and spark have builds for it |
 
 By step: build and test and the release flow up to GitHub Releases exist from v0.1; game tests and the thorough checks from v0.2; the client startup check and the CurseForge upload from v0.3; the Modrinth upload and the version check from v0.9.
@@ -770,13 +771,14 @@ The build-and-test workflow runs them on every change, so a failing test blocks 
 **Release details**
 
 1. **Version:** next version = last `v*` tag plus the chosen bump. Without any tag the release stops with an error, because since v0.1.0 that can only mean a checkout without tags.
-2. **Prepare:** with the GitHub App token, create `release/vX.Y.Z`, update the version in `gradle.properties`, run git-cliff so the unreleased changelog section becomes this version's, commit `chore(release): vX.Y.Z`, open the pull request and enable auto-merge.
-3. **Tag:** tag the merge commit `vX.Y.Z` and verify that it equals the version in `gradle.properties` on that commit.
+2. **Prepare:** with the GitHub App token, create `release/vX.Y.Z`, update the version in `gradle.properties`, run git-cliff so the unreleased changelog section becomes this version's, commit `chore(release): vX.Y.Z`, open the pull request and enable auto-merge. The Release workflow ends here: nothing waits for the merge, so the pull request's checks may take as long as they need, and no token has to outlive them.
+3. **Tag:** the merge of that pull request starts the Publish workflow. It runs only for a merged pull request from a `release/v*` branch that the GitHub App opened, takes the version from the branch name, tags the merge commit `vX.Y.Z` and verifies that it equals the version in `gradle.properties` on that commit.
 4. **Build:** build the jars once, after the full test suite has passed.
 5. **Draft:** create a draft GitHub Release with this version's `CHANGELOG.md` section as its body and the jars attached.
 6. **Publish:** the upload to CurseForge (from v0.3) and to Modrinth (from v0.9) waits for the maintainer's approval.
-7. **Announce (from v0.3):** the maintainer publishes the draft once the uploads are approved; publishing it updates `update.json` on the docs site (see Update check). The release workflow ends at the draft, so the update runs on the release's published event.
+7. **Announce (from v0.3):** the maintainer publishes the draft once the uploads are approved; publishing it updates `update.json` on the docs site (see Update check). The Publish workflow ends at the draft, so the update runs on the release's published event.
 
+- A release pull request whose checks fail stays open: fixed on its branch, it merges by itself and the release goes on. Closed without merging, it ends the release; deleting its branch lets the same version start again. While a `release/v*` branch exists, the Release workflow refuses to start, so only one release is open at a time. If the Publish workflow fails after the merge, re-running it finishes the release.
 - The version lives in `gradle.properties`; the build writes it into the mod metadata of each loader.
 - A dry-run option shows the next version and changelog without creating anything.
 - v0.1 to v0.8 are published as alpha, v0.9 to v0.14 as beta, and 1.0 onwards as release.
@@ -790,7 +792,7 @@ The build-and-test workflow runs them on every change, so a failing test blocks 
 NeoForge checks for mod updates at game start: it reads the JSON file named by `updateJSONURL` in `neoforge.mods.toml` and marks the mod in the mods list when a newer version exists.
 
 - One `update.json` covers every supported Minecraft version. Its `promos` hold `<Minecraft version>-latest` (and from 1.0 `<Minecraft version>-recommended`), and one section per Minecraft version holds the changelog line of each release. A game reads only the entries for its own Minecraft version, so a fix for an older Minecraft version on a maintenance branch updates only that version's entries.
-- The file lives at the root of the docs site, outside the versioned docs, because it holds the state of all Minecraft versions while `master` knows only the newest one. Each release reads the current file, updates its own Minecraft version's entries and writes it back. The release workflow never runs twice at once, so two releases cannot overwrite each other.
+- The file lives at the root of the docs site, outside the versioned docs, because it holds the state of all Minecraft versions while `master` knows only the newest one. Each release reads the current file, updates its own Minecraft version's entries and writes it back. The docs workflow writes it and never runs twice at once, so two releases cannot overwrite each other.
 - It is updated only after the release is published (Release details, step 7), so it never announces a version players cannot download. The GitHub Release is available at once, also while a store upload is still in CurseForge's review.
 - Its `homepage` is the download page of the docs (see Documentation), not a store page, so players land on the docs and choose where to download.
 - Fabric has no built-in update check. From v0.9, Mod Menu finds updates of mods hosted on Modrinth by itself.
@@ -827,7 +829,7 @@ Until the public launch in v0.9, only the latest docs are published. Kept versio
 
 - The API reference is Javadoc generated by Gradle from the `api` module, published next to each docs version and linked from the developer pages.
 - The configuration reference is generated from the setting definitions in code, which also feed the settings screen. The build fails if the generated pages are out of date.
-- The release workflow deploys the docs for the released version.
+- Publishing a release deploys the docs for that version.
 - The **download page** links to every place the mod can be downloaded from: CurseForge (from v0.3), Modrinth (from v0.9) and GitHub Releases. It lists the supported Minecraft versions with the newest Scoreline version for each. It has a fixed address that always shows the current page, because the update check's `homepage` points to it.
 - The install pages for players and admins say that NeoForge's update check contacts the docs site at every game start, and how to turn it off in NeoForge's own config.
 - The docs for a version are part of that version being done.
