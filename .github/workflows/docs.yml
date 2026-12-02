@@ -19,8 +19,9 @@ on:
       - 'CHANGELOG.md'
   workflow_dispatch:
 
+# Writing to gh-pages uses the GitHub App's token, not this workflow's
 permissions:
-  contents: write
+  contents: read
 
 # Never two deploys at once: both would push to gh-pages
 concurrency:
@@ -32,10 +33,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # Commits as the release workflow's GitHub App, so the repository has one bot
+      - name: Create the App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
       - name: Check out
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -48,9 +58,13 @@ jobs:
         run: pip install -r docs/requirements.txt
 
       - name: Set up git for mike's commits
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          user_id=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
           # mike builds on the local gh-pages branch; missing before the first deploy
           git fetch origin gh-pages:gh-pages || true
 
@@ -81,10 +95,19 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_spark_curseforge_file_id: ""
     steps:
+      # Commits as the release workflow's GitHub App, so the repository has one bot
+      - name: Create the App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
       - name: Check out the release's tag
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: Set up Java
         uses: actions/setup-java@v6
@@ -115,10 +138,13 @@ jobs:
       - name: Commit and push update.json
         env:
           TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
         run: |
           cd build/gh-pages
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          user_id=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
           git add update.json
           git commit -m "chore(release): update.json for $TAG"
           git push origin gh-pages
