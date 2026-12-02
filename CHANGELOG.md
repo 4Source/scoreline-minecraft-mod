@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.3.0 - 2026-12-02
+
+### Features
+
+- **platform:** Implement Platform interface and NeoForge support
+- **client:** Implement StatColumn and StatValueFormat
+- **client:** Implement ClientStats and ScorelineClient updates
+- **tabview:** Add ListedPlayer and VanillaTabListOrder
+- **tabview:** Implement TabListLayout and related classes
+- **tabview:** Add HealthBlink and TextScroll classes
+- **client:** Enhance client directory handling and server properties
+- **tabview:** Implement custom TAB view with mixins
+- **tabview:** Implement HeartsLayout and ListSprite classes
+- **tabview:** Add new classes for TAB list functionality
+- **tabview:** Implement TabListColors and TabListPainter
+- **tabview:** Implement TabListReader for TAB list management
+- **tabview:** Add objective header support in tab list
+- **logo:** Add the Scoreline logo as mod list icon and banner
+- **release:** Announce new versions through NeoForge's update check
+
+### Other
+
+- **plan:** Add v0.2.1 implementation plan
+- Rename payload test helpers and lower-case RequestBudgetTest method names
+- **platform:** Simplify network handling and logging
+- **server:** Add ScorelineServer unit tests and benchmark
+- **client:** Add ScorelineClient unit tests and benchmark
+- **coverage:** Measure all of common and time NeoForgeGameServer
+- **spec:** Add open question on the TAB list in singleplayer
+- **spec:** Decide the v0.3 TAB view, logo and docs address
+- Ignore brainstorming sketches
+- **spec:** Allow own benchmarks for methods an operation reaches
+- **plan:** Add v0.3 implementation plan
+- **plan:** Split Task 6 into tested parts and a thin TabView
+- **clientcheck:** Add the client startup check
+- **clientcheck:** Run the client startup check on pull requests, nightly and before a release
+- **docs:** Add the docs site with download, install and TAB list pages
+- **docs:** Build the docs strictly and publish them with mike
+- **spec:** Announce a release when its draft is published
+- **release:** Add each published release to update.json
+- **release:** Upload each release to CurseForge after approval
+- Remove the stray heading at the end of CHANGELOG.md
+- **plan:** Tick the CurseForge secret, variable and environment
+- **spec:** Give v0.3 and v0.4 a summary without configurable columns
+- **clientcheck:** Make the screenshot summary step valid YAML
+- **spec:** Answer the open points v0.3 settled
+- **plan:** Tick the strict docs build and the performance comparison
+- **clientcheck:** Give the client OpenGL on the Linux runner and fail fast without it
+- **plan:** Note the Linux runner's OpenGL driver and the client check's safety nets
+- **plan:** Update checklist items to completed state
+- **clientcheck:** Open the client's window through EGL on the Linux runner
+- **plan:** Note that SDL needs EGL on the Linux runner
+- **spec:** Record how the client startup check runs on the Linux build machine
+- **perf:** Fail a benchmark run that prints nothing for five minutes
+- **docs:** Commit to gh-pages as the release workflow's GitHub App
+- **release:** Run the release checks as parallel jobs
+- **release:** Stop waiting for the release pull request when a check fails
+- **nightly:** Run the nightly checks as parallel jobs
+- Cancel a pull request's older run when a new push arrives
 ## 0.2.0 - 2026-11-22
 
 ### Features
