@@ -12,27 +12,94 @@ import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 
 import io.github.foursource.scoreline.net.Protocol;
+import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 
 /**
- * The server's answer to a stats request, with one row per online player. Joins and leaves run once per player, not per message, so they are not benchmarked. The network log lines are DEBUG, below
- * the benchmark's log level, so they are not written.
+ * The server's answer to a stats request, with one row per online player: a typical request, the largest one a client can send, and a flood of requests after the budget is used up. Joins and leaves
+ * run once per player, not per message, so they are not benchmarked. The network log lines are DEBUG, below the benchmark's log level, so they are not written.
  */
 @State(Scope.Thread)
 public class ScorelineServerBenchmark {
-    @Param({ "1", "10", "50" })
-    public int players;
+    /** Players online in the largest request and the flood: the spec's largest server. */
+    private static final int MOST_PLAYERS = 50;
 
-    private ScorelineServer<UUID> server;
-    private UUID requester;
-    private List<String> requested;
-    /** Advances by one refill interval per call, so the budget never runs out. */
-    private long now;
+    /** A typical request, answered for a number of players. Only {@link #b23_answer} takes it, so the other benchmarks run once, not once per player count. */
+    @State(Scope.Thread)
+    public static class TypicalRequest {
+        @Param({ "1", "10", "50" })
+        public int players;
 
-    @Setup
-    public void setUp() {
+        ScorelineServer<UUID> server;
+        UUID requester;
+        List<String> requested;
+        /** Advances by one refill interval per call, so the budget never runs out. */
+        long now;
+
+        @Setup
+        public void setUp() {
+            server = joinedServer(players);
+            requester = new UUID(0, 0);
+            requested = List.of(Protocol.PLAY_TIME, Protocol.DEATHS);
+            checkAnswered(server.onStatsRequest(requester, requested, now), 2, players);
+        }
+    }
+
+    /** The largest request the decoder accepts, answered for {@link #MOST_PLAYERS} players. */
+    @State(Scope.Thread)
+    public static class LargestRequest {
+        ScorelineServer<UUID> server;
+        UUID requester;
+        List<String> requested;
+        /** Advances by one refill interval per call, so the budget never runs out. */
+        long now;
+
+        @Setup
+        public void setUp() {
+            server = joinedServer(MOST_PLAYERS);
+            requester = new UUID(0, 0);
+            requested = largestRequestIds();
+            checkAnswered(server.onStatsRequest(requester, requested, now), 2, MOST_PLAYERS);
+        }
+    }
+
+    /** The largest request again, from a requester whose budget is used up, so every call is refused. */
+    @State(Scope.Thread)
+    public static class RequestFlood {
+        /**
+         * The fixed time of every request. A real clock value is far outside -128 to 127, so the time boxed for the log lines' arguments allocates as in the game; at 0 it would come from Java's Long
+         * cache.
+         */
+        public static final long FLOOD_MILLIS = 1_000_000;
+
+        ScorelineServer<UUID> server;
+        UUID requester;
+        List<String> requested;
+        /** {@link #FLOOD_MILLIS} in a field, so the JIT cannot fold the time into the budget's arithmetic. */
+        long now = FLOOD_MILLIS;
+
+        @Setup
+        public void setUp() {
+            server = joinedServer(MOST_PLAYERS);
+            requester = new UUID(0, 0);
+            requested = largestRequestIds();
+            // Use up the budget at the flood's time; nothing refills, since the time never moves on. Each of these is answered, so the refusal below comes from the budget and not from an
+            // earlier branch
+            for (int i = 0; i < Protocol.BUDGET_CAPACITY; i++) {
+                checkAnswered(server.onStatsRequest(requester, requested, now), 2, MOST_PLAYERS);
+            }
+            if (server.onStatsRequest(requester, requested, now).isPresent()) {
+                throw new IllegalStateException("a request after the budget is used up should be refused");
+            }
+        }
+    }
+
+    /** A server with {@code players} joined players, UUIDs 0 to {@code players - 1}. */
+    private static ScorelineServer<UUID> joinedServer(int players) {
         // The server resolves stat IDs through vanilla's registries, which the bootstrap fills
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
@@ -41,17 +108,52 @@ public class ScorelineServerBenchmark {
         for (int i = 0; i < players; i++) {
             online.add(new UUID(0, i));
         }
-        server = new ScorelineServer<>(new BenchmarkGameServer(online));
+        ScorelineServer<UUID> server = new ScorelineServer<>(new BenchmarkGameServer(online));
         for (UUID player : online) {
             server.onJoin(player);
         }
-        requester = online.getFirst();
-        requested = List.of(Protocol.PLAY_TIME, Protocol.DEATHS);
+        return server;
     }
 
+    /**
+     * The largest request the decoder accepts: 14 unknown IDs of 256 CJK characters, then playtime and deaths. Decoded from its bytes, so the server gets the strings a client's request gives it.
+     */
+    private static List<String> largestRequestIds() {
+        List<String> ids = new ArrayList<>(Protocol.MAX_STAT_IDS);
+        for (int i = 0; i < Protocol.MAX_STAT_IDS - 2; i++) {
+            ids.add(String.valueOf((char) (0x4E00 + i)).repeat(Protocol.MAX_STAT_ID_LENGTH));
+        }
+        ids.add(Protocol.PLAY_TIME);
+        ids.add(Protocol.DEATHS);
+        ByteBuf buffer = Unpooled.buffer();
+        StatsRequestPayload.STREAM_CODEC.encode(buffer, new StatsRequestPayload(ids));
+        return StatsRequestPayload.STREAM_CODEC.decode(buffer).statIds();
+    }
+
+    /** Throws unless the answer is there with the given number of stats and rows, so a code change cannot quietly turn the scenario into a refusal. */
+    private static void checkAnswered(Optional<StatsResponsePayload> answer, int statCount, int rowCount) {
+        if (answer.isEmpty() || answer.get().statIds().size() != statCount || answer.get().players().size() != rowCount) {
+            throw new IllegalStateException("the request should be answered with " + statCount + " stats and " + rowCount + " rows, not " + answer);
+        }
+    }
+
+    // B-23: work per player beyond one row: stat IDs resolved per player, or rows copied
     @Benchmark
-    public Optional<StatsResponsePayload> answer() {
-        now += Protocol.BUDGET_REFILL_MILLIS;
-        return server.onStatsRequest(requester, requested, now);
+    public Optional<StatsResponsePayload> b23_answer(TypicalRequest input) {
+        input.now += Protocol.BUDGET_REFILL_MILLIS;
+        return input.server.onStatsRequest(input.requester, input.requested, input.now);
+    }
+
+    // B-24: unknown IDs looked up in the registry (ObjectiveCriteria.byName per requested ID), or stats resolved before the gate filters the IDs
+    @Benchmark
+    public Optional<StatsResponsePayload> b24_answerLargestRequest(LargestRequest input) {
+        input.now += Protocol.BUDGET_REFILL_MILLIS;
+        return input.server.onStatsRequest(input.requester, input.requested, input.now);
+    }
+
+    // B-25: work before the budget check (IDs filtered, stats read), which a flooding client would get for free
+    @Benchmark
+    public Optional<StatsResponsePayload> b25_refuseFlood(RequestFlood input) {
+        return input.server.onStatsRequest(input.requester, input.requested, input.now);
     }
 }

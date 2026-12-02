@@ -10,8 +10,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 
-import io.github.foursource.scoreline.client.tabview.TabView;
-import io.github.foursource.scoreline.client.tabview.TabViewHook;
+import io.github.foursource.scoreline.client.ui.tabview.TabView;
+import io.github.foursource.scoreline.client.ui.tabview.TabViewHook;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.components.PlayerTabOverlay;

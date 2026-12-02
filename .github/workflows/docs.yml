@@ -1,11 +1,12 @@
 name: Docs
 
-# Publishes the docs site to the gh-pages branch with mike; GitHub Pages serves it at
+# Builds the docs site into the gh-pages branch with mike, then publishes that branch to GitHub Pages, which serves it at
 # https://4source.github.io/scoreline-minecraft-mod/. mike changes only its own version folders, versions.json and
-# the root redirect, so update.json at the branch's root stays.
+# the root redirect, so update.json at the branch's root stays. The site changes only when this workflow publishes it:
+# a push to gh-pages from elsewhere shows up with the next run.
 # - a published release: the docs as <major.minor> with the alias latest, which the root redirects to. Until v0.9 only
 #   that version (and dev) is kept; older ones are deleted. Then the release is added to update.json, the file
-#   NeoForge's update check reads; release.yml ends at the draft, so publishing it is what announces the version.
+#   NeoForge's update check reads; publish.yml ends at the draft, so publishing it is what announces the version.
 # - a push to master that changes the docs: the docs as dev, for checking before a release.
 # - by hand: the chosen branch as dev. GitHub offers the button only once this file is on master.
 on:
@@ -38,7 +39,7 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
 
       - name: Check out
@@ -100,7 +101,7 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
 
       - name: Check out the release's tag
@@ -124,7 +125,7 @@ jobs:
           git fetch origin gh-pages
           git worktree add -B gh-pages build/gh-pages origin/gh-pages
 
-      # The release's notes are this version's CHANGELOG.md section, which release.yml's draft job wrote
+      # The release's notes are this version's CHANGELOG.md section, which publish.yml's draft job wrote
       - name: Add the release to update.json
         env:
           TAG: ${{ github.event.release.tag_name }}
@@ -148,3 +149,32 @@ jobs:
           git add update.json
           git commit -m "chore(release): update.json for $TAG"
           git push origin gh-pages
+
+  # Publishes gh-pages as the jobs above left it. Pages' source is "GitHub Actions", so this job is what changes the site
+  publish:
+    needs: [deploy, update-json]
+    # update-json runs only for a release; skipped, it does not stop the publish
+    if: ${{ !cancelled() && needs.deploy.result == 'success' && needs.update-json.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out gh-pages
+        uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: .
+
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -48,6 +48,7 @@ cat > "$server/server.properties" << 'EOF'
 online-mode=false
 server-port=25599
 level-type=minecraft\:flat
+generator-settings={"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}
 generate-structures=false
 spawn-protection=0
 max-players=1

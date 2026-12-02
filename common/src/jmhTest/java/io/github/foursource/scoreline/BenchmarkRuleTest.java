@@ -62,17 +62,15 @@ public class BenchmarkRuleTest {
         /** {@code owner.name(descriptor)}, the key of this method in {@link #METHODS}. */
         final String key;
         final String owner;
-        final String name;
         /** Bridge methods (compiler-made) and abstract methods (no code) have nothing to measure. */
         final boolean bridge;
         boolean benchmark;
         /** Calls as {@code owner.name(descriptor)}, before resolving to a declaring class. */
         final Set<String> calls = new LinkedHashSet<>();
 
-        MethodInfo(String key, String owner, String name, boolean bridge) {
+        MethodInfo(String key, String owner, boolean bridge) {
             this.key = key;
             this.owner = owner;
-            this.name = name;
             this.bridge = bridge;
         }
     }
@@ -235,7 +233,7 @@ public class BenchmarkRuleTest {
         @Override
         public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
             String key = owner + "." + name + descriptor;
-            MethodInfo method = new MethodInfo(key, owner, name, (access & (Opcodes.ACC_BRIDGE | Opcodes.ACC_ABSTRACT)) != 0);
+            MethodInfo method = new MethodInfo(key, owner, (access & (Opcodes.ACC_BRIDGE | Opcodes.ACC_ABSTRACT)) != 0);
             METHODS.put(key, method);
             info.methods.add(key);
             return new MethodVisitor(Opcodes.ASM9) {

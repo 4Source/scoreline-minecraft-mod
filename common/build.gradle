@@ -77,6 +77,10 @@ tasks.named('test') {
     systemProperty 'jazzer.custom_hook_includes', jazzerIncludes
     // Jazzer attaches its agent while the tests run; JDK 25 still allows that, with a warning, and will disallow it by default later
     jvmArgs '-XX:+EnableDynamicAgentLoading'
+    // Jazzer loads its native library with System.load, which JDK 25 allows only with a warning unless native access is enabled
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    // JOML, which Minecraft's classes load, reads memory through sun.misc.Unsafe; JDK 25 warns about it on first use
+    jvmArgs '--sun-misc-unsafe-memory-access=allow'
 }
 
 // Coverage gate: every class of main is measured, except the files listed here.
@@ -86,13 +90,13 @@ tasks.named('test') {
 // Paths are relative to the class output folder, without ".class".
 def coverageExcludes = [
     // Connects the reader, the state and the painter; needs a running client
-    'io/github/foursource/scoreline/client/tabview/TabView',
+    'io/github/foursource/scoreline/client/ui/tabview/TabView',
     // Hands the view to the mixin; a holder with no decisions
-    'io/github/foursource/scoreline/client/tabview/TabViewHook',
+    'io/github/foursource/scoreline/client/ui/tabview/TabViewHook',
     // Reads the player list, scoreboard and options of a running client and measures with its font
-    'io/github/foursource/scoreline/client/tabview/TabListReader',
+    'io/github/foursource/scoreline/client/ui/tabview/TabListReader',
     // Drawing code: calls GuiGraphicsExtractor; needs a running client
-    'io/github/foursource/scoreline/client/tabview/GuiCanvas',
+    'io/github/foursource/scoreline/client/ui/tabview/GuiCanvas',
     // Mixins are applied into Minecraft's classes and cannot be loaded on their own
     'io/github/foursource/scoreline/mixin/HudMixin',
     'io/github/foursource/scoreline/mixin/PlayerTabOverlayAccessor',
@@ -197,10 +201,10 @@ def hotRoots = [
     'io.github.foursource.scoreline.client.ScorelineClient#onHello',
     'io.github.foursource.scoreline.client.ScorelineClient#onStatsResponse',
     'io.github.foursource.scoreline.client.ScorelineClient#onTick',
-    'io.github.foursource.scoreline.client.tabview.TabListLayout#compute',
-    'io.github.foursource.scoreline.client.tabview.TabListPainter#paint',
-    'io.github.foursource.scoreline.client.tabview.TabListState#decideFrame',
-    'io.github.foursource.scoreline.client.tabview.VanillaTabListOrder#compare',
+    'io.github.foursource.scoreline.client.ui.tabview.TabListLayout#compute',
+    'io.github.foursource.scoreline.client.ui.tabview.TabListPainter#paint',
+    'io.github.foursource.scoreline.client.ui.tabview.TabListState#decideFrame',
+    'io.github.foursource.scoreline.client.ui.tabview.VanillaTabListOrder#compare',
     'io.github.foursource.scoreline.net.payload.HelloPayload#STREAM_CODEC',
     'io.github.foursource.scoreline.net.payload.StatsRequestPayload#STREAM_CODEC',
     'io.github.foursource.scoreline.net.payload.StatsResponsePayload#STREAM_CODEC',
@@ -224,6 +228,8 @@ def jmhTest = tasks.register('jmhTest', Test) {
     def workDir = layout.buildDirectory.dir('jmhTest').get().asFile
     workingDir = workDir
     doFirst { workDir.mkdirs() }
+    // JMH and JOML read memory through sun.misc.Unsafe; JDK 25 warns about it on first use
+    jvmArgs '--sun-misc-unsafe-memory-access=allow'
     // For BenchmarkRuleTest: where the compiled classes are, which classes are measured, and where the hot paths start
     inputs.files(sourceSets.main.output.classesDirs)
     systemProperty 'scoreline.mainClasses', sourceSets.main.output.classesDirs.asPath
