@@ -17,14 +17,26 @@ import io.github.foursource.scoreline.net.payload.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 
 /**
- * The client's side of the protocol: the check every tick, one connection, and logging a response. The network log lines are DEBUG, below the benchmark's log level, so they are not written.
+ * The client's side of the protocol: the tick with the list shown, hidden and sending on every call, one connection, and a typical and the largest response. The network log lines are DEBUG, below the
+ * benchmark's log level, so they are not written.
+ * <p>
+ * Each tick scenario has its own client and connection, so one scenario's sends never count towards another's setup check.
  */
 @State(Scope.Thread)
 public class ScorelineClientBenchmark {
     /** Milliseconds per client tick (20 ticks per second). */
     private static final long TICK_MILLIS = 50;
 
-    /** A response for a number of players. Only {@link #statsResponse} takes it, so the other benchmarks run once, not once per player count. */
+    /** Milliseconds between two requests while the list stays shown. */
+    private static final long REFRESH_MILLIS = Protocol.REFRESH_SECONDS * 1000L;
+
+    /** Calls each tick scenario's setup runs before it checks how often its client sent. */
+    private static final int SETUP_CALLS = 40;
+
+    /** Players in each of the largest responses: the spec's largest server. */
+    private static final int LARGEST_RESPONSE_PLAYERS = 50;
+
+    /** A response for a number of players. Only {@link #b30_statsResponse} takes it, so the other benchmarks run once, not once per player count. */
     @State(Scope.Thread)
     public static class Response {
         @Param({ "1", "10", "50" })
@@ -43,36 +55,146 @@ public class ScorelineClientBenchmark {
                 rows.add(new PlayerStats(new UUID(0, i), List.of(72_000L + i, (long) i)));
             }
             response = new StatsResponsePayload(List.of(Protocol.PLAY_TIME, Protocol.DEATHS), rows);
+
+            client.onStatsResponse(response);
+            if (client.getStats().value(new UUID(0, 0), Protocol.DEATHS).isEmpty()) {
+                throw new IllegalStateException("the response should be kept, not dropped");
+            }
         }
     }
 
-    private ScorelineClient tickClient;
-    private long now;
+    /**
+     * Two responses with every stat ID a response can carry, for 50 players each: the first for UUIDs 0 to 49, the second for 50 to 99. Each call hands over the other one, so every call replaces all
+     * 50 rows with other players.
+     */
+    @State(Scope.Thread)
+    public static class LargestResponse {
+        ScorelineClient client;
+        StatsResponsePayload first;
+        StatsResponsePayload second;
+        boolean isFirstNext;
+
+        @Setup
+        public void setUp() {
+            client = new ScorelineClient(new BenchmarkServerConnection());
+            client.onHello(HelloPayload.current());
+
+            // Playtime and deaths, and 14 IDs of 256 CJK characters the client does not show
+            List<String> statIds = new ArrayList<>(Protocol.MAX_STAT_IDS);
+            statIds.add(Protocol.PLAY_TIME);
+            statIds.add(Protocol.DEATHS);
+            for (int i = 0; i < Protocol.MAX_STAT_IDS - 2; i++) {
+                statIds.add(String.valueOf((char) (0x4E00 + i)).repeat(Protocol.MAX_STAT_ID_LENGTH));
+            }
+            first = largestResponse(statIds, 0);
+            second = largestResponse(statIds, LARGEST_RESPONSE_PLAYERS);
+
+            client.onStatsResponse(first);
+            client.onStatsResponse(second);
+            if (client.getStats().value(new UUID(0, LARGEST_RESPONSE_PLAYERS), Protocol.DEATHS).isEmpty() || client.getStats().value(new UUID(0, 0), Protocol.DEATHS).isPresent()) {
+                throw new IllegalStateException("the second response should replace every row of the first");
+            }
+            isFirstNext = true;
+        }
+
+        /**
+         * A response for 50 players from UUID {@code firstPlayer} on, with values as in the protocol benchmark's largest response. The table stores the payload's own {@code Long} objects, as it does
+         * for a decoded response.
+         */
+        private static StatsResponsePayload largestResponse(List<String> statIds, int firstPlayer) {
+            List<PlayerStats> rows = new ArrayList<>(LARGEST_RESPONSE_PLAYERS);
+            long value = Long.MIN_VALUE;
+            for (int i = 0; i < LARGEST_RESPONSE_PLAYERS; i++) {
+                List<Long> values = new ArrayList<>(statIds.size());
+                for (int s = 0; s < statIds.size(); s++) {
+                    values.add(value++);
+                }
+                rows.add(new PlayerStats(new UUID(0, firstPlayer + i), values));
+            }
+            return new StatsResponsePayload(statIds, rows);
+        }
+    }
+
+    private ScorelineClient shownClient;
+    private long shownNow;
+    private ScorelineClient hiddenClient;
+    private long hiddenNow;
+    private ScorelineClient sendingClient;
+    private long sendingNow;
     private ScorelineClient connectionClient;
     private HelloPayload hello;
 
     @Setup
     public void setUp() {
-        BenchmarkServerConnection connection = new BenchmarkServerConnection();
         hello = HelloPayload.current();
 
-        tickClient = new ScorelineClient(connection);
-        tickClient.onHello(hello);
-        connectionClient = new ScorelineClient(connection);
+        BenchmarkServerConnection shownConnection = new BenchmarkServerConnection();
+        shownClient = new ScorelineClient(shownConnection);
+        shownClient.onHello(hello);
+        for (int i = 0; i < SETUP_CALLS; i++) {
+            b26_tickShown();
+        }
+        checkSent(shownConnection, 1, "the shown list should ask once in " + SETUP_CALLS + " ticks");
+
+        BenchmarkServerConnection hiddenConnection = new BenchmarkServerConnection();
+        hiddenClient = new ScorelineClient(hiddenConnection);
+        hiddenClient.onHello(hello);
+        for (int i = 0; i < SETUP_CALLS; i++) {
+            b27_tickHidden();
+        }
+        // With a hello and the channel, the hidden check is what stops the request, not an earlier branch
+        if (!hiddenClient.hasServerHello()) {
+            throw new IllegalStateException("the hidden list's client should know the server has Scoreline");
+        }
+        checkSent(hiddenConnection, 0, "the hidden list should never ask");
+
+        BenchmarkServerConnection sendingConnection = new BenchmarkServerConnection();
+        sendingClient = new ScorelineClient(sendingConnection);
+        sendingClient.onHello(hello);
+        for (int i = 0; i < SETUP_CALLS; i++) {
+            b28_tickSending();
+        }
+        checkSent(sendingConnection, SETUP_CALLS, "the shown list should ask on every tick a refresh interval apart");
+
+        connectionClient = new ScorelineClient(new BenchmarkServerConnection());
     }
 
-    /** The list shown, one frame and one tick later per call: one call in 40 sends a request, as in the game. */
-    @Benchmark
-    public void tick() {
-        now += TICK_MILLIS;
-        tickClient.onTick(now);
-        // Not measured for its own sake: without a frame the list counts as hidden, and onTick would never send
-        tickClient.onTabViewDrawn();
+    /** Throws unless the connection was given exactly {@code expected} payloads, so a code change cannot quietly turn one scenario into another. */
+    private static void checkSent(BenchmarkServerConnection connection, int expected, String scenario) {
+        if (connection.sentCount != expected) {
+            throw new IllegalStateException(scenario + ": expected " + expected + " requests, sent " + connection.sentCount);
+        }
     }
 
-    /** One connection to a modded server: the hello arrives, then the player leaves. */
+    // B-26: an allocation per tick when no request is due
     @Benchmark
-    public ScorelineClient helloDisconnect(Blackhole blackhole) {
+    public boolean b26_tickShown() {
+        // The frame first, so the list counts as shown on this call's tick, as in the game. Its result is returned, so the JIT cannot drop the check the view uses
+        boolean isOpening = shownClient.onTabViewDrawn();
+        shownNow += TICK_MILLIS;
+        shownClient.onTick(shownNow);
+        return isOpening;
+    }
+
+    // B-27: work done before the shown check, paid on almost every tick of the game
+    @Benchmark
+    public void b27_tickHidden() {
+        hiddenNow += TICK_MILLIS;
+        hiddenClient.onTick(hiddenNow);
+    }
+
+    // B-28: the request built more expensively than the payload's own copy and duplicate check, for example IDs collected from the columns with a stream per request
+    @Benchmark
+    public boolean b28_tickSending() {
+        boolean isOpening = sendingClient.onTabViewDrawn();
+        sendingNow += REFRESH_MILLIS;
+        sendingClient.onTick(sendingNow);
+        return isOpening;
+    }
+
+    // B-29: state rebuilt per hello beyond the timer's fields
+    @Benchmark
+    public ScorelineClient b29_helloDisconnect(Blackhole blackhole) {
         connectionClient.onHello(hello);
         // Hands the client out between the calls, so the JIT cannot drop onHello's writes as overwritten by onDisconnect
         blackhole.consume(connectionClient);
@@ -80,9 +202,16 @@ public class ScorelineClientBenchmark {
         return connectionClient;
     }
 
-    /** A response with playtime and deaths for {@code players} players. */
+    // B-30: the table rebuilt with more than one entry per player, or cost growing faster than the players
     @Benchmark
-    public void statsResponse(Response input) {
+    public void b30_statsResponse(Response input) {
         input.client.onStatsResponse(input.response);
+    }
+
+    // B-31: values matched by statIds.indexOf per value, the table merged into instead of replaced, or each player's row copied again
+    @Benchmark
+    public void b31_largestStatsResponse(LargestResponse input) {
+        input.client.onStatsResponse(input.isFirstNext ? input.first : input.second);
+        input.isFirstNext = !input.isFirstNext;
     }
 }
