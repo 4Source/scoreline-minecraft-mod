@@ -103,6 +103,7 @@ white-list=false
 level-name=world-$step
 server-port=$moddedPort
 level-type=minecraft\:flat
+generator-settings={"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}
 generate-structures=false
 spawn-protection=0
 max-players=100
@@ -171,6 +172,7 @@ online-mode=false
 white-list=false
 server-port=$vanillaPort
 level-type=minecraft\:flat
+generator-settings={"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}
 generate-structures=false
 spawn-protection=0
 EOF
