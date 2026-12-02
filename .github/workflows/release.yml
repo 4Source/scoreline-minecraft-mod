@@ -185,7 +185,7 @@ jobs:
 
       - name: Install a virtual display and a software renderer
         if: ${{ !cancelled() }}
-        run: sudo apt-get update && sudo apt-get install -y xvfb mesa-utils
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0 mesa-utils
 
       # Four real client starts with screenshots; starting the vanilla server accepts Mojang's EULA
       - name: Client startup check

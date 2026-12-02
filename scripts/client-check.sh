@@ -54,15 +54,19 @@ waitFor() {
 # $1 step, $2 port
 runClient() {
     local step=$1 port=$2 log=$out/$1-client.log
-    local display=()
-    if [ "$(uname -s)" = Linux ] && [ -z "${DISPLAY:-}" ]; then
-        # A virtual screen; Mesa's software renderer draws OpenGL without a graphics card
-        display=(xvfb-run -a -s '-screen 0 1280x800x24')
-    fi
     echo "Client check: $step"
-    local status=0
     timeout "$clientSeconds" "${display[@]}" ./gradlew --console=plain :neoforge:runClientCheck \
-        "-PclientCheckStep=$step" "-PclientCheckServer=localhost:$port" > "$log" 2>&1 || status=$?
+        "-PclientCheckStep=$step" "-PclientCheckServer=localhost:$port" > "$log" 2>&1 &
+    local clientPid=$!
+    # A game that cannot open its window hangs instead of exiting: give up when the check has not started in time
+    if ! waitFor "$log" "Scoreline client check: $step started" "$clientPid"; then
+        fail "$step: the client did not start the check within $startSeconds s; its window or graphics may have failed, see $log"
+        kill "$clientPid" 2> /dev/null || true
+        # timeout passes the signal on, but xvfb-run does not, so the game's Gradle run is ended by its arguments too
+        pkill -f -- "-PclientCheckStep=$step" 2> /dev/null || true
+    fi
+    local status=0
+    wait "$clientPid" || status=$?
 
     grep -qF "Scoreline $version loaded" "$log" || fail "$step: Scoreline $version did not load in the client"
     if grep -qF "Scoreline client check: $step failed" "$log"; then
@@ -92,16 +96,18 @@ runModded() {
     echo "eula=true" > "$moddedDir/eula.txt"
     # Offline and without a white-list (on by default since 26.3), as for the dev server, since the dev client has no
     # account; room for the mock players, which count against max-players
+    # A world of its own per step: a server that was ended late cannot write into the next step's world
     cat > "$moddedDir/server.properties" << EOF
 online-mode=false
 white-list=false
+level-name=world-$step
 server-port=$moddedPort
 level-type=minecraft\:flat
 generate-structures=false
 spawn-protection=0
 max-players=100
 EOF
-    rm -rf -- "$moddedDir/world"
+    rm -rf -- "$moddedDir/world-$step"
     ./gradlew --console=plain :neoforge:runScreenshotServer "-PmockPlayers=$players" "-PmockObjective=$objective" \
         "-PmockSpectators=$spectators" > "$log" 2>&1 &
     local serverPid=$!
@@ -116,12 +122,24 @@ EOF
         sleep 1
     done
     kill "$serverPid" 2> /dev/null || true
+    pkill -f -- "-PmockPlayers=$players " 2> /dev/null || true
     wait "$serverPid" 2> /dev/null || true
 }
 
 rm -rf -- "$out"
 mkdir -p "$out" "$screenshots"
 rm -f -- "$screenshots"/*.png
+
+# On Linux without a display, the client runs on a virtual screen, and Mesa's software renderer (llvmpipe) draws
+# OpenGL without a graphics card; Minecraft needs GLX on that screen. glxinfo's summary goes into the results, so a
+# missing driver shows at once.
+display=()
+if [ "$(uname -s)" = Linux ] && [ -z "${DISPLAY:-}" ]; then
+    display=(xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX +render -noreset' env LIBGL_ALWAYS_SOFTWARE=1)
+    if command -v glxinfo > /dev/null; then
+        "${display[@]}" glxinfo -B > "$out/glxinfo.txt" 2>&1 || true
+    fi
+fi
 
 # 1. Compile once, so the server and the client started next do not build at the same time
 ./gradlew --console=plain :neoforge:classes :neoforge:gametestClasses :neoforge:clientcheckClasses > "$out/build.log" 2>&1 ||
