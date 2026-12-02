@@ -131,13 +131,14 @@ mkdir -p "$out" "$screenshots"
 rm -f -- "$screenshots"/*.png
 
 # On Linux without a display, the client runs on a virtual screen, and Mesa's software renderer (llvmpipe) draws
-# OpenGL without a graphics card; Minecraft needs GLX on that screen. glxinfo's summary goes into the results, so a
-# missing driver shows at once.
+# OpenGL without a graphics card. Minecraft opens its window with SDL 3, whose GLX visual search finds none that fits on
+# Xvfb, so SDL is told to use EGL; Mesa's software Vulkan (lavapipe) is Minecraft's fallback. glxinfo's full output,
+# with the visuals, goes into the results, so a missing driver or visual shows at once.
 display=()
 if [ "$(uname -s)" = Linux ] && [ -z "${DISPLAY:-}" ]; then
-    display=(xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX +render -noreset' env LIBGL_ALWAYS_SOFTWARE=1)
+    display=(xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX +render -noreset' env LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEO_FORCE_EGL=1)
     if command -v glxinfo > /dev/null; then
-        "${display[@]}" glxinfo -B > "$out/glxinfo.txt" 2>&1 || true
+        "${display[@]}" glxinfo > "$out/glxinfo.txt" 2>&1 || true
     fi
 fi
 
