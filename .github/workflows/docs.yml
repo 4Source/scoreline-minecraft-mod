@@ -1,0 +1,124 @@
+name: Docs
+
+# Publishes the docs site to the gh-pages branch with mike; GitHub Pages serves it at
+# https://4source.github.io/scoreline-minecraft-mod/. mike changes only its own version folders, versions.json and
+# the root redirect, so update.json at the branch's root stays.
+# - a published release: the docs as <major.minor> with the alias latest, which the root redirects to. Until v0.9 only
+#   that version (and dev) is kept; older ones are deleted. Then the release is added to update.json, the file
+#   NeoForge's update check reads; release.yml ends at the draft, so publishing it is what announces the version.
+# - a push to master that changes the docs: the docs as dev, for checking before a release.
+# - by hand: the chosen branch as dev. GitHub offers the button only once this file is on master.
+on:
+  release:
+    types: [published]
+  push:
+    branches: [master]
+    paths:
+      - 'docs/**'
+      - 'mkdocs.yml'
+      - 'CHANGELOG.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Never two deploys at once: both would push to gh-pages
+concurrency:
+  group: docs
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: docs/requirements.txt
+
+      - name: Install MkDocs, Material and mike
+        run: pip install -r docs/requirements.txt
+
+      - name: Set up git for mike's commits
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # mike builds on the local gh-pages branch; missing before the first deploy
+          git fetch origin gh-pages:gh-pages || true
+
+      - name: Deploy a release as latest
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(echo "${TAG#v}" | cut -d. -f1,2)
+          mike deploy --push --update-aliases "$version" latest
+          mike set-default --push latest
+          # Until v0.9 only the latest docs are published (spec, Documentation)
+          for old in $(mike list --json | python -c 'import json, sys; print("\n".join(v["version"] for v in json.load(sys.stdin)))'); do
+            if [ "$old" != "$version" ] && [ "$old" != dev ]; then
+              mike delete --push "$old"
+            fi
+          done
+
+      - name: Deploy as dev
+        if: github.event_name != 'release'
+        run: mike deploy --push dev
+
+  update-json:
+    needs: deploy
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ORG_GRADLE_PROJECT_spark_curseforge_file_id: ""
+    steps:
+      - name: Check out the release's tag
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # The deploy job just pushed gh-pages, so it exists; fetched again to get that push
+      - name: Check out gh-pages next to it
+        run: |
+          git fetch origin gh-pages
+          git worktree add -B gh-pages build/gh-pages origin/gh-pages
+
+      # The release's notes are this version's CHANGELOG.md section, which release.yml's draft job wrote
+      - name: Add the release to update.json
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          NOTES: ${{ github.event.release.body }}
+        run: |
+          minecraft=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2)
+          printf '%s\n' "$NOTES" > build/changelog.md
+          ./gradlew :tools:updateJson \
+            --args="build/gh-pages/update.json $minecraft ${TAG#v} build/changelog.md https://4source.github.io/scoreline-minecraft-mod/latest/players/download/"
+
+      - name: Commit and push update.json
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          cd build/gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add update.json
+          git commit -m "chore(release): update.json for $TAG"
+          git push origin gh-pages

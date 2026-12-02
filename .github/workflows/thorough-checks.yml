@@ -2,10 +2,11 @@ name: Thorough checks
 
 # The slower checks, run where they matter instead of on every push:
 # - on a pull request: allocation compared with the base (blocking), mutation testing if logic code changed, fuzzing if
-#   payload code changed. Every job always runs and ends green when it has nothing to check, because a required check
+#   payload code changed, the client startup check if client, mixin or client-check code changed. Every job always runs and ends green when it has nothing to check, because a required check
 #   whose workflow was skipped would block the merge forever.
 # - nightly on master, only if it changed since the last nightly run: time and allocation, the smoke test with the built
-#   jar and the load run (every request answered; its timings are uploaded, never compared); a failure opens an issue.
+#   jar, the load run (every request answered; its timings are uploaded, never compared) and the client startup check;
+#   a failure opens an issue.
 # - a manual button for either mode, with an optional baseline (a tag or commit).
 on:
     pull_request:
@@ -169,6 +170,63 @@ jobs:
           name: fuzzing-findings
           path: common/src/test/resources/**/*Inputs/**/crash-*
 
+  client-check:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out with full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Did client, mixin or client-check code change?
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --name-only "$BASE...HEAD" | grep -qE '^common/src/main/java/.*/client/|/mixin/|^neoforge/src/clientcheck/|^scripts/client-check\.sh$'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No client, mixin or client-check code changed: no client to start" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Install a virtual display and a software renderer
+        if: steps.changes.outputs.run == 'true'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0 libegl1 libegl-mesa0 mesa-vulkan-drivers mesa-utils
+
+      - name: Set up Java
+        if: steps.changes.outputs.run == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        if: steps.changes.outputs.run == 'true'
+        uses: gradle/actions/setup-gradle@v6
+
+      # Starting the vanilla server accepts Mojang's EULA (eula=true), as the spec decides
+      - name: Client startup check
+        if: steps.changes.outputs.run == 'true'
+        run: scripts/client-check.sh
+
+      - name: Upload the screenshots and logs
+        id: upload
+        if: always() && steps.changes.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: client-check
+          path: build/client-check
+          if-no-files-found: ignore
+
+      - name: Link the screenshots from the job summary
+        if: always() && steps.upload.outputs.artifact-url != ''
+        env:
+          URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          echo "Screenshots of the client startup check (vanilla, modded, modded-objective, modded-many): [client-check]($URL)" >> "$GITHUB_STEP_SUMMARY"
+
   nightly:
     if: ${{ github.event_name == 'schedule' || inputs.mode == 'nightly' }}
     runs-on: ubuntu-latest
@@ -241,6 +299,16 @@ jobs:
         if: always() && steps.build.outcome == 'success'
         run: ./gradlew :neoforge:runProfileServer
 
+      - name: Install a virtual display and a software renderer
+        if: always() && steps.build.outcome == 'success'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0 libegl1 libegl-mesa0 mesa-vulkan-drivers mesa-utils
+
+      # Four real client starts with screenshots; starting the vanilla server accepts Mojang's EULA
+      - name: Client startup check
+        id: clientcheck
+        if: always() && steps.build.outcome == 'success'
+        run: scripts/client-check.sh
+
       - name: Write the summary
         if: always() && steps.baseline.outputs.run == 'true'
         run: cat build/perf/comparison.md >> "$GITHUB_STEP_SUMMARY" 2> /dev/null || echo "No comparison was written" >> "$GITHUB_STEP_SUMMARY"
@@ -253,7 +321,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           {
-            echo "The nightly checks of $GITHUB_SHA failed: performance comparison ${{ steps.compare.outcome }}, smoke test ${{ steps.smoke.outcome }}, load run ${{ steps.load.outcome }}."
+            echo "The nightly checks of $GITHUB_SHA failed: performance comparison ${{ steps.compare.outcome }}, smoke test ${{ steps.smoke.outcome }}, load run ${{ steps.load.outcome }}, client startup check ${{ steps.clientcheck.outcome }}."
             echo
             echo "Run: $RUN_URL"
             echo
@@ -293,4 +361,5 @@ jobs:
             build/perf
             !build/perf/baseline-src/**
             neoforge/build/perf/profile.jfr
+            build/client-check
           if-no-files-found: ignore

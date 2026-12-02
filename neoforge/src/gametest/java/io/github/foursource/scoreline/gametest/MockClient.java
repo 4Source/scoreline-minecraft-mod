@@ -80,8 +80,7 @@ public final class MockClient {
     }
 
     /**
-     * Logs a player in with the given account. The order matters: the channels are set up before {@code placeNewPlayer}, because that fires the login event, and Scoreline sends its hello only to a
-     * client that already has the channel.
+     * Logs a player in with the given account (see {@link #join}) and logs it out when the test ends.
      *
      * @param helper the running test's helper
      * @param profile the account
@@ -89,7 +88,24 @@ public final class MockClient {
      * @return the logged-in client
      */
     private static MockClient login(GameTestHelper helper, GameProfile profile, Kind kind) {
-        ServerLevel level = helper.getLevel();
+        MockClient client = join(helper.getLevel(), profile, kind);
+        helper.testInfo.addListener(client.disconnectWhenDone());
+
+        return client;
+    }
+
+    /**
+     * Logs a player in with the given account. The order matters: the channels are set up before {@code placeNewPlayer}, because that fires the login event, and Scoreline sends its hello only to a
+     * client that already has the channel.
+     * <p>
+     * Used directly outside a game test, for a server that only needs players in its list (see {@link MockPlayerServer}); nobody logs such a player out, it leaves when the server stops.
+     *
+     * @param level the level the player joins
+     * @param profile the account
+     * @param kind the kind of client
+     * @return the logged-in client
+     */
+    static MockClient join(ServerLevel level, GameProfile profile, Kind kind) {
         MinecraftServer server = level.getServer();
         // The cookie carries the client's settings into the login; its connection type tells the player's listener whether the client is modded
         ConnectionType type = kind == Kind.MODDED ? ConnectionType.NEOFORGE : ConnectionType.OTHER;
@@ -115,10 +131,7 @@ public final class MockClient {
         // A real client reports when it has loaded the world; until then the player cannot be hurt
         player.connection.markClientLoaded();
 
-        MockClient client = new MockClient(profile, kind, player, channel);
-        helper.testInfo.addListener(client.disconnectWhenDone());
-
-        return client;
+        return new MockClient(profile, kind, player, channel);
     }
 
     /**

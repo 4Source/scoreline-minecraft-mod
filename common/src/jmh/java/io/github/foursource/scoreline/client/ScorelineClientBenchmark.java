@@ -36,6 +36,8 @@ public class ScorelineClientBenchmark {
         @Setup
         public void setUp() {
             client = new ScorelineClient(new BenchmarkServerConnection());
+            // Without a hello the client drops every response, and the benchmark would measure nothing
+            client.onHello(HelloPayload.current());
             List<PlayerStats> rows = new ArrayList<>(players);
             for (int i = 0; i < players; i++) {
                 rows.add(new PlayerStats(new UUID(0, i), List.of(72_000L + i, (long) i)));
@@ -59,11 +61,13 @@ public class ScorelineClientBenchmark {
         connectionClient = new ScorelineClient(connection);
     }
 
-    /** Key held, one tick later per call: one call in 40 sends a request, as in the game. */
+    /** The list shown, one frame and one tick later per call: one call in 40 sends a request, as in the game. */
     @Benchmark
     public void tick() {
         now += TICK_MILLIS;
-        tickClient.onTick(true, now);
+        tickClient.onTick(now);
+        // Not measured for its own sake: without a frame the list counts as hidden, and onTick would never send
+        tickClient.onTabViewDrawn();
     }
 
     /** One connection to a modded server: the hello arrives, then the player leaves. */

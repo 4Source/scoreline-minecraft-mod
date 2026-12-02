@@ -1,0 +1,70 @@
+# The docs site: MkDocs with the Material theme, published to GitHub Pages by mike (.github/workflows/docs.yml).
+# Locally: pip install -r docs/requirements.txt, then mkdocs serve (http://127.0.0.1:8000).
+site_name: Scoreline
+site_description: A leaderboard in your Minecraft TAB list.
+site_url: https://4source.github.io/scoreline-minecraft-mod/
+repo_url: https://github.com/4Source/scoreline-minecraft-mod
+repo_name: 4Source/scoreline-minecraft-mod
+edit_uri: ''
+# mkdocs build --strict turns every warning, such as a broken link, into an error
+strict: true
+
+theme:
+  name: material
+  logo: assets/logo.svg
+  favicon: assets/favicon.png
+  palette:
+    - media: '(prefers-color-scheme: light)'
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: '(prefers-color-scheme: dark)'
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - content.code.copy
+
+# Scoreline's colours (custom primary and accent above)
+extra_css:
+  - stylesheets/extra.css
+
+extra:
+  # No "Made with Material for MkDocs" line in the footer
+  generator: false
+  # The version selector reads the versions mike published
+  version:
+    provider: mike
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  # Markdown inside HTML blocks, for the tiles (grid cards)
+  - md_in_html
+  # Icons such as :simple-curseforge: from the theme's bundled icon sets
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - tables
+  - toc:
+      permalink: true
+  # Includes CHANGELOG.md from the repository root into the changelog page; check_paths fails the build if it is missing
+  - pymdownx.snippets:
+      base_path: ['.']
+      check_paths: true
+
+nav:
+  - Home: index.md
+  - Players:
+      - Download: players/download.md
+      - Install: players/install.md
+      - The TAB list: players/tab-view.md
+  - Release information:
+      - Changelog: release/changelog.md

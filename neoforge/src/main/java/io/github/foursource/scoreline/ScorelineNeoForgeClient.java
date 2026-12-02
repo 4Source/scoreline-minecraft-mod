@@ -1,17 +1,26 @@
 package io.github.foursource.scoreline;
 
 import io.github.foursource.scoreline.client.ScorelineClient;
+import io.github.foursource.scoreline.client.tabview.TabListState;
+import io.github.foursource.scoreline.client.tabview.TabView;
+import io.github.foursource.scoreline.client.tabview.TabViewHook;
+import io.github.foursource.scoreline.client.tabview.VanillaTabListOrder;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import io.github.foursource.scoreline.platform.NeoForgeServerConnection;
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.util.Util;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
+import net.neoforged.neoforge.client.resources.VanillaClientListeners;
 import net.neoforged.neoforge.common.NeoForge;
 
 /**
@@ -32,10 +41,22 @@ public final class ScorelineNeoForgeClient {
     public ScorelineNeoForgeClient(IEventBus modBus) {
         client = new ScorelineClient(new NeoForgeServerConnection());
 
+        // The mixin on Hud cannot be handed objects directly, so the view goes through TabViewHook.
+        // Installed at client setup: while NeoForge constructs mods, Minecraft.getInstance() is still null.
+        modBus.addListener(FMLClientSetupEvent.class, event -> TabViewHook.install(new TabView(Minecraft.getInstance(), new TabListState(client, new VanillaTabListOrder()))));
+
+        // A resource reload can change the font or the language, so the view measures its texts again on the next frame
+        modBus.addListener(AddClientReloadListenersEvent.class, event -> {
+            Identifier id = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "tab_view");
+            event.addListener(id, (ResourceManagerReloadListener) manager -> TabViewHook.installed().ifPresent(TabView::onResourcesReloaded));
+            // After the fonts, so a frame drawn during the reload cannot measure with the old font and clear the flag
+            event.addDependency(VanillaClientListeners.FONTS, id);
+        });
+
         modBus.addListener(this::registerClientPayloadHandlers);
 
         // The event class is given explicitly, so the subscription does not depend on reading the type from the lambda
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> client.onTick(Minecraft.getInstance().options.keyPlayerList.isDown(), Util.getMillis()));
+        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> client.onTick(Util.getMillis()));
         NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> client.onDisconnect());
     }
 

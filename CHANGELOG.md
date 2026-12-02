@@ -93,4 +93,3 @@
 - Test: fail the build when tests fail
 - Add the version scripts for releases
 - Add the release workflow and changelog config
-# Changelog

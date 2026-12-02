@@ -96,4 +96,13 @@ public class RequestTimer {
         referenceMillis = nowMillis;
         return true;
     }
+
+    /**
+     * Whether the current server sent a valid hello.
+     *
+     * @return {@code true} between a valid hello and the next {@link #onDisconnect()}
+     */
+    public boolean hasHello() {
+        return serverVersion.isPresent();
+    }
 }

@@ -1,0 +1,43 @@
+package io.github.foursource.scoreline.client;
+
+import java.util.List;
+
+import io.github.foursource.scoreline.net.Protocol;
+
+/**
+ * One stat column of the TAB list: which stat it shows, the name in its header and how its values are written.
+ * <p>
+ * Plain Java, so it can be tested without a running game. The header is looked up from {@link #translationKey()} at draw time, so it follows the game's language.
+ *
+ * @param statId the stat's ID as the protocol carries it, for example {@link Protocol#PLAY_TIME}
+ * @param translationKey the key of the stat's name, as on vanilla's statistics screen, for example {@code stat.minecraft.play_time}
+ * @param format how the column's values are written
+ */
+public record StatColumn(String statId, String translationKey, StatValueFormat format) {
+    /**
+     * The columns the TAB list shows: playtime, then deaths. The client requests exactly these stats, so request and columns cannot drift apart.
+     */
+    public static final List<StatColumn> FIXED = List.of(custom(Protocol.PLAY_TIME, StatValueFormat.TIME), custom(Protocol.DEATHS, StatValueFormat.COUNT));
+
+    /**
+     * Builds the column of a general ("custom") stat and derives its translation key from the ID, the way vanilla's statistics screen names it.
+     * <p>
+     * Example: {@code minecraft.custom:minecraft.play_time} becomes {@code stat.minecraft.play_time}.
+     *
+     * @param statId the stat's ID, of the form {@code <type>:<namespace>.<path>}
+     * @param format how the column's values are written
+     * @return the column
+     * @throws IllegalArgumentException if the ID is not of the form {@code <type>:<namespace>.<path>}
+     */
+    public static StatColumn custom(String statId, StatValueFormat format) {
+        // The stat type comes before the colon; the stat's identifier follows it.
+        int colonIndex = statId.indexOf(':');
+        // The identifier already has its ':' replaced by '.', as vanilla does for the key (minecraft:play_time -> minecraft.play_time).
+        String name = statId.substring(colonIndex + 1);
+        // Without a type or a namespace the key would not exist, and the header would show the raw key.
+        if (colonIndex == -1 || !name.contains(".")) {
+            throw new IllegalArgumentException("Not a stat ID of the form <type>:<namespace>.<path>: " + statId);
+        }
+        return new StatColumn(statId, "stat." + name, format);
+    }
+}

@@ -5,11 +5,14 @@ plugins {
 
 sourceSets {
     gametest
+    // The client side of the client startup check (scripts/client-check.sh); never packed into the mod jar
+    clientcheck
 }
 
 neoForge {
     version = neoforge_version
     addModdingDependenciesTo sourceSets.gametest
+    addModdingDependenciesTo sourceSets.clientcheck
 
     // Automatically enable neoforge AccessTransformers if the file exists
     def at = project(':common').file('src/main/resources/META-INF/accesstransformer.cfg')
@@ -22,7 +25,11 @@ neoForge {
         }
         client {
             client()
-            gameDirectory = this.mkdir(this.file('runs/client'))
+            def username = providers.gradleProperty('username').orNull
+            gameDirectory = this.mkdir(this.file(username ? "runs/clients/client-${username}" : 'runs/clients/client-Dev'))
+            if (username) {
+                programArguments.addAll '--username', username
+            }
             logLevel = org.slf4j.event.Level.DEBUG
         }
         data {
@@ -57,11 +64,38 @@ neoForge {
             def timed = ['server.ScorelineServer', 'platform.NeoForgeGameServer', 'net.RequestGate', 'net.RequestBudget'].collect { "${project.group}.${mod_id}.${it}" }.join(';')
             jvmArgument "-XX:StartFlightRecording=filename=${this.file('build/perf/profile.jfr').absolutePath},method-timing=${timed},report-on-exit=method-timing,dumponexit=true"
         }
+        // The client startup check's server: a normal dedicated server whose list MockPlayerServer fills with
+        // -PmockPlayers=<n> mock players (default 1), with -PmockObjective=true a number objective in the list and with
+        // -PmockSpectators=<n> that many of them as spectators. It stops itself when the check's client leaves.
+        // Started by scripts/client-check.sh, which writes its server.properties.
+        screenshotServer {
+            server()
+            gameDirectory = this.mkdir(this.file('runs/screenshot-server'))
+            sourceSet = sourceSets.gametest
+            systemProperties.put('scoreline.mockPlayers', providers.gradleProperty('mockPlayers').orElse('1'))
+            systemProperties.put('scoreline.mockObjective', providers.gradleProperty('mockObjective').orElse('false'))
+            systemProperties.put('scoreline.mockSpectators', providers.gradleProperty('mockSpectators').orElse('0'))
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
+        // The client startup check's client: joins -PclientCheckServer=<host:port> at once, holds TAB, takes a
+        // screenshot named after -PclientCheckStep=<step> and quits (ClientCheck). Started by scripts/client-check.sh.
+        clientCheck {
+            client()
+            gameDirectory = this.mkdir(this.file('runs/clientcheck'))
+            sourceSet = sourceSets.clientcheck
+            systemProperties.put('scoreline.clientCheck', providers.gradleProperty('clientCheckStep').orElse('modded'))
+            programArguments.addAll(providers.gradleProperty('clientCheckServer').orElse('localhost:25602').map {
+                ['--quickPlayMultiplayer', it, '--width', '854', '--height', '480', '--username', 'ScorelineCheck']
+            })
+            // The script searches the log for the payload lines, which Scoreline writes at DEBUG
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
     }
     mods {
         "${mod_id}" {
             sourceSet sourceSets.main
             sourceSet sourceSets.gametest
+            sourceSet sourceSets.clientcheck
         }
     }
 }
@@ -80,12 +114,24 @@ configurations {
 
 dependencies {
     gametestImplementation sourceSets.main.output
+    clientcheckImplementation sourceSets.main.output
     if (spark_curseforge_file_id) {
         localRuntime "curse.maven:spark-361579:${spark_curseforge_file_id}"
     }
 }
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
+
+// Dev clients are not logged in, so the dev server runs offline and without a whitelist.
+// Written only when missing, so changes made by hand stay.
+tasks.named('runServer') {
+    def properties = file('runs/server/server.properties')
+    doFirst {
+        if (!properties.exists()) {
+            properties.text = 'online-mode=false\nwhite-list=false\n'
+        }
+    }
+}
 
 // JFR refuses to start (and the JVM with it) if the recording's folder does not exist
 tasks.named('runProfileServer') {
@@ -149,7 +195,7 @@ tasks.named('runGameTestServer') {
 
 // Jar check: opens the built jar and fails, naming what it found, unless the metadata carries the version
 // from gradle.properties and no unfilled placeholder, every service registration names a class in the jar, and no
-// game-test or spark class is packed. Seconds, without starting Minecraft; the smoke test then starts the jar.
+// game-test, client-check or spark class is packed. Seconds, without starting Minecraft; the smoke test then starts the jar.
 def checkJar = tasks.register('checkJar') {
     description = 'Checks the contents of the built mod jar.'
     group = 'verification'
@@ -183,7 +229,8 @@ def checkJar = tasks.register('checkJar') {
                     }
                 }
             }
-            names.findAll { it.startsWith('io/github/foursource/scoreline/gametest/') || it.startsWith('me/lucko/') }.each {
+            def forbidden = ['io/github/foursource/scoreline/gametest/', 'io/github/foursource/scoreline/clientcheck/', 'me/lucko/']
+            names.findAll { name -> forbidden.any { name.startsWith(it) } }.each {
                 problems << "${it} must not be in the mod jar"
             }
         }

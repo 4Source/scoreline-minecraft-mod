@@ -51,6 +51,19 @@ jobs:
       - name: Build
         run: ./gradlew build
 
+      - name: Set up Python for the docs
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: docs/requirements.txt
+
+      # Strict: a broken link or a missing page fails the pull request
+      - name: Build the docs site
+        run: |
+          pip install -r docs/requirements.txt
+          mkdocs build --strict
+
       # A failing game test makes the run exit non-zero; the smoke test with the built jar runs nightly and before a release
       - name: Game tests
         run: ./gradlew :neoforge:runGameTestServer

@@ -19,9 +19,9 @@ Scoreline is a Minecraft mod that shows player statistics as extra columns in th
 | --- | --- | --- |
 | v0.1 | Skeleton | Empty mod that loads on NeoForge 26.3; the request budget as first tested logic; build workflow with unit tests, smoke test and coverage gate; release flow up to GitHub Releases |
 | v0.2 | Protocol | Hello payload, request and response for playtime and deaths; game tests; stored example messages; performance comparison between versions, mutation testing and fuzzing on pull requests; spark for local runs |
-| v0.3 | TAB overlay | Two fixed columns in the TAB list; client startup check; first CurseForge upload (alpha); docs site with install, download and player page; NeoForge update check |
+| v0.3 | TAB view | Scoreline's own player list with two fixed columns; logo; client startup check; first CurseForge upload (alpha); docs site with install, download and player page; NeoForge update check |
 | v0.4 | Settings | `ClientSettings` and `ServerSettings`, YACL settings screen, refresh interval, configuration reference |
-| v0.5 | Stat picker | Native stat picker, all stats selectable, four column slots |
+| v0.5 | Stat picker | Native stat picker, all stats selectable, four stat columns, scrolling the TAB list |
 | v0.6 | Stats API | Stat providers, vanilla stats on the same interface, format presets, API jar, developer guide and Javadoc |
 | v0.7 | Snapshot | Shared snapshot, change tracking, debug command |
 | v0.8 | Stat modes | A mode per stat, hide-me and opt-in, join notice, admin docs |
@@ -44,9 +44,9 @@ v0.1 to v0.9 build the TAB leaderboard for online players in small steps; v0.10 
 
 - **v0.1 Skeleton:** an empty mod that loads on NeoForge 26.3, with the build-and-test workflow and the release flow up to GitHub Releases. The request budget is built here as the first tested logic, so the tests and the coverage gate have something to measure.
 - **v0.2 Protocol:** hello payload, request and response. The server answers with playtime and deaths for online players. Each side falls back to vanilla behaviour if the other lacks the mod. From here on, the performance of the new code is compared with the old: allocation on every pull request, time nightly and before each release (see Testing), so later work on larger servers has a baseline to compare with.
-- **v0.3 TAB overlay:** the TAB list shows playtime and deaths, in vanilla order. First alpha upload to CurseForge. Docs site with a download page. NeoForge tells players when a newer version exists (see Update check).
+- **v0.3 TAB view:** Scoreline's own player list replaces vanilla's and shows playtime and deaths, in vanilla order. The logo. First alpha upload to CurseForge. Docs site with a download page. NeoForge tells players when a newer version exists (see Update check).
 - **v0.4 Settings:** settings layers, YACL settings screen, server setting for the refresh interval.
-- **v0.5 Stat picker:** up to four columns per player, chosen from all statistics (general, per-item, per-block, per-mob).
+- **v0.5 Stat picker:** up to four columns per player, chosen from all statistics (general, per-item, per-block, per-mob). The TAB list can be scrolled.
 - **v0.6 Stats API:** other mods can add stats; these are selectable like vanilla stats. Format presets with options. Separate API jar.
 - **v0.7 Snapshot:** shared snapshot, change tracking, debug command.
 - **v0.8 Stat modes:** a mode per stat, hide-me and opt-in for players, join notice.
@@ -74,7 +74,7 @@ The project uses the MultiLoader Template: almost all code lives in a shared mod
 
 | Module | Content |
 | --- | --- |
-| `common` | Stat providers, payload definitions, TAB overlay (mixin), settings, history engine, graph view |
+| `common` | Stat providers, payload definitions, TAB view (with the mixin that puts it in place of vanilla's list), settings, history engine, graph view |
 | `api` | The small public API for other mods, from v0.6. Published as its own jar for other mod developers to compile against; players install only the one Scoreline jar, which contains the API too |
 | `neoforge` | Payload registration, mod start, config screen hook. Built and tested from v0.1 |
 | `fabric` | Same glue for Fabric. Removed in v0.1 and re-created from the then-current template for the public launch in v0.9 |
@@ -106,24 +106,40 @@ The project uses the MultiLoader Template: almost all code lives in a shared mod
 | Design documents | `design/spec.md` (this spec) and `design/plans/` (one plan per step). Once in the repository, that copy is the one that counts |
 | User documentation | `docs/` (the MkDocs pages) |
 
-## TAB overlay (v0.3, extended in v0.5 and v0.6)
+## TAB view (v0.3, extended in v0.4 to v0.6)
 
-The TAB list keeps its vanilla look and order and gains up to four stat columns between each player's name and the ping icon, which stays rightmost.
+Scoreline draws its own player list in place of vanilla's while the player-list key (TAB by default) is held. It looks and sorts like vanilla's and adds up to four stat columns between each player's name and the ping icon, which stays rightmost. It is shown on every server; without a hello from the server it simply has no stat columns.
+
+Vanilla's list (`PlayerTabOverlay`) lays everything out in one long method, caps the list at 80 players, and squeezes its columns when they no longer fit the screen, so text overlaps. Hooking into that method at several points to add columns, a header row and a different split would be fragile and could not be unit tested. Scoreline's own view keeps its layout in plain code that can be.
 
 **v0.3**
 
 - **Columns:** two fixed columns, playtime and deaths.
-- **Implementation:** a mixin into the vanilla tab-list renderer in `common`, so it works on every loader.
-- **Kept from vanilla:** player heads, names, ping icons, server header and footer, sorting.
-- **Header row:** the stat name above each column, using Minecraft's translated stat names.
-- **Formatting:** values look exactly as on the vanilla statistics screen.
+- **Implementation:** a mixin in `common` replaces the call that draws vanilla's list with Scoreline's view, so it works on every loader. Vanilla's own list stays untouched. No new key binding: the view uses vanilla's player-list key.
+- **Other mods:** the hook wraps the call in a way that chains with other mods hooking the same call (MixinExtras `@WrapOperation`), so two such mods do not crash the game. Changes other mods make inside vanilla's list (for example ping numbers or styling) do not appear in Scoreline's view; the install page says so, and from v0.4 players can choose vanilla's list on servers without Scoreline.
+- **When it shows:** exactly when vanilla would show its list. In particular vanilla's rule stays: on a game that runs its own server (singleplayer, or the host of a LAN world) with at most one player listed and no scoreboard objective in the list slot, nothing is shown.
+- **Requests:** the client asks for stats only while the view is actually shown and the server sent a hello. A player alone in singleplayer therefore sends no requests.
+- **Kept from vanilla:** only players the server lists; vanilla's order (the server's tab-list order, then spectators last, then team, then name); player heads (only on online-mode servers, as in vanilla); names with team colours and display names (`getNameForDisplay`); ping icons; the server's header and footer; the scoreboard objective in the list slot, drawn as in vanilla (a number, or hearts including their blinking) right after the name; unlike vanilla, with a heading when the objective has a display name of its own (see Header row). Vanilla's sprites (ping, hearts) are drawn from the game's own resources; no vanilla code or texture is copied.
+- **Order of a row:** head, name, objective, stat columns, ping.
+- **Header row:** the stat name above each stat column, using Minecraft's translated stat names, on one line, and the objective's display name above the objective column. The objective gets a heading only when its display name was set and is not blank: vanilla uses the objective's internal name when none is given, which is not meant for players, so that one is not shown; a display name with the same text as the internal name and no style of its own counts as not set. Stat names are grey; the objective's display name keeps its own colour, and is grey where it has none; the header row has no row background, so it is not read as a player. There is a header row when at least one shown column has a heading, so a list whose stat columns are all left out (see below) has one only for the objective's heading. On a server without Scoreline the list therefore differs from vanilla's when the objective has a display name.
+- **Long header names:** a name wider than its column scrolls, like vanilla's button labels: it stands still at its start for about 1.5 seconds, scrolls to its end, pauses, and returns. Only names that do not fit scroll, and all scrolling text (headers, and player names and objective values that do not fit, see below) moves in sync. A stat column is as wide as its widest value, but at least about eight characters, and as wide as its header when there is room for it. The objective column likewise widens for its heading when there is room, but only when some player shows an objective, so an empty column never appears for a heading alone.
+- **Optional icon:** a header may show an icon in front of its name. v0.3 has none; item and block stats can use their item (v0.5), API stats an optional icon (v0.6). Text is always there, icons are an addition.
+- **Formatting:** values look exactly as on the vanilla statistics screen, right-aligned.
 - **Missing data:** a column shows "–" until the first response arrives.
-- **Fallback:** if the server did not send a hello payload, the vanilla TAB list is shown untouched.
+- **Rows:** one list of at most 20 rows, as in vanilla, and fewer if the screen is too short for 20 rows plus the server's header and footer. Unlike vanilla, the list never wraps into a second list beside the first: with stat columns a slot (one player's entry: head, name, objective, stat columns, ping) is wide, lists side by side do not go well with scrolling, and that code would be thrown away when scrolling comes. Columns are never squeezed and nothing is drawn off the screen. If not all players fit, the last row shows "+N more" instead of a player, where N counts the players below the last one shown. Until scrolling comes in v0.5, a server with more than 20 players therefore shows 19 of them and "+N more" (21 players: 19 and "+2 more").
+- **When the list is too wide:** long display names (rank prefixes), hearts and, from v0.5, four stat columns can make the list wider than the screen. Then, in this order: the objective and the stat columns give up the room for their headings, the objective down to its widest value and the stat columns down to their widest value or eight characters (the headings scroll); names narrow, down to about eight characters, and a name that does not fit scrolls like a header, so the end of the name, where the player's own name usually is, is never cut off; stat columns narrow to the wider of their widest shown value and four characters (their headers scroll in the narrower space); if it still does not fit, stat columns are left out from the right; if even that is not enough, the objective narrows and a value that does not fit scrolls like a header (hearts always fit). Room that a step frees is given back in the reverse order: first the stat columns still shown widen back to the width of their values, from the left, then names grow, but never wider than the widest name, and last the objective and then the stat columns widen for their headings, from the left. Names get room before headers, because a scrolling header is expected and a scrolling name is not.
+- **Ready for scrolling:** the layout takes the first row to show (always 0 in v0.3), so scrolling can be added in v0.5 without a redesign. It keeps that row within bounds, so the list stays full: scrolling stops when the last player reaches the bottom row, and a list that gets shorter while scrolled moves back up. It returns the row it used, which the code that decides each frame keeps for the next one.
+- **Deciding and drawing:** a plain-Java layout class decides widths, rows, scroll positions and the "+N more" row from the list of players, their values and the screen size. It is unit tested, for example with 1, 20, 21 and 50 players and with long and short header names. The drawing code only carries out its result.
+
+**v0.4**
+
+- **Setting:** "Use Scoreline's player list on servers without Scoreline" (on by default). Off shows vanilla's list there; servers with Scoreline always use Scoreline's view.
 
 **v0.5**
 
 - **Columns:** up to four, chosen by the player from all statistics.
-- **Names:** a column header always shows the stat's translated name; there are no custom labels. Minecraft's stat names are fully translated, and mods using the API must supply translatable names. Names that do not fit are shortened with "…".
+- **Scrolling:** the list scrolls when not all players fit, for example with the mouse wheel while TAB is held. Decided in v0.5: how hidden players are shown ("+N" markers above and below, or a visible scroll bar), and whether more than four stat columns make sense.
+- **Names:** a column header always shows the stat's translated name; there are no custom labels. Minecraft's stat names are fully translated, and mods using the API must supply translatable names. Long names scroll (see v0.3).
 
 **v0.6**
 
@@ -185,7 +201,8 @@ YACL stores the config files and draws the settings screen; all other code reach
 | Setting | Since | Default | Notes |
 | --- | --- | --- | --- |
 | Show stat columns | v0.4 | On | Switches the extra TAB columns on or off for this player |
-| Column slots 1 to 4 | v0.5 | Playtime, deaths, none, none | Each slot is a button that opens the stat picker (described under Graph screen); only stats the server allows are offered |
+| Scoreline's list on servers without Scoreline | v0.4 | On | Off shows vanilla's player list on servers that sent no hello (see TAB view) |
+| Stat columns 1 to 4 | v0.5 | Playtime, deaths, none, none | Each is a button that opens the stat picker (described under Graph screen); only stats the server allows are offered |
 | Visibility (hide me, opt-in) | v0.8 | Visible | Chosen by the player, stored on the server |
 | Tile cache size | v0.11 | 128 MB | 32 to 512 MB |
 | Remembered graph state | v0.12 | none | Last stat, range, selected and hidden players per server; not shown in the settings screen |
@@ -218,9 +235,9 @@ v0.1 to v0.3 have no settings: the columns and the refresh interval are fixed. T
 
 **The settings layers**
 
-- Holds every client setting: the column slots, the tile cache size, and what the graph screen remembers per server.
+- Holds every client setting: the four stat columns, the tile cache size, and what the graph screen remembers per server.
 - Offers getters, setters and a change listener for each of them.
-- The YACL screen, the TAB overlay, the graph screen and any future view use only this class.
+- The YACL screen, the TAB view, the graph screen and any future view use only this class.
 - A change to the columns triggers a fresh request, so TAB shows new columns immediately.
 - If YACL is ever replaced, only this class and the screen code change.
 - The server side has the same kind of layer, `ServerSettings`, for the refresh interval, stat modes and retention.
@@ -476,74 +493,7 @@ The graph takes about three quarters of the screen width and nearly all of its h
 
 **Layout**
 
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 414" width="760" height="414" role="img" aria-labelledby="t" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" xmlns:c2pa="http://c2pa.org/manifest">
-<title id="t">Scoreline graph screen layout: the graph takes most of the screen; controls stay small around it</title>
-<rect width="760" height="414" fill="#ffffff"/>
-<text x="24" y="28" font-size="15" font-weight="600" fill="#1f1f1e">The graph takes most of the screen; controls stay small around it</text>
-<rect x="24" y="44" width="712" height="346" rx="8" fill="none" stroke="#d6d5cf"/>
-<rect x="36" y="56" width="140" height="24" rx="4" fill="none" stroke="#8a8a85" stroke-width="1.25"/>
-<text x="106" y="72" text-anchor="middle" font-weight="600" fill="#1f1f1e">Time played</text>
-<rect x="324" y="56" width="44" height="24" rx="4" fill="none" stroke="#8a8a85"/>
-<text x="346" y="72" text-anchor="middle" font-size="11.5" fill="#1f1f1e">12h</text>
-<rect x="372" y="56" width="44" height="24" rx="4" fill="none" stroke="#8a8a85"/>
-<text x="394" y="72" text-anchor="middle" font-size="11.5" fill="#1f1f1e">24h</text>
-<rect x="420" y="56" width="44" height="24" rx="4" fill="none" stroke="#8a8a85"/>
-<text x="442" y="72" text-anchor="middle" font-size="11.5" fill="#1f1f1e">48h</text>
-<rect x="468" y="56" width="44" height="24" rx="4" fill="none" stroke="#8a8a85"/>
-<text x="490" y="72" text-anchor="middle" font-size="11.5" fill="#1f1f1e">7d</text>
-<rect x="516" y="56" width="44" height="24" rx="4" fill="#2a78d6" fill-opacity="0.12" stroke="#2a78d6" stroke-width="2"/>
-<text x="538" y="72" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1f1f1e">30d</text>
-<rect x="564" y="56" width="44" height="24" rx="4" fill="none" stroke="#8a8a85"/>
-<text x="586" y="72" text-anchor="middle" font-size="11.5" fill="#1f1f1e">1y</text>
-<rect x="612" y="56" width="44" height="24" rx="4" fill="none" stroke="#8a8a85"/>
-<text x="634" y="72" text-anchor="middle" font-size="11.5" fill="#1f1f1e">All</text>
-<rect x="660" y="56" width="64" height="24" rx="4" fill="none" stroke="#8a8a85"/>
-<text x="692" y="72" text-anchor="middle" font-size="11.5" fill="#1f1f1e">Custom</text>
-<rect x="36" y="92" width="540" height="236" rx="4" fill="none" stroke="#8a8a85" stroke-width="1.25"/>
-<polyline points="48,312 150,300 250,292 350,280 450,270 564,262" fill="none" stroke="#8a8a85" stroke-opacity="0.45"/>
-<polyline points="48,308 150,296 250,280 350,268 450,256 564,240" fill="none" stroke="#8a8a85" stroke-opacity="0.45"/>
-<polyline points="48,316 150,310 250,302 350,296 450,288 564,280" fill="none" stroke="#8a8a85" stroke-opacity="0.45"/>
-<polyline points="48,304 150,286 250,270 350,250 450,238 564,224" fill="none" stroke="#8a8a85" stroke-opacity="0.45"/>
-<polyline points="48,318 150,314 250,308 350,304 450,298 564,292" fill="none" stroke="#8a8a85" stroke-opacity="0.45"/>
-<polyline points="48,300 150,268 250,236 350,196 450,160 564,116" fill="none" stroke="#2a78d6" stroke-width="2"/>
-<polyline points="48,306 150,280 250,256 350,218 450,196 564,164" fill="none" stroke="#e8662e" stroke-width="2"/>
-<polyline points="48,314 150,302 250,262 350,244 450,212 564,196" fill="none" stroke="#1aab7a" stroke-width="2"/>
-<text x="48" y="112" font-weight="600" fill="#1f1f1e">Graph</text>
-<text x="48" y="128" font-size="11.5" fill="#5f5e5a">grey: all players</text>
-<text x="48" y="144" font-size="11.5" fill="#5f5e5a">colour: selected</text>
-<line x1="350" x2="350" y1="100" y2="320" stroke="#8a8a85" stroke-dasharray="4 4"/>
-<circle cx="350" cy="196" r="3.5" fill="#2a78d6"/>
-<circle cx="350" cy="218" r="3.5" fill="#e8662e"/>
-<circle cx="350" cy="244" r="3.5" fill="#1aab7a"/>
-<rect x="170" y="104" width="168" height="72" rx="8" fill="#ecebe7" stroke="#8a8a85"/>
-<text x="182" y="128" font-weight="600" fill="#1f1f1e">Hover box</text>
-<text x="182" y="144" font-size="11.5" fill="#5f5e5a">time span of the point</text>
-<text x="182" y="160" font-size="11.5" fill="#5f5e5a">player: total (gain)</text>
-<rect x="36" y="338" width="540" height="40" rx="4" fill="none" stroke="#8a8a85" stroke-width="1.25"/>
-<polyline points="40,374 150,372 250,368 350,362 450,354 572,346" fill="none" stroke="#8a8a85" stroke-opacity="0.6"/>
-<rect x="470" y="338" width="106" height="40" rx="4" fill="#2a78d6" fill-opacity="0.12" stroke="#2a78d6" stroke-width="2"/>
-<text x="48" y="354" font-size="11.5" fill="#5f5e5a">Overview strip: whole server lifetime</text>
-<text x="523" y="371" text-anchor="middle" font-size="11.5" fill="#1f1f1e">visible range</text>
-<rect x="586" y="92" width="138" height="286" rx="4" fill="none" stroke="#8a8a85" stroke-width="1.25"/>
-<text x="598" y="112" font-weight="600" fill="#1f1f1e">Player list</text>
-<rect x="598" y="122" width="114" height="20" rx="4" fill="none" stroke="#d6d5cf"/>
-<text x="606" y="136" font-size="11.5" fill="#5f5e5a">Search</text>
-<rect x="598" y="155" width="10" height="10" rx="2" fill="#1aab7a" fill-opacity="1"/>
-<text x="616" y="164" font-size="11.5" fill="#1f1f1e">You</text>
-<rect x="598" y="175" width="10" height="10" rx="2" fill="#2a78d6" fill-opacity="1"/>
-<text x="616" y="184" font-size="11.5" fill="#1f1f1e">Selected player</text>
-<rect x="598" y="195" width="10" height="10" rx="2" fill="#e8662e" fill-opacity="1"/>
-<text x="616" y="204" font-size="11.5" fill="#1f1f1e">Selected player</text>
-<rect x="598" y="215" width="10" height="10" rx="2" fill="#8a8a85" fill-opacity="0.45"/>
-<text x="616" y="224" font-size="11.5" fill="#5f5e5a">Other player</text>
-<rect x="598" y="235" width="10" height="10" rx="2" fill="#8a8a85" fill-opacity="0.45"/>
-<text x="616" y="244" font-size="11.5" fill="#5f5e5a">Other player</text>
-<text x="598" y="270" font-size="11.5" fill="#5f5e5a">sorted by value</text>
-<rect x="598" y="342" width="54" height="24" rx="4" fill="none" stroke="#8a8a85"/>
-<text x="625" y="358" text-anchor="middle" font-size="11.5" fill="#1f1f1e">Top 5</text>
-<rect x="658" y="342" width="54" height="24" rx="4" fill="none" stroke="#8a8a85"/>
-<text x="685" y="358" text-anchor="middle" font-size="11.5" fill="#1f1f1e">Clear</text>
-<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpiMDI4NWU2NC1mZTVhLTRlMDgtODIwYy1hMDc0OTBkZWEyYzYAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaKN3ZPhm+af6E9hK3lrUne0AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDozZTExYWIyZC1kZjZlLTRkZWMtODQ5NS0wMDJhOGJhNzI4NzBscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNo8IN2vJ+1Cf8X82gzpTWS5wAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggNF0ZMCO9/YB+qhmz2W3mIpVm9uSr0wZ1I0Kv0v3hFcWkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaKeJqszyEe1FD1U/kl1uPsAAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIJAnY/ob3VPr55Sb+sEoPB92Lbzim4Dg5xUE1WeCCuniZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GRgfZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmIwMjg1ZTY0LWZlNWEtNGUwOC04MjBjLWEwNzQ5MGRlYTJjNi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjc0ODhmZDNhLTk0MDYtNGU0Yy04ZDljLTQ1MmRkYWM0OTY2Y3JjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCA0XRkwI739gH6qGbPZbeYilWb25KvTBnUjQq/S/eEVxaJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggYh33p46rQLA+bEZGWc8Nwlj2cTNHvIiVLkip4uUgdSiiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggmxogKJXhambsexPELvNlMvDIjS4E2rag0TMC4BtcqXZ0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQJKdMn1ZUFtz+MQ30glw0z2qm4IFG51N1xOeHQehQOp6qECnBfifIiWNj5oxaOYUbvUxV8XeoAuSTuNflgMw/Jo=</c2pa:manifest></metadata></svg>
+![Graph screen layout: the graph takes most of the screen; controls stay small around it](images/graph-screen-layout.svg)
 
 The sketch shows proportions and placement only; the final look follows vanilla Minecraft screens.
 
@@ -746,14 +696,14 @@ Everything that decides something is tested by machine; only the thin layer that
 | Protocol compatibility | Today's code reads the messages of every earlier protocol version, and (from v1.0) earlier releases read today's messages | Stored example messages per protocol version (golden files), read by one generic test; see Mixed mod versions and Gates |
 | Simulation, correctness run (v0.10) | The history engine over more than a year: every tile of every level is created, closed, packed and deleted, across a year boundary and every retention limit; scripted events (crash, restored backup, a mode set to Off, a clock jump, overload); exact sizes (bytes per stored change, files per player) | Plain Java on a fake clock with a few players; every result is compared with a simple in-memory record of the true values |
 | Crash safety (v0.10) | Startup recovers everything before a broken log entry, and every failed write leaves the files recoverable | The log is cut off at a position, or a test file layer behind `HistoryStore` fails the *n*-th write; record boundaries and a sample on pull requests, every position before a release |
-| Microbenchmarks | Time and allocated bytes per operation of the logic code (decode, request rules, building and encoding a response; later snapshot, tiles and storage), compared with the old version | JMH with its allocation profiler (`-prof gc`) in `common`; one benchmark per operation, not per method |
+| Microbenchmarks | Time and allocated bytes per operation of the logic code (decode, request rules, building and encoding a response; later snapshot, tiles and storage), compared with the old version | JMH with its allocation profiler (`-prof gc`) in `common`; one benchmark per operation, not per method. A method an operation reaches gets its own benchmark only when the operation's scenarios cannot reach one of its own (typical, worst, cheap, scaling), when the operation calls it many times (per player, per cell), or when several hot paths share it |
 | Mutation testing | Whether the tests check results, not only run lines: small changes to the code (`<` to `<=`, a removed call) must make a test fail | PIT on `common` and on the development tools (`tools`), run in full: it takes under a minute |
 | Fuzzing | Decoding of what clients send to the server: malformed input must be rejected, never throw unexpected exceptions or allocate without bound. Scoreline is public, so a server may have players with modified clients | Jazzer (`@FuzzTest`); found inputs are kept and run in every build |
 | Game tests, server side | The mod loads, hello is sent, a request gets the right answer, hidden stats are not sent, the request budget holds; a vanilla client gets no Scoreline message and still plays, and appears in modded clients' lists; a hostile modified client (flooding, the largest request, unknown or hidden stats) cannot harm the server; a player who leaves is forgotten, also over many joins and leaves; from v0.7, the work per tick does not grow with the number of players holding TAB (counted, not timed) | Minecraft's game-test framework on a headless server with mock players; a mock player's connection can act as a modded or a vanilla client |
 | Jar check | The published jar is complete: version filled in, service registrations present, no test classes, no spark | Opens the built jar in the build, without starting Minecraft |
 | Smoke test | A dedicated server starts with the **built jar**, logs Scoreline's version and stops cleanly | A dedicated server with the jar in its mods folder, stopped with `stop` |
 | Load run | 50 mock players, each asking every 2 seconds for 30 seconds, get every answer: the request budget never refuses a client that follows the protocol, and nothing is dropped under sustained load. Correctness only: its timings are uploaded for reading, never compared | The manual profiling run's load on a headless server, nightly and before a release |
-| Client startup check (from v0.3) | The built jar loads in a real client with the right version, and all client hooks attach. It also takes screenshots of the drawing layer (the TAB list with several players, the settings screen, later the stat picker and the graph screen) and attaches them to the pull request | A real client on a virtual display, started once and quit; see New Minecraft versions |
+| Client startup check (from v0.3) | The built jar loads in a real client with the right version, and all client hooks attach. It also takes screenshots of the drawing layer (the TAB view with a few players, the TAB view with more players than fit, "+N more" and a scrolling header, the settings screen, later the stat picker and the graph screen) and attaches them to the pull request | A real client on a virtual display, started once and quit; see New Minecraft versions |
 | Client against servers (from v0.3) | The modded client joins a vanilla server and sends no request, and joins a modded server and gets a response | The client startup check, extended to join a local vanilla server, then a local modded server |
 | Manual runs | Speed under load: the load run started by hand, with Java Flight Recorder's method timing read by a person. Storage volume (from v0.10): 50 always-online players for a year on real files, reporting bytes, file counts and the time of writing, packing and deleting | Started by hand when a change makes them worth it; never a gate |
 | Real server | Behaviour with real players over days | The alpha builds on the modpack server, with the debug command for timings |
@@ -825,7 +775,7 @@ The build-and-test workflow runs them on every change, so a failing test blocks 
 4. **Build:** build the jars once, after the full test suite has passed.
 5. **Draft:** create a draft GitHub Release with this version's `CHANGELOG.md` section as its body and the jars attached.
 6. **Publish:** the upload to CurseForge (from v0.3) and to Modrinth (from v0.9) waits for the maintainer's approval.
-7. **Announce (from v0.3):** once the GitHub Release is published and the uploads are done, update `update.json` on the docs site (see Update check).
+7. **Announce (from v0.3):** the maintainer publishes the draft once the uploads are approved; publishing it updates `update.json` on the docs site (see Update check). The release workflow ends at the draft, so the update runs on the release's published event.
 
 - The version lives in `gradle.properties`; the build writes it into the mod metadata of each loader.
 - A dry-run option shows the next version and changelog without creating anything.
@@ -859,6 +809,8 @@ NeoForge checks for mod updates at game start: it reads the JSON file named by `
 ## Documentation
 
 The documentation is an MkDocs site with the Material theme on GitHub Pages, with one docs version per minor release plus `dev` (managed by `mike`), following the apihistory setup in a lighter form.
+
+The site lives at GitHub's default address, `https://4source.github.io/scoreline-minecraft-mod/`, with no own domain. Every released jar keeps this address for good (`updateJSONURL`, and the `homepage` in `update.json`), so the GitHub account and the repository are not renamed. If an own domain is added later, the old address must keep serving `update.json`, for example through a redirect page.
 
 Until the public launch in v0.9, only the latest docs are published. Kept versions, one per minor release, start with v0.9.
 
@@ -905,7 +857,8 @@ The project title carries the search words, and the mod ID stays short.
 | Project title (until graphs exist) | Scoreline – Player Stats in the Tab List |
 | Project title (from v0.11) | Scoreline – Player Stats, Leaderboard & Graphs |
 | Mod ID and URL slug | `scoreline` |
-| Summary | Shows playtime, deaths and any other statistic for every online player right in the TAB list. Configurable columns, server-friendly, with an API for other mods. |
+| Summary (v0.3 and v0.4, fixed columns) | Shows playtime and deaths for every online player right in the TAB list. Server-friendly, with more statistics and configurable columns to come. |
+| Summary (from v0.5, once columns can be chosen) | Shows playtime, deaths and any other statistic for every online player right in the TAB list. Configurable columns, server-friendly, with an API for other mods. |
 
 Licence: MIT for the mod and the API jar.
 
@@ -919,9 +872,23 @@ The CurseForge project is created during v0.3, so the mod can be used in a Curse
 
 The name was checked on both sites on 11 November 2026 and was free.
 
+**Logo (v0.3)**
+
+The logo is seen first in store search lists, where it competes with other mod icons (CurseForge shows it at about 132 px, Modrinth at about 100 px). It is designed for those sizes; the in-game icon only has to be recognizable as the same logo.
+
+- **Picture:** a dark tile drawn like a Minecraft menu panel: square corners, a light edge top and left, a dark edge bottom and right, a faint blocky grain. On it, three straight-segment lines with square ends and sharp corners, no shading and no area below them, like a stat chart of three players. The green line is the leader: it starts lowest and climbs past the second line, which led early, peaked and fell back. The two other lines are grey. Every line ends in a small square; the leader's square has two fading square rings around it, like a pulse.
+- **Why:** one core idea with one focal point (the leader's end point), few shapes, and a shape that tells "players compared over time", which is what Scoreline shows. The square ends and the panel give it a Minecraft look without using Minecraft's textures, and set it apart from generic stock-chart icons.
+- **Files:** the SVG master and a small version for 32 px and below, which may drop the rings and the grey lines if they no longer read. Both sit with the docs site's files, which shows the master itself. PNG exports from them are committed only where a PNG is required: the mod list's square icon (`iconFile`) from the small version, the master as the banner of the mod's details (`bannerFile`), and the docs site's favicon. The CurseForge and Modrinth avatars are exported when they are uploaded and are not kept in the repository.
+- **Rules:** our own drawing only, no Minecraft textures or logos (CurseForge requires original artwork). The maintainer checks the final logo at full size before the first upload.
+- **Research behind it:** simple icons with one core idea and few shapes are the easiest to recognize ([Apple HIG, app icons](https://developer.apple.com/design/human-interface-guidelines/app-icons)); recognizing the shape and understanding its meaning are separate, and next to a title in a store the shape matters most ([NN/g, icon usability](https://www.nngroup.com/articles/how-to-test-digital-icons/)); visual complexity is the main predictor of how long people need to find an icon ([Smythwood](https://ninercommons.charlotte.edu/record/1268/files/Smythwood_uncc_0694D_12238.pdf)), and distinctiveness is one of the main characteristics of an icon ([McDougall et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC4577531)).
+
 ## Open points
 
-All design questions are decided. These points can only be answered while building.
+No design question is open. The other points can only be answered while building.
+
+**Decided**
+
+- [x] Whether Scoreline shows the TAB list where vanilla hides it (decided before the v0.3 plan). Vanilla 26.3 (`Hud.extractTabList`) draws no list while TAB is held if the game runs its own server, at most one player is listed, and no scoreboard objective is in the list slot. Scoreline keeps that rule: its view shows exactly when vanilla's list would, and the client asks for stats only while it is shown (see TAB view).
 
 **To verify technically**
 
@@ -930,10 +897,12 @@ All design questions are decided. These points can only be answered while buildi
 - [ ] spark's CurseForge project ID and a file for 26.3, and that ModDevGradle's `localRuntime` keeps it out of the published metadata (v0.2).
 - [x] Whether game-test mock players can send Scoreline's payloads to the server, for the game tests (v0.2). Not with Minecraft's own mock players: none of them has a connection with negotiated channels. A mock player whose `Connection` sits in a Netty `EmbeddedChannel` and is set up with NeoForge's `NetworkRegistry.configureMockConnection` before it joins can send and receive them, as Java objects without encoding. NeoForge's own `testframework` does the same.
 - [ ] Whether Jazzer runs with the vanilla classes on `common`'s test classpath (v0.2).
-- [ ] Tooling for the client startup check on NeoForge and Fabric, including joining a server automatically (for example `--quickPlayMultiplayer`) and running on the Linux build machine without a screen (v0.3).
-- [ ] Whether the publishing action supports 26.x versions, and how long CurseForge's review takes (v0.3).
-- [ ] The format NeoForge 26.3 expects for `update.json` (`promos` keys, changelog sections, `homepage`), and how its update check is switched off (v0.3).
-- [ ] How a page and a file at the docs site root, outside `mike`'s versioned folders, are deployed without being removed by the next docs deploy (v0.3).
+- [ ] Tooling for the client startup check on NeoForge and Fabric, including joining a server automatically (for example `--quickPlayMultiplayer`) and running on the Linux build machine without a screen (v0.3). NeoForge, answered in v0.3: ModDevGradle's own client run with `--quickPlayMultiplayer` joins the server; a client-only subscriber in its own source set, active only when the run sets its system property, holds TAB, takes the screenshot and quits; the modded servers are normal dedicated servers whose list is filled with mock players; the 26.3 server needs `white-list=false` besides `online-mode=false`, and the client needs the accessibility onboarding screen switched off and toasts cleared. On the Linux build machine the client runs under `xvfb-run` with Mesa's software OpenGL (`libgl1-mesa-dri`, `libglx-mesa0`); Minecraft 26.3 opens its window with SDL 3, which finds no fitting GLX visual on Xvfb and therefore uses EGL (`SDL_VIDEO_FORCE_EGL=1`, `libegl-mesa0`). Open: Fabric, with v0.9.
+- [x] Where the mixin replaces vanilla's list: the call in `Hud.extractTabList` after vanilla's decision to show it, and how the client learns that the list is shown, for the request rule (v0.3). A MixinExtras `@WrapOperation` in `HudMixin` wraps the call to `PlayerTabOverlay.extractRenderState` in `Hud.extractTabList`, so vanilla still decides whether the list shows. The client counts the list as shown when the view drew a frame since the last client tick; vanilla's `visible` field is not used, because it keeps its last value while the HUD is hidden.
+- [ ] The upload sizes and formats CurseForge and Modrinth accept for a project avatar (v0.3). CurseForge, answered in v0.3: the project form names no size, and a 400 px PNG was accepted. Open: Modrinth, with v0.9.
+- [ ] Whether the publishing action supports 26.x versions, and how long CurseForge's review takes (v0.3). Answered in v0.3: `mc-publish` v3.3.2 supports NeoForge (from v3.3.0) and passes `26.3` through with `game-version-filter: none`; CurseForge knows `26.3` and `NeoForge` as game versions, and a file uploaded by API to a project under review waits in that review. Its `environment: client? | server?` sets CurseForge's `Client` and `Server` tags. Open: the review's duration, known after the first upload (about one business day in the maintainer's experience).
+- [x] The format NeoForge 26.3 expects for `update.json` (`promos` keys, changelog sections, `homepage`), and how its update check is switched off (v0.3). As in NeoForge's docs (Update Checker): a `homepage`, `promos` with `<Minecraft version>-latest` and `-recommended`, and one object per Minecraft version mapping each mod version to its changelog. `versionCheck = false` in `config/fml.toml` switches the check off; `VersionChecker.startVersionCheck` then returns at once, for every mod, not only Scoreline.
+- [x] How a page and a file at the docs site root, outside `mike`'s versioned folders, are deployed without being removed by the next docs deploy (v0.3). `mike` changes only its version folders, `versions.json` and the root redirect, and leaves other files on `gh-pages` alone (its README, "Deploying"). `update.json` is therefore committed to the root of `gh-pages` directly, by the docs workflow's job after each release's deploy.
 - [ ] YACL 3.9.7 class and method names, and how YACL is referenced from the `common` module (v0.4).
 - [ ] What NeoForge fires on the client when a proxy (for example Velocity) moves the player to another backend server, and whether a modded-to-vanilla switch leaves the old hello in place, so the client keeps sending requests to a server without the mod (v0.4, when hellos start to repeat).
 - [ ] YACL button options that open the stat picker screen (v0.5).

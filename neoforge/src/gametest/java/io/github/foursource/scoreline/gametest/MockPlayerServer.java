@@ -1,0 +1,147 @@
+package io.github.foursource.scoreline.gametest;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import com.mojang.authlib.GameProfile;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import io.github.foursource.scoreline.Constants;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.ServerScoreboard;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stats;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.scores.DisplaySlot;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.criteria.ObjectiveCriteria;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+
+/**
+ * Fills a normal server's player list with mock players, for the client startup check's screenshots ({@code runScreenshotServer}). It acts only when the system property
+ * {@value #MOCK_PLAYERS_PROPERTY} names a count; in every other run it does nothing.
+ * <p>
+ * The players join through {@link MockClient}, so they are in the server's player list and every real client that joins receives them like real players. They never send anything. Each gets a
+ * different play time and death count, so the screenshot shows varied values. Two more properties add a number objective ({@value #OBJECTIVE_PROPERTY}) and turn the last mock players into spectators
+ * ({@value #SPECTATORS_PROPERTY}). When the first real player leaves again, the server stops, so the check's script needs no console to stop it.
+ * <p>
+ * The class lives in the {@code gametest} source set, so the released jar does not carry it.
+ */
+@EventBusSubscriber(modid = Constants.MOD_ID)
+public final class MockPlayerServer {
+    /** The number of mock players; set only by the screenshot server run. */
+    static final String MOCK_PLAYERS_PROPERTY = "scoreline.mockPlayers";
+    /** {@code true}: a number objective "Kills" in the list slot, with a score for each mock player. */
+    static final String OBJECTIVE_PROPERTY = "scoreline.mockObjective";
+    /** How many of the mock players, counted from the last, are spectators. */
+    static final String SPECTATORS_PROPERTY = "scoreline.mockSpectators";
+    /**
+     * Names of 3 to 10 characters, so both stat columns keep their normal width at a 427 × 240 GUI (see the client startup check). Unique, and valid player names.
+     */
+    private static final List<String> NAMES = List.of("Ada", "Bob", "Cleo", "Dimitri", "Elif", "Fynn", "Greta", "Hiroshi", "Ines", "Jonas", "Kofi", "Lena", "Mateo", "Nadia", "Oskar", "Priya", "Quinn",
+            "Rosa", "Sven", "Tariq", "Uma", "Viktor", "Wanda", "Xiaoling", "Yusuf", "Zoe", "Amara", "Bjorn", "Carmen", "Dario", "Emeka", "Freya", "Gustavo", "Hana", "Ivan", "Jasmine", "Kenji",
+            "Lucia", "Malik", "Nora", "Olu", "Pavel", "Konstantin", "Maximilian", "Tomasz");
+    /** Ticks between two emptyings of the mock connections' queues: what the server sends them is never read. */
+    private static final int RELEASE_INTERVAL_TICKS = 20;
+    /** Ticks in a minute, for the play times. */
+    private static final int TICKS_PER_MINUTE = 1200;
+
+    private static final Logger LOG = LoggerFactory.getLogger(Constants.MOD_ID + ".mockplayers");
+
+    /** The mock players of this server; empty unless the property is set. */
+    private static final List<MockClient> CLIENTS = new ArrayList<>();
+
+    private MockPlayerServer() {}
+
+    /**
+     * Logs the mock players in once the server has started.
+     *
+     * @param event the server's started event on the game bus
+     */
+    @SubscribeEvent
+    public static void onServerStarted(ServerStartedEvent event) {
+        int count = Integer.getInteger(MOCK_PLAYERS_PROPERTY, 0);
+        int spectators = Integer.getInteger(SPECTATORS_PROPERTY, 0);
+        if (count > NAMES.size()) {
+            throw new IllegalStateException(MOCK_PLAYERS_PROPERTY + " is " + count + ", but there are only " + NAMES.size() + " names");
+        }
+        MinecraftServer server = event.getServer();
+        for (int i = 0; i < count; i++) {
+            String name = NAMES.get(i);
+            // Offline-mode UUIDs from the name, as the server gives them to players without an account
+            GameProfile profile = new GameProfile(UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)), name);
+            MockClient client = MockClient.join(server.overworld(), profile, MockClient.Kind.MODDED);
+            ServerPlayer player = client.player();
+            // Varied values: hours and minutes of play, a few deaths
+            player.getStats().setValue(player, Stats.CUSTOM.get(Stats.PLAY_TIME), (i * 97 + 13) % 600 * TICKS_PER_MINUTE);
+            player.getStats().setValue(player, Stats.CUSTOM.get(Stats.DEATHS), i * 7 % 23);
+            if (i >= count - spectators) {
+                player.setGameMode(GameType.SPECTATOR);
+            }
+            CLIENTS.add(client);
+        }
+        if (Boolean.getBoolean(OBJECTIVE_PROPERTY)) {
+            showKills(server);
+        }
+        if (count > 0) {
+            // scripts/client-check.sh waits for this line before it starts the client
+            LOG.info("{} mock players joined", count);
+        }
+    }
+
+    /**
+     * Shows a number objective in the list, as {@code /scoreboard objectives add kills playerKillCount "Kills"} and {@code /scoreboard objectives setdisplay list kills} would. It has a display name
+     * of its own, so the list shows it as the objective column's heading. Each mock player gets a score; the real client's player gets none, as a player who never killed.
+     *
+     * @param server the started server
+     */
+    private static void showKills(MinecraftServer server) {
+        ServerScoreboard scoreboard = server.getScoreboard();
+        Objective kills = scoreboard.addObjective("kills", ObjectiveCriteria.KILL_COUNT_PLAYERS, Component.literal("Kills"), ObjectiveCriteria.RenderType.INTEGER, true, null);
+        scoreboard.setDisplayObjective(DisplaySlot.LIST, kills);
+        for (int i = 0; i < CLIENTS.size(); i++) {
+            scoreboard.getOrCreatePlayerScore(CLIENTS.get(i).player(), kills).set(i * 5 % 17);
+        }
+    }
+
+    /**
+     * Empties the mock connections' queues now and then, so the packets the server sends them do not pile up.
+     *
+     * @param event the server's tick event on the game bus
+     */
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post event) {
+        if (CLIENTS.isEmpty() || event.getServer().getTickCount() % RELEASE_INTERVAL_TICKS != 0) {
+            return;
+        }
+        for (MockClient client : CLIENTS) {
+            client.takeReceivedPayloads(CustomPacketPayload.class);
+        }
+    }
+
+    /**
+     * Stops the server when a real player leaves: the client startup check is done with it.
+     *
+     * @param event the logout event on the game bus
+     */
+    @SubscribeEvent
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (CLIENTS.isEmpty() || CLIENTS.stream().anyMatch(client -> client.player() == event.getEntity())) {
+            return;
+        }
+        MinecraftServer server = event.getEntity().level().getServer();
+        if (server != null) {
+            server.halt(false);
+        }
+    }
+}
