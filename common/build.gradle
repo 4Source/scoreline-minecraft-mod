@@ -77,6 +77,10 @@ tasks.named('test') {
     systemProperty 'jazzer.custom_hook_includes', jazzerIncludes
     // Jazzer attaches its agent while the tests run; JDK 25 still allows that, with a warning, and will disallow it by default later
     jvmArgs '-XX:+EnableDynamicAgentLoading'
+    // Jazzer loads its native library with System.load, which JDK 25 allows only with a warning unless native access is enabled
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    // JOML, which Minecraft's classes load, reads memory through sun.misc.Unsafe; JDK 25 warns about it on first use
+    jvmArgs '--sun-misc-unsafe-memory-access=allow'
 }
 
 // Coverage gate: every class of main is measured, except the files listed here.
@@ -224,6 +228,8 @@ def jmhTest = tasks.register('jmhTest', Test) {
     def workDir = layout.buildDirectory.dir('jmhTest').get().asFile
     workingDir = workDir
     doFirst { workDir.mkdirs() }
+    // JMH and JOML read memory through sun.misc.Unsafe; JDK 25 warns about it on first use
+    jvmArgs '--sun-misc-unsafe-memory-access=allow'
     // For BenchmarkRuleTest: where the compiled classes are, which classes are measured, and where the hot paths start
     inputs.files(sourceSets.main.output.classesDirs)
     systemProperty 'scoreline.mainClasses', sourceSets.main.output.classesDirs.asPath
