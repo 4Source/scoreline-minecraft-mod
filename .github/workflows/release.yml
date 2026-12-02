@@ -288,7 +288,7 @@ jobs:
     needs: [version, checks-performance, checks-mutation-fuzzing, checks-smoke-load, checks-client]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
-    # Includes waiting for the build check, the thorough checks and the merge of the release pull request
+    # Includes waiting for the release pull request's checks and its merge; a failed check ends the wait
     timeout-minutes: 80
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -352,6 +352,15 @@ jobs:
                 exit 1
                 ;;
             esac
+            # A failed check never lets the pull request merge: stop now instead of at the time limit
+            failed=$(gh pr view "release/v$VERSION" --json statusCheckRollup --jq '[.statusCheckRollup[]
+              | select(.conclusion == "FAILURE" or .conclusion == "TIMED_OUT" or .conclusion == "CANCELLED"
+                  or .conclusion == "STARTUP_FAILURE" or .state == "FAILURE" or .state == "ERROR")
+              | .name // .context] | join(", ")')
+            if [ -n "$failed" ]; then
+              echo "::error::Checks of the release pull request failed: $failed. Fix them on release/v$VERSION, or close the pull request and delete the branch to start again."
+              exit 1
+            fi
             sleep 30
           done
           merge_commit=$(gh pr view "release/v$VERSION" --json mergeCommit --jq .mergeCommit.oid)
