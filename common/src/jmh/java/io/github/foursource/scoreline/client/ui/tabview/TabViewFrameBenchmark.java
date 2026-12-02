@@ -86,10 +86,10 @@ public class TabViewFrameBenchmark {
             this.screenWidth = screenWidth;
             this.objectiveKind = objectiveKind;
             this.objectiveHeading = objectiveHeading;
-            ScorelineClient client = new ScorelineClient(new BenchmarkServerConnection());
+            ScorelineClient client = new ScorelineClient(new BenchmarkServerConnection(), StatColumn.FIXED_STAT_IDS);
             // Without a hello the client drops the response and the view shows no stat columns
             client.onHello(HelloPayload.current());
-            state = new TabListState(client, new VanillaTabListOrder());
+            state = new TabListState(client, new VanillaTabListOrder(), StatColumn.FIXED);
 
             rows = new ArrayList<>(players);
             scoreTexts = new String[players];
@@ -110,7 +110,7 @@ public class TabViewFrameBenchmark {
             }
             client.onStatsResponse(new StatsResponsePayload(List.of(Protocol.PLAY_TIME, Protocol.DEATHS), stats));
 
-            List<StatColumn> columns = client.statColumns();
+            List<StatColumn> columns = StatColumn.FIXED;
             Map<String, Integer> translatedWidths = new HashMap<>();
             for (int c = 0; c < columns.size(); c++) {
                 translatedWidths.put(columns.get(c).translationKey(), headerWidths.get(c));

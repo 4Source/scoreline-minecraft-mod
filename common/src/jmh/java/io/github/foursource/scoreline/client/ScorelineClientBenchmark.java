@@ -11,6 +11,7 @@ import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.infra.Blackhole;
 
+import io.github.foursource.scoreline.client.ui.tabview.StatColumn;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
@@ -47,7 +48,7 @@ public class ScorelineClientBenchmark {
 
         @Setup
         public void setUp() {
-            client = new ScorelineClient(new BenchmarkServerConnection());
+            client = new ScorelineClient(new BenchmarkServerConnection(), StatColumn.FIXED_STAT_IDS);
             // Without a hello the client drops every response, and the benchmark would measure nothing
             client.onHello(HelloPayload.current());
             List<PlayerStats> rows = new ArrayList<>(players);
@@ -76,7 +77,7 @@ public class ScorelineClientBenchmark {
 
         @Setup
         public void setUp() {
-            client = new ScorelineClient(new BenchmarkServerConnection());
+            client = new ScorelineClient(new BenchmarkServerConnection(), StatColumn.FIXED_STAT_IDS);
             client.onHello(HelloPayload.current());
 
             // Playtime and deaths, and 14 IDs of 256 CJK characters the client does not show
@@ -129,7 +130,7 @@ public class ScorelineClientBenchmark {
         hello = HelloPayload.current();
 
         BenchmarkServerConnection shownConnection = new BenchmarkServerConnection();
-        shownClient = new ScorelineClient(shownConnection);
+        shownClient = new ScorelineClient(shownConnection, StatColumn.FIXED_STAT_IDS);
         shownClient.onHello(hello);
         for (int i = 0; i < SETUP_CALLS; i++) {
             b26_tickShown();
@@ -137,7 +138,7 @@ public class ScorelineClientBenchmark {
         checkSent(shownConnection, 1, "the shown list should ask once in " + SETUP_CALLS + " ticks");
 
         BenchmarkServerConnection hiddenConnection = new BenchmarkServerConnection();
-        hiddenClient = new ScorelineClient(hiddenConnection);
+        hiddenClient = new ScorelineClient(hiddenConnection, StatColumn.FIXED_STAT_IDS);
         hiddenClient.onHello(hello);
         for (int i = 0; i < SETUP_CALLS; i++) {
             b27_tickHidden();
@@ -149,14 +150,14 @@ public class ScorelineClientBenchmark {
         checkSent(hiddenConnection, 0, "the hidden list should never ask");
 
         BenchmarkServerConnection sendingConnection = new BenchmarkServerConnection();
-        sendingClient = new ScorelineClient(sendingConnection);
+        sendingClient = new ScorelineClient(sendingConnection, StatColumn.FIXED_STAT_IDS);
         sendingClient.onHello(hello);
         for (int i = 0; i < SETUP_CALLS; i++) {
             b28_tickSending();
         }
         checkSent(sendingConnection, SETUP_CALLS, "the shown list should ask on every tick a refresh interval apart");
 
-        connectionClient = new ScorelineClient(new BenchmarkServerConnection());
+        connectionClient = new ScorelineClient(new BenchmarkServerConnection(), StatColumn.FIXED_STAT_IDS);
     }
 
     /** Throws unless the connection was given exactly {@code expected} payloads, so a code change cannot quietly turn one scenario into another. */

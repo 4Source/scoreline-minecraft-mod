@@ -2,6 +2,7 @@ package io.github.foursource.scoreline.client.ui.tabview;
 
 import static io.github.foursource.scoreline.net.Protocol.DEATHS;
 import static io.github.foursource.scoreline.net.Protocol.PLAY_TIME;
+import static io.github.foursource.scoreline.net.Protocol.REFRESH_SECONDS;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,11 +41,21 @@ public class TabListStateTest {
     private ScorelineClient client;
     private TabListState state;
 
-    /** A client without a hello yet, and a state with vanilla's order. */
+    /** A client without a hello yet, and a state with vanilla's order and the fixed columns. */
     @BeforeEach
     void setUp() {
-        client = new ScorelineClient(new FakeServerConnection());
-        state = new TabListState(client, new VanillaTabListOrder());
+        client = new ScorelineClient(new FakeServerConnection(), StatColumn.FIXED_STAT_IDS);
+        state = newState();
+    }
+
+    /** A fresh state on the shared client, with vanilla's order and the fixed columns. */
+    private TabListState newState() {
+        return new TabListState(client, new VanillaTabListOrder(), StatColumn.FIXED);
+    }
+
+    /** The texts of a frame's stat headers. */
+    private static List<String> headerTexts(TabListFrame<String> frame) {
+        return frame.headers().stream().map(MeasuredText::text).toList();
     }
 
     /** One frame's input with the defaults of the test table; a test changes the fields it needs before {@link #build()}. */
@@ -109,7 +120,7 @@ public class TabListStateTest {
         Input input = new Input();
         input.objectiveKind = kind;
         input.players = List.of(entry);
-        return new TabListState(client, new VanillaTabListOrder()).decideFrame(input.build());
+        return newState().decideFrame(input.build());
     }
 
     /** The one row of {@link #onlyFrame}. */
@@ -168,6 +179,55 @@ public class TabListStateTest {
 
         assertEquals(List.of("a", "b", "c"), profileNames(frame.rows()));
         assertEquals(List.of("c", "a", "b"), input.players.stream().map(e -> e.player().profileName()).toList());
+    }
+
+    /**
+     * Bug: stat columns ("–" only) on a server without Scoreline or after an invalid hello, or no columns after a valid one
+     */
+    @Test
+    void t304_statColumnsOnlyAfterValidHello() {
+        TabListFrame<String> noHello = state.decideFrame(new Input().build());
+
+        client.onHello(new HelloPayload(0, REFRESH_SECONDS));
+        TabListFrame<String> invalidHello = state.decideFrame(new Input().build());
+
+        client.onHello(HelloPayload.current());
+        TabListFrame<String> validHello = state.decideFrame(new Input().build());
+
+        assertAll(() -> assertEquals(List.of(), headerTexts(noHello), "no hello: headers"), () -> assertEquals(List.of(), noHello.rows().getFirst().stats(), "no hello: stats"),
+                () -> assertEquals(List.of(), headerTexts(invalidHello), "invalid hello: headers"), () -> assertEquals(List.of(), invalidHello.rows().getFirst().stats(), "invalid hello: stats"),
+                () -> assertEquals(List.of(PLAY_TIME_KEY, DEATHS_KEY), headerTexts(validHello), "valid hello: headers"),
+                () -> assertEquals(2, validHello.rows().getFirst().stats().size(), "valid hello: stats"));
+    }
+
+    /**
+     * Bug: the previous server's columns shown on the next server, which may not have Scoreline
+     */
+    @Test
+    void t305_disconnectRemovesStatColumns() {
+        client.onHello(HelloPayload.current());
+
+        client.onDisconnect();
+        TabListFrame<String> frame = state.decideFrame(new Input().build());
+
+        assertAll(() -> assertEquals(List.of(), headerTexts(frame), "headers"), () -> assertEquals(List.of(), frame.rows().getFirst().stats(), "stats"));
+    }
+
+    /**
+     * Bug: the state still showing the fixed columns instead of those passed in, or keeping the caller's list by reference
+     */
+    @Test
+    void t350_showsTheColumnsPassedIn() {
+        List<StatColumn> columns = new ArrayList<>(List.of(StatColumn.custom(DEATHS, StatValueFormat.COUNT)));
+        TabListState own = new TabListState(client, new VanillaTabListOrder(), columns);
+        client.onHello(HelloPayload.current());
+
+        TabListFrame<String> before = own.decideFrame(new Input().build());
+        columns.add(StatColumn.custom(PLAY_TIME, StatValueFormat.TIME));
+        TabListFrame<String> after = own.decideFrame(new Input().build());
+
+        assertAll(() -> assertEquals(List.of(DEATHS_KEY), headerTexts(before), "headers"), () -> assertEquals(List.of(DEATHS_KEY), headerTexts(after), "headers after the caller's change"),
+                () -> assertEquals(1, after.rows().getFirst().stats().size(), "stats after the caller's change"));
     }
 
     /**
@@ -267,7 +327,7 @@ public class TabListStateTest {
 
     /** B's displayed health when A and B are at 20, then the middle frame's players are shown, then B returns at 18; on a fresh state. */
     private int displayedAfterReturn(List<PlayerEntry<String>> middleFrame) {
-        TabListState fresh = new TabListState(client, new VanillaTabListOrder());
+        TabListState fresh = newState();
         Input input = new Input();
         input.objectiveKind = ObjectiveKind.HEARTS;
 
@@ -392,7 +452,7 @@ public class TabListStateTest {
         input.objectiveKind = ObjectiveKind.INTEGER;
         input.objectiveHeader = objectiveHeader;
         input.players = List.of(entry(A, 1, 0, new MeasuredText<>("n", 10)));
-        return new TabListState(client, new VanillaTabListOrder()).decideFrame(input.build());
+        return newState().decideFrame(input.build());
     }
 
     /**

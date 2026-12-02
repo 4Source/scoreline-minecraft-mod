@@ -16,9 +16,14 @@ import io.github.foursource.scoreline.net.Protocol;
  */
 public record StatColumn(String statId, String translationKey, StatValueFormat format) {
     /**
-     * The columns the TAB list shows: playtime, then deaths. The client requests exactly these stats, so request and columns cannot drift apart.
+     * The columns the TAB list shows: playtime, then deaths. The client requests exactly their stats, {@link #FIXED_STAT_IDS}.
      */
     public static final List<StatColumn> FIXED = List.of(custom(Protocol.PLAY_TIME, StatValueFormat.TIME), custom(Protocol.DEATHS, StatValueFormat.COUNT));
+
+    /**
+     * The stat IDs of {@link #FIXED}, in the columns' order: what the client requests, so request and columns cannot drift apart.
+     */
+    public static final List<String> FIXED_STAT_IDS = FIXED.stream().map(StatColumn::statId).toList();
 
     /**
      * Builds the column of a general ("custom") stat and derives its translation key from the ID, the way vanilla's statistics screen names it.

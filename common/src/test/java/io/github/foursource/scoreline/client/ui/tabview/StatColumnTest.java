@@ -38,4 +38,14 @@ public class StatColumnTest {
     void t232_fixedColumns() {
         assertEquals(List.of(new StatColumn(PLAY_TIME, "stat.minecraft.play_time", StatValueFormat.TIME), new StatColumn(DEATHS, "stat.minecraft.deaths", StatValueFormat.COUNT)), StatColumn.FIXED);
     }
+
+    /**
+     * Bug: the IDs listed by hand in another order than the columns, so values land in the wrong column
+     */
+    @Test
+    void t349_fixedStatIdsFollowTheColumns() {
+        assertEquals(List.of(StatColumn.FIXED.get(0).statId(), StatColumn.FIXED.get(1).statId()), StatColumn.FIXED_STAT_IDS);
+        // Written out, so the columns and the IDs cannot both change the same wrong way
+        assertEquals(List.of(PLAY_TIME, DEATHS), StatColumn.FIXED_STAT_IDS);
+    }
 }

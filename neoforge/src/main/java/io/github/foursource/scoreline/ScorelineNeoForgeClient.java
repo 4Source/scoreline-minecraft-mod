@@ -1,6 +1,7 @@
 package io.github.foursource.scoreline;
 
 import io.github.foursource.scoreline.client.ScorelineClient;
+import io.github.foursource.scoreline.client.ui.tabview.StatColumn;
 import io.github.foursource.scoreline.client.ui.tabview.TabListState;
 import io.github.foursource.scoreline.client.ui.tabview.TabView;
 import io.github.foursource.scoreline.client.ui.tabview.TabViewHook;
@@ -39,11 +40,11 @@ public final class ScorelineNeoForgeClient {
      * @param modBus the mod's own event bus, for setup events such as registering payload handlers
      */
     public ScorelineNeoForgeClient(IEventBus modBus) {
-        client = new ScorelineClient(new NeoForgeServerConnection());
+        client = new ScorelineClient(new NeoForgeServerConnection(), StatColumn.FIXED_STAT_IDS);
 
         // The mixin on Hud cannot be handed objects directly, so the view goes through TabViewHook.
         // Installed at client setup: while NeoForge constructs mods, Minecraft.getInstance() is still null.
-        modBus.addListener(FMLClientSetupEvent.class, event -> TabViewHook.install(new TabView(Minecraft.getInstance(), new TabListState(client, new VanillaTabListOrder()))));
+        modBus.addListener(FMLClientSetupEvent.class, event -> TabViewHook.install(new TabView(Minecraft.getInstance(), new TabListState(client, new VanillaTabListOrder(), StatColumn.FIXED))));
 
         // A resource reload can change the font or the language, so the view measures its texts again on the next frame
         modBus.addListener(AddClientReloadListenersEvent.class, event -> {

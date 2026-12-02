@@ -3,7 +3,6 @@ package io.github.foursource.scoreline.client;
 import java.util.List;
 
 import io.github.foursource.scoreline.ScorelineCommon;
-import io.github.foursource.scoreline.client.ui.tabview.StatColumn;
 import io.github.foursource.scoreline.net.RequestTimer;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
@@ -16,8 +15,8 @@ import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
  * view reports each frame it draws. Every method runs on the client thread, which both ticks and draws, so the state needs no synchronization.
  */
 public class ScorelineClient {
-    /** The stats every request asks for: those of the columns, built once so a request allocates no new list. */
-    private static final List<String> REQUEST_STAT_IDS = StatColumn.FIXED.stream().map(StatColumn::statId).toList();
+    /** The stats every request asks for, as the wiring chose them; copied once, so a request allocates no new list and the caller cannot change it later. */
+    private final List<String> requestStatIds;
 
     /** Decides when a request is sent; knows whether the current server has the mod. */
     private final RequestTimer requestTimer;
@@ -38,15 +37,18 @@ public class ScorelineClient {
      * Creates the client side with no server known yet, so nothing is sent before a hello arrives.
      *
      * @param connection the client's connection to the server, as the loader sees it
+     * @param requestStatIds the stat IDs every request asks for, in the order the server should answer them; copied, so later changes to the list have no effect
+     * @throws NullPointerException if the list or one of its IDs is {@code null}
      */
-    public ScorelineClient(ServerConnection connection) {
+    public ScorelineClient(ServerConnection connection, List<String> requestStatIds) {
         this.requestTimer = new RequestTimer();
         this.connection = connection;
         this.stats = new ClientStats();
+        this.requestStatIds = List.copyOf(requestStatIds);
     }
 
     /**
-     * Handles the server's hello: from now on, requests may be sent while the TAB view is shown, and the view shows stat columns.
+     * Handles the server's hello: from now on, requests may be sent while the TAB view is shown, and {@link #hasServerHello()} tells the view it may show stat columns.
      *
      * @param hello the hello the server sent at login
      */
@@ -66,7 +68,7 @@ public class ScorelineClient {
     }
 
     /**
-     * Sends a request for the columns' stats when the TAB view is shown and the timer says one is due. Called every client tick, also in the main menu.
+     * Sends a request for the stats passed to the constructor when the TAB view is shown and the timer says one is due. Called every client tick, also in the main menu.
      * <p>
      * "Shown" means the view drew a frame since the last tick. The flags are moved on before anything else, also without a connection, so a frame drawn on one server cannot count on the next.
      *
@@ -86,8 +88,8 @@ public class ScorelineClient {
         // The timer treats "shown" as it treated "TAB held" before: a new showing asks at once, a continued one once per interval
         if (requestTimer.shouldSend(shown, nowMillis)) {
             // The client startup check searches the log for this line: on a server without Scoreline it must never appear
-            ScorelineCommon.PAYLOAD_LOG.debug("Client sent: stats_request statIds={}", REQUEST_STAT_IDS);
-            connection.sendToServer(new StatsRequestPayload(REQUEST_STAT_IDS));
+            ScorelineCommon.PAYLOAD_LOG.debug("Client sent: stats_request statIds={}", requestStatIds);
+            connection.sendToServer(new StatsRequestPayload(requestStatIds));
         }
     }
 
@@ -109,7 +111,7 @@ public class ScorelineClient {
     }
 
     /**
-     * Whether the current server sent a valid hello, so it has Scoreline: the TAB view shows stat columns only then.
+     * Whether the current server sent a valid hello, so it has Scoreline and can fill stat columns: the TAB view shows them only then.
      *
      * @return {@code true} between a valid hello and the next disconnect
      */
@@ -137,14 +139,5 @@ public class ScorelineClient {
      */
     public ClientStats getStats() {
         return stats;
-    }
-
-    /**
-     * The stat columns the TAB view shows.
-     *
-     * @return {@link StatColumn#FIXED} between a valid hello and the next disconnect, otherwise an empty list
-     */
-    public List<StatColumn> statColumns() {
-        return hasServerHello() ? StatColumn.FIXED : List.of();
     }
 }

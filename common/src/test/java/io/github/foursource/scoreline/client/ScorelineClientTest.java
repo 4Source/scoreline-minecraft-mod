@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalLong;
 import java.util.UUID;
@@ -32,12 +33,12 @@ public class ScorelineClientTest {
     private FakeServerConnection connection;
     private ScorelineClient client;
 
-    /** A connection whose server has the request channel, and a client that has not had a hello yet. */
+    /** A connection whose server has the request channel, and a client that requests the TAB view's stats and has not had a hello yet. */
     @BeforeEach
     void setUp() {
         connection = new FakeServerConnection();
         connection.channels.add(StatsRequestPayload.TYPE);
-        client = new ScorelineClient(connection);
+        client = new ScorelineClient(connection, StatColumn.FIXED_STAT_IDS);
     }
 
     /** One frame of the list, then the next client tick: the list is shown during that tick. */
@@ -303,28 +304,32 @@ public class ScorelineClientTest {
     }
 
     /**
-     * Bug: stat columns ("–" only) on a server without Scoreline or after an invalid hello, or no columns after a valid one
+     * Bug: the request still built from the TAB view's columns instead of the IDs passed in
      */
     @Test
-    void t304_statColumnsOnlyAfterValidHello() {
-        assertEquals(List.of(), client.statColumns());
+    void t347_requestAsksForTheIdsPassedIn() {
+        ScorelineClient own = new ScorelineClient(connection, List.of("scoreline:a", "scoreline:b"));
+        own.onHello(HelloPayload.current());
 
-        client.onHello(new HelloPayload(0, REFRESH_SECONDS));
-        assertEquals(List.of(), client.statColumns());
+        own.onTabViewDrawn();
+        own.onTick(0);
 
-        client.onHello(HelloPayload.current());
-        assertEquals(StatColumn.FIXED, client.statColumns());
+        assertEquals(List.of(new StatsRequestPayload(List.of("scoreline:a", "scoreline:b"))), connection.sent);
     }
 
     /**
-     * Bug: the previous server's columns shown on the next server, which may not have Scoreline
+     * Bug: the list kept by reference, so the caller can change what the client requests without it knowing
      */
     @Test
-    void t305_disconnectRemovesStatColumns() {
-        client.onHello(HelloPayload.current());
+    void t348_requestIdsCopiedAtConstruction() {
+        List<String> ids = new ArrayList<>(List.of("scoreline:a", "scoreline:b"));
+        ScorelineClient own = new ScorelineClient(connection, ids);
+        own.onHello(HelloPayload.current());
 
-        client.onDisconnect();
+        ids.set(0, "scoreline:c");
+        own.onTabViewDrawn();
+        own.onTick(0);
 
-        assertEquals(List.of(), client.statColumns());
+        assertEquals(List.of(new StatsRequestPayload(List.of("scoreline:a", "scoreline:b"))), connection.sent);
     }
 }

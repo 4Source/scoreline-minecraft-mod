@@ -23,23 +23,27 @@ public class TabListState {
     public static final String MISSING = "–";
     /** The hearts of every player listed with a health objective, kept while the list stays open, so a drop can blink. */
     private final Map<UUID, HealthBlink> blinks;
-    /** Tells whether a frame opens the list, and gives the stat columns and their values. */
+    /** Tells whether a frame opens the list, whether the server can fill stat columns, and gives their values. */
     private final ScorelineClient client;
     /** The order the rows are listed in. */
     private final TabListOrder order;
+    /** The stat columns shown after a valid hello, in their order. */
+    private final List<StatColumn> statColumns;
     /** The first player shown, as the last frame's layout clamped it; scrolling (v0.5) will change it. */
     private int firstPlayer;
 
     /**
      * Creates the state with no hearts kept and the list scrolled to the top.
      *
-     * @param client the client side of the protocol, which knows the stat columns and values
+     * @param client the client side of the protocol, which knows whether the server has Scoreline and the stat values
      * @param order the order the rows are listed in
+     * @param statColumns the stat columns to show once the server has sent a valid hello, in their order
      */
-    public TabListState(ScorelineClient client, TabListOrder order) {
+    public TabListState(ScorelineClient client, TabListOrder order, List<StatColumn> statColumns) {
         this.client = client;
         this.order = order;
         this.blinks = new HashMap<>();
+        this.statColumns = List.copyOf(statColumns);
     }
 
     /**
@@ -59,10 +63,10 @@ public class TabListState {
         }
 
         // No columns without a hello; each header in the player's language
-        List<StatColumn> statColumns = client.statColumns();
-        List<MeasuredText<T>> statHeaders = new ArrayList<>(statColumns.size());
-        List<Integer> statHeaderWidths = new ArrayList<>(statColumns.size());
-        for (StatColumn statColumn : statColumns) {
+        List<StatColumn> shown = client.hasServerHello() ? statColumns : List.of();
+        List<MeasuredText<T>> statHeaders = new ArrayList<>(shown.size());
+        List<Integer> statHeaderWidths = new ArrayList<>(shown.size());
+        for (StatColumn statColumn : shown) {
             MeasuredText<T> header = input.texts().translatable(statColumn.translationKey());
             statHeaders.add(header);
             statHeaderWidths.add(header.width());
@@ -81,12 +85,12 @@ public class TabListState {
         List<RowWidths> rowsWidths = new ArrayList<>(players.size());
         for (PlayerEntry<T> playerEntry : players) {
             UUID id = playerEntry.player().id();
-            List<MeasuredText<T>> stats = new ArrayList<>(statColumns.size());
-            List<Integer> statsWidths = new ArrayList<>(statColumns.size());
+            List<MeasuredText<T>> stats = new ArrayList<>(shown.size());
+            List<Integer> statsWidths = new ArrayList<>(shown.size());
             widestName = Math.max(widestName, playerEntry.name().width());
 
             // One text per column, also for columns the layout may leave out; "–" where the server sent no value
-            for (StatColumn statColumn : statColumns) {
+            for (StatColumn statColumn : shown) {
                 OptionalLong clientStat = client.getStats().value(id, statColumn.statId());
                 MeasuredText<T> statText = clientStat.isPresent() ? input.texts().literal(statColumn.format().format(clientStat.getAsLong())) : missingText;
                 stats.add(statText);
