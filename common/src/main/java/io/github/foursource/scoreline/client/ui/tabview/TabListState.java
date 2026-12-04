@@ -10,6 +10,8 @@ import java.util.Set;
 import java.util.UUID;
 
 import io.github.foursource.scoreline.client.ScorelineClient;
+import io.github.foursource.scoreline.client.StatValueFormatter;
+import io.github.foursource.scoreline.client.ui.text.StatFormatters;
 
 /**
  * Decides each frame of the TAB list from what the reader read: the order, each row's cells (stat values, objective, ping), the hearts' blinking, the layout and one scroll for all text that does not
@@ -25,6 +27,8 @@ public class TabListState {
     private final Map<UUID, HealthBlink> blinks;
     /** Tells whether a frame opens the list, whether the server can fill stat columns, and gives their values. */
     private final ScorelineClient client;
+    /** Picks each stat column's formatter from the player's settings, once per frame. */
+    private final StatFormatters formatters;
     /** The order the rows are listed in. */
     private final TabListOrder order;
     /** The stat columns shown after a valid hello, in their order. */
@@ -36,11 +40,13 @@ public class TabListState {
      * Creates the state with no hearts kept and the list scrolled to the top.
      *
      * @param client the client side of the protocol, which knows whether the server has Scoreline and the stat values
+     * @param formatters picks the formatter for each stat column's kind of value
      * @param order the order the rows are listed in
      * @param statColumns the stat columns to show once the server has sent a valid hello, in their order
      */
-    public TabListState(ScorelineClient client, TabListOrder order, List<StatColumn> statColumns) {
+    public TabListState(ScorelineClient client, StatFormatters formatters, TabListOrder order, List<StatColumn> statColumns) {
         this.client = client;
+        this.formatters = formatters;
         this.order = order;
         this.blinks = new HashMap<>();
         this.statColumns = List.copyOf(statColumns);
@@ -66,10 +72,12 @@ public class TabListState {
         List<StatColumn> shown = client.hasServerHello() ? statColumns : List.of();
         List<MeasuredText<T>> statHeaders = new ArrayList<>(shown.size());
         List<Integer> statHeaderWidths = new ArrayList<>(shown.size());
+        List<StatValueFormatter> statValueFormatters = new ArrayList<>(shown.size());
         for (StatColumn statColumn : shown) {
             MeasuredText<T> header = input.texts().translatable(statColumn.translationKey());
             statHeaders.add(header);
             statHeaderWidths.add(header.width());
+            statValueFormatters.add(formatters.formatterFor(statColumn.kind()));
         }
 
         // A copy, so the caller's list keeps its order
@@ -90,9 +98,10 @@ public class TabListState {
             widestName = Math.max(widestName, playerEntry.name().width());
 
             // One text per column, also for columns the layout may leave out; "–" where the server sent no value
-            for (StatColumn statColumn : shown) {
+            for (int c = 0; c < shown.size(); c++) {
+                StatColumn statColumn = shown.get(c);
                 OptionalLong clientStat = client.getStats().value(id, statColumn.statId());
-                MeasuredText<T> statText = clientStat.isPresent() ? input.texts().literal(statColumn.format().format(clientStat.getAsLong())) : missingText;
+                MeasuredText<T> statText = clientStat.isPresent() ? input.texts().literal(statValueFormatters.get(c).format(clientStat.getAsLong())) : missingText;
                 stats.add(statText);
                 statsWidths.add(statText.width());
             }

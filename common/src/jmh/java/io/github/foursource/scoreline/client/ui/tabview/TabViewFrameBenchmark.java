@@ -1,5 +1,9 @@
 package io.github.foursource.scoreline.client.ui.tabview;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -17,7 +21,10 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.infra.Blackhole;
 
 import io.github.foursource.scoreline.client.BenchmarkServerConnection;
+import io.github.foursource.scoreline.client.ClientSettings;
 import io.github.foursource.scoreline.client.ScorelineClient;
+import io.github.foursource.scoreline.client.TimeFormat;
+import io.github.foursource.scoreline.client.ui.text.StatFormatters;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
@@ -89,7 +96,10 @@ public class TabViewFrameBenchmark {
             ScorelineClient client = new ScorelineClient(new BenchmarkServerConnection(), StatColumn.FIXED_STAT_IDS);
             // Without a hello the client drops the response and the view shows no stat columns
             client.onHello(new HelloPayload(Protocol.VERSION, ServerSettings.REFRESH_INTERVAL.defaultValue()));
-            state = new TabListState(client, new VanillaTabListOrder(), StatColumn.FIXED);
+            // The decimal format, vanilla's, so the frames stay those measured before the setting existed and still pair up with older versions
+            ClientSettings settings = defaultSettings();
+            settings.set(ClientSettings.TIME_FORMAT, TimeFormat.DECIMAL);
+            state = new TabListState(client, new StatFormatters(settings), new VanillaTabListOrder(), StatColumn.FIXED);
 
             rows = new ArrayList<>(players);
             scoreTexts = new String[players];
@@ -194,6 +204,24 @@ public class TabViewFrameBenchmark {
     public TabListFrame<String> b04_worstFrame(Worst frame, Blackhole blackhole) {
         frame.canvas.blackhole = blackhole;
         return frame(frame);
+    }
+
+    /**
+     * Default client settings, loaded from a new temporary folder, so a benchmark never reads or writes a real config file. Any warning fails the setup: with no file there is nothing to warn about.
+     */
+    private static ClientSettings defaultSettings() {
+        try {
+            Path dir = Files.createTempDirectory("scoreline-benchmark");
+            // Deleted in the reverse order of registration: the file first, then its folder
+            dir.toFile().deleteOnExit();
+            dir.resolve(ClientSettings.FILE_NAME).toFile().deleteOnExit();
+            return ClientSettings.load(dir, dir.resolve("defaultconfigs"), warning -> {
+                throw new IllegalStateException("unexpected settings warning: " + warning);
+            });
+        }
+        catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** One frame as {@code TabView} draws it: the reader's input, then the decisions, then the painting. */

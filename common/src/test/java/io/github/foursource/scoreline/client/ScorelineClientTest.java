@@ -265,6 +265,40 @@ public class ScorelineClientTest {
     }
 
     /**
+     * Bug: the old server's hello and values kept across a proxy's server switch, which logs in again without a disconnect
+     */
+    @Test
+    void t379_loginForgetsTheOldServer() {
+        client.onHello(HELLO);
+        client.onStatsResponse(response(new PlayerStats(A, List.of(1L, 2L))));
+
+        client.onLogin();
+
+        assertFalse(client.hasServerHello());
+        assertEquals(OptionalLong.empty(), client.getStats().value(A, PLAY_TIME));
+        assertEquals(OptionalLong.empty(), client.getStats().value(A, DEATHS));
+        drawAndTick(0);
+        assertEquals(List.of(), connection.sent);
+    }
+
+    /**
+     * Bug: the login reset leaving the timer or the frame flags in "held" state, so the first request on the new server waits an interval
+     */
+    @Test
+    void t397_loginThenHelloRequestsAtOnce() {
+        client.onHello(HELLO);
+        drawAndTick(0);
+        assertEquals(List.of(REQUEST), connection.sent);
+
+        client.onLogin();
+        client.onHello(HELLO);
+        // Well within the old server's interval: only a reset timer sends now
+        drawAndTick(1);
+
+        assertEquals(List.of(REQUEST, REQUEST), connection.sent);
+    }
+
+    /**
      * Bug: an unknown ID from a newer server crashes the client, or shifts the values of the requested stats
      */
     @Test

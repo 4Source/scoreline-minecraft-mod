@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import io.github.foursource.scoreline.client.ui.text.StatValueFormat;
+import io.github.foursource.scoreline.client.ui.text.StatValueKind;
 
 public class StatColumnTest {
     /**
@@ -19,7 +19,7 @@ public class StatColumnTest {
      */
     @Test
     void t230_translationKeyFromId() {
-        assertEquals("stat.minecraft.deaths", StatColumn.custom(DEATHS, StatValueFormat.COUNT).translationKey());
+        assertEquals("stat.minecraft.deaths", StatColumn.custom(DEATHS, StatValueKind.COUNT).translationKey());
     }
 
     /**
@@ -28,7 +28,7 @@ public class StatColumnTest {
     @ParameterizedTest(name = "\"{0}\"")
     @ValueSource(strings = { "deaths", "", "minecraft.custom:", "a:b", "minecraft.deaths" })
     void t231_malformedIdThrows(String statId) {
-        assertThrows(IllegalArgumentException.class, () -> StatColumn.custom(statId, StatValueFormat.COUNT));
+        assertThrows(IllegalArgumentException.class, () -> StatColumn.custom(statId, StatValueKind.COUNT));
     }
 
     /**
@@ -36,7 +36,7 @@ public class StatColumnTest {
      */
     @Test
     void t232_fixedColumns() {
-        assertEquals(List.of(new StatColumn(PLAY_TIME, "stat.minecraft.play_time", StatValueFormat.TIME), new StatColumn(DEATHS, "stat.minecraft.deaths", StatValueFormat.COUNT)), StatColumn.FIXED);
+        assertEquals(List.of(new StatColumn(PLAY_TIME, "stat.minecraft.play_time", StatValueKind.TIME), new StatColumn(DEATHS, "stat.minecraft.deaths", StatValueKind.COUNT)), StatColumn.FIXED);
     }
 
     /**
