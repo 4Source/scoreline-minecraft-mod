@@ -163,6 +163,7 @@ sourceSets.configureEach {
 // run into build/jacoco/gameTest.exec; the report matches the classes by their bytes, which ModLauncher loads unchanged.
 apply plugin: 'jacoco'
 def gameTestExec = layout.buildDirectory.file('jacoco/gameTest.exec')
+def gameTestConfig = layout.projectDirectory.file('runs/gametest/config/scoreline-server.json')
 // The jacocoAgent configuration holds a jar that contains the agent jar; unpack it once
 def jacocoAgentDir = layout.buildDirectory.dir('jacocoAgent')
 def extractJacocoAgent = tasks.register('extractJacocoAgent', Sync) {
@@ -188,8 +189,11 @@ def gameTestCoverageReport = tasks.register('gameTestCoverageReport', JacocoRepo
     onlyIf { gameTestExec.get().asFile.exists() }
 }
 tasks.named('runGameTestServer') {
-    // The agent appends to an existing file, so each run starts empty
-    doFirst { gameTestExec.get().asFile.delete() }
+    // The agent appends to an existing file, so each run starts empty; the settings file goes too, so every run starts from the default settings, even after a run that stopped while a test had changed them
+    doFirst {
+        gameTestExec.get().asFile.delete()
+        gameTestConfig.asFile.delete()
+    }
     finalizedBy gameTestCoverageReport
 }
 

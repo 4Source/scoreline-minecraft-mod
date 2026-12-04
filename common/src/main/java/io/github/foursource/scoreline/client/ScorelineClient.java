@@ -53,8 +53,8 @@ public class ScorelineClient {
      * @param hello the hello the server sent at login
      */
     public void onHello(HelloPayload hello) {
-        ScorelineCommon.PAYLOAD_LOG.debug("Client received: hello version={} refresh={}s", hello.protocolVersion(), hello.refreshSeconds());
-        requestTimer.onHello(hello.protocolVersion(), hello.refreshSeconds());
+        ScorelineCommon.PAYLOAD_LOG.debug("Client received: hello version={} refresh={}ms", hello.protocolVersion(), hello.refreshMillis());
+        requestTimer.onHello(hello.protocolVersion(), hello.refreshMillis());
     }
 
     /**

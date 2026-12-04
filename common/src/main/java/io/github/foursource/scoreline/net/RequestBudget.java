@@ -9,9 +9,11 @@ package io.github.foursource.scoreline.net;
  * The caller passes the current time in; the class never reads a clock. Not thread-safe: all calls for one budget must come from the same thread.
  */
 public final class RequestBudget {
-    private final int capacity;
+    /** The most tokens the budget holds; changed by {@link #setCapacity}. */
+    private int capacity;
     private int tokens;
-    private final long refillIntervalMillis;
+    /** The time for one token to return; changed by {@link #setRefillIntervalMillis}. */
+    private long refillIntervalMillis;
     private long referenceMillis;
     private boolean started;
 
@@ -65,5 +67,32 @@ public final class RequestBudget {
         }
 
         return false;
+    }
+
+    /**
+     * Changes the time for one token to return. The tokens and the reference time stay, so time already passed counts towards the next token at the new interval; a shorter interval can return tokens
+     * at once, never more than the capacity.
+     *
+     * @param refillIntervalMillis the new time for one token to return; at least 1
+     * @throws IllegalArgumentException if {@code refillIntervalMillis} is below 1
+     */
+    public void setRefillIntervalMillis(long refillIntervalMillis) {
+        if (refillIntervalMillis <= 0) {
+            throw new IllegalArgumentException("refillIntervalMillis must be at least 1, was " + refillIntervalMillis);
+        }
+        this.refillIntervalMillis = refillIntervalMillis;
+    }
+
+    /**
+     * Changes the most requests allowed in a burst. Tokens above a smaller capacity are cut at the next {@link #tryAcquire}; a larger capacity is filled by the refill, not at once.
+     *
+     * @param capacity the new burst size; at least 1
+     * @throws IllegalArgumentException if {@code capacity} is below 1
+     */
+    public void setCapacity(int capacity) {
+        if (capacity <= 0) {
+            throw new IllegalArgumentException("capacity must be at least 1, was " + capacity);
+        }
+        this.capacity = capacity;
     }
 }

@@ -8,6 +8,7 @@ import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+import io.github.foursource.scoreline.server.ServerSettings;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -36,7 +37,9 @@ public final class JoinTests {
         MockClient client = MockClient.connect(helper, MockClient.Kind.MODDED);
         List<HelloPayload> hellos = client.receivedPayloads(HelloPayload.class);
         helper.assertTrue(hellos.size() == 1, "expected 1 hello, got " + hellos.size());
-        helper.assertTrue(hellos.getFirst().protocolVersion() == 1, "wrong protocol: " + hellos.getFirst());
+        helper.assertTrue(hellos.getFirst().protocolVersion() == Protocol.VERSION, "wrong protocol: " + hellos.getFirst());
+        // The run deletes the settings file first, so the server starts with the default
+        helper.assertTrue(hellos.getFirst().refreshMillis() == 1000, "wrong interval: " + hellos.getFirst());
         helper.succeed();
     }
 
@@ -57,11 +60,12 @@ public final class JoinTests {
         MockClient client = MockClient.connect(helper, MockClient.Kind.MODDED);
         for (int round = 0; round <= T152_REJOINS; round++) {
             // The whole budget, in one tick: all answered only if this login started with a full one
-            for (int i = 0; i < Protocol.BUDGET_CAPACITY; i++) {
+            for (int i = 0; i < ServerSettings.BUDGET_CAPACITY.defaultValue(); i++) {
                 client.sendPayload(new StatsRequestPayload(stats));
             }
             int answered = client.receivedPayloads(StatsResponsePayload.class).size();
-            helper.assertTrue(answered == Protocol.BUDGET_CAPACITY, "login " + round + ": expected " + Protocol.BUDGET_CAPACITY + " responses, got " + answered);
+            helper.assertTrue(answered == ServerSettings.BUDGET_CAPACITY.defaultValue(),
+                    "login " + round + ": expected " + ServerSettings.BUDGET_CAPACITY.defaultValue() + " responses, got " + answered);
             if (round < T152_REJOINS) {
                 client.disconnect(Component.literal("T-152 leaves"));
                 client = client.rejoin(helper);

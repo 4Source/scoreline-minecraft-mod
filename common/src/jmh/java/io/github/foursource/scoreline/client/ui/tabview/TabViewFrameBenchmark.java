@@ -22,6 +22,7 @@ import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+import io.github.foursource.scoreline.server.ServerSettings;
 
 /**
  * One frame of the TAB list as {@code TabView} draws it: the input is built as the reader builds it, then {@link TabListState#decideFrame} decides the frame and {@link TabListPainter#paint} paints it
@@ -87,7 +88,7 @@ public class TabViewFrameBenchmark {
             this.objectiveHeading = objectiveHeading;
             ScorelineClient client = new ScorelineClient(new BenchmarkServerConnection(), StatColumn.FIXED_STAT_IDS);
             // Without a hello the client drops the response and the view shows no stat columns
-            client.onHello(HelloPayload.current());
+            client.onHello(new HelloPayload(Protocol.VERSION, ServerSettings.REFRESH_INTERVAL.defaultValue()));
             state = new TabListState(client, new VanillaTabListOrder(), StatColumn.FIXED);
 
             rows = new ArrayList<>(players);

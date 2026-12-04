@@ -9,13 +9,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 public class RequestTimerTest {
-    /** The refresh interval of the hello {@code (1, 2)}, in milliseconds. */
-    private static final long R = 2 * 1000;
+    /** The refresh interval of the hello {@code (1, 2000)}, in milliseconds. */
+    private static final long R = 2_000;
 
-    /** A timer that received the hello {@code (1, 2)}. */
+    /** A timer that received the hello {@code (1, 2000)}. */
     private static RequestTimer timerWithHello() {
         RequestTimer timer = new RequestTimer();
-        timer.onHello(1, 2);
+        timer.onHello(1, 2_000);
         return timer;
     }
 
@@ -77,21 +77,21 @@ public class RequestTimerTest {
         timer.onDisconnect();
         assertFalse(timer.shouldSend(true, 0));
 
-        timer.onHello(1, 2);
+        timer.onHello(1, 2_000);
         assertTrue(timer.shouldSend(true, R));
     }
 
     /**
-     * Bug: an interval below one second makes the client send every tick (T-45: 0, T-79: negative); refreshSeconds * 1000 overflows as int (T-79: Integer.MAX_VALUE)
+     * Bug: an interval below one tick makes the client send every tick (T-45: 0, T-79: negative); the largest interval cut or turned negative (T-79: Integer.MAX_VALUE)
      */
     @ParameterizedTest(name = "{0}: hello (1, {1}) repeats after {2} ms")
-    @CsvSource({ "T-45 zero, 0, 1000", //
-            "T-79 negative, -5, 1000", //
-            "T-79 largest, 2147483647, 2147483647000" //
+    @CsvSource({ "T-45 zero, 0, 50", // one tick, the floor
+            "T-79 negative, -5, 50", //
+            "T-79 largest, 2147483647, 2147483647" //
     })
-    void t45_t79_intervalIsClampedAndLong(String name, int refreshSeconds, long expectedMillis) {
+    void t45_t79_intervalIsClamped(String name, int refreshMillis, long expectedMillis) {
         RequestTimer timer = new RequestTimer();
-        timer.onHello(1, refreshSeconds);
+        timer.onHello(1, refreshMillis);
 
         assertTrue(timer.shouldSend(true, 0));
         assertFalse(timer.shouldSend(true, expectedMillis - 1));
@@ -107,18 +107,18 @@ public class RequestTimerTest {
     })
     void t46_t80_ignoresUnsupportedVersion(String name, int protocolVersion) {
         RequestTimer timer = new RequestTimer();
-        timer.onHello(protocolVersion, 2);
+        timer.onHello(protocolVersion, 2_000);
 
         assertFalse(timer.shouldSend(true, 0));
     }
 
     /**
-     * Bug: the timer uses Protocol.REFRESH_SECONDS instead of the hello's interval, or the smaller of the two
+     * Bug: the timer uses the default interval instead of the hello's, or the smaller of the two
      */
     @Test
     void t72_usesLongerIntervalFromHello() {
         RequestTimer timer = new RequestTimer();
-        timer.onHello(1, 5);
+        timer.onHello(1, 5_000);
 
         assertTrue(timer.shouldSend(true, 0));
         assertFalse(timer.shouldSend(true, 4_999));
@@ -126,12 +126,12 @@ public class RequestTimerTest {
     }
 
     /**
-     * Bug: the timer uses the larger of the hello's interval and Protocol.REFRESH_SECONDS
+     * Bug: the timer uses the larger of the hello's interval and the default
      */
     @Test
     void t73_usesShorterIntervalFromHello() {
         RequestTimer timer = new RequestTimer();
-        timer.onHello(1, 1);
+        timer.onHello(1, 1_000);
 
         assertTrue(timer.shouldSend(true, 0));
         assertFalse(timer.shouldSend(true, 999));
@@ -172,7 +172,7 @@ public class RequestTimerTest {
     @Test
     void t76_acceptsNewerVersion() {
         RequestTimer timer = new RequestTimer();
-        timer.onHello(Protocol.VERSION + 1, 2);
+        timer.onHello(Protocol.VERSION + 1, 2_000);
 
         assertTrue(timer.shouldSend(true, 0));
     }
@@ -186,7 +186,7 @@ public class RequestTimerTest {
 
         assertFalse(timer.shouldSend(true, 0));
 
-        timer.onHello(1, 2);
+        timer.onHello(1, 2_000);
         assertTrue(timer.shouldSend(true, 50));
     }
 
@@ -200,7 +200,7 @@ public class RequestTimerTest {
         assertTrue(timer.shouldSend(true, 0));
 
         timer.onDisconnect();
-        timer.onHello(1, 2);
+        timer.onHello(1, 2_000);
 
         // TAB still held, well within the old interval
         assertTrue(timer.shouldSend(true, 50));
@@ -216,7 +216,7 @@ public class RequestTimerTest {
         assertDoesNotThrow(timer::onDisconnect);
         assertDoesNotThrow(timer::onDisconnect);
 
-        timer.onHello(1, 2);
+        timer.onHello(1, 2_000);
         assertTrue(timer.shouldSend(true, 0));
     }
 
@@ -227,20 +227,20 @@ public class RequestTimerTest {
     void t82_ignoredHelloKeepsValidOne() {
         RequestTimer timer = timerWithHello();
 
-        timer.onHello(0, 2);
+        timer.onHello(0, 2_000);
 
         assertTrue(timer.shouldSend(true, 0));
     }
 
     /**
-     * Bug: the clamp compares with the previous interval instead of 1 second, so a server's longer interval sticks to every later server
+     * Bug: the clamp compares with the previous interval instead of the floor, so a server's longer interval sticks to every later server
      */
     @Test
     void t83_nextServerUsesItsOwnInterval() {
         RequestTimer timer = new RequestTimer();
-        timer.onHello(1, 5);
+        timer.onHello(1, 5_000);
         timer.onDisconnect();
-        timer.onHello(1, 2);
+        timer.onHello(1, 2_000);
 
         assertTrue(timer.shouldSend(true, 0));
         assertFalse(timer.shouldSend(true, R - 1));
@@ -254,7 +254,7 @@ public class RequestTimerTest {
     void t84_ignoredHelloKeepsInterval() {
         RequestTimer timer = timerWithHello();
 
-        timer.onHello(0, 5);
+        timer.onHello(0, 5_000);
 
         assertTrue(timer.shouldSend(true, 0));
         assertFalse(timer.shouldSend(true, R - 1));
@@ -271,10 +271,31 @@ public class RequestTimerTest {
         assertTrue(timer.shouldSend(true, 0));
 
         // Same connection, no disconnect: the server announces a new interval
-        timer.onHello(1, 5);
+        timer.onHello(1, 5_000);
 
         assertFalse(timer.shouldSend(true, R));
         assertFalse(timer.shouldSend(true, 4_999));
         assertTrue(timer.shouldSend(true, 5_000));
+    }
+
+    /**
+     * Bug: the old 1-second floor kept, so the server's setting is ignored below a second, or no floor at all
+     */
+    @Test
+    void t407_floorIsOneTick() {
+        RequestTimer timer = new RequestTimer();
+        timer.onHello(2, 50);
+
+        assertTrue(timer.shouldSend(true, 0));
+        assertFalse(timer.shouldSend(true, 49));
+        assertTrue(timer.shouldSend(true, 50));
+
+        RequestTimer belowFloor = new RequestTimer();
+        belowFloor.onHello(2, 20);
+
+        assertTrue(belowFloor.shouldSend(true, 0));
+        assertFalse(belowFloor.shouldSend(true, 20));
+        assertFalse(belowFloor.shouldSend(true, 49));
+        assertTrue(belowFloor.shouldSend(true, 50));
     }
 }

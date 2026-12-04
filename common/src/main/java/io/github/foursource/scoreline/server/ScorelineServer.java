@@ -23,19 +23,33 @@ import net.minecraft.world.scores.criteria.ObjectiveCriteria;
  * @param <P> how the loader represents a player, for example {@code ServerPlayer}; only passed back to {@link GameServer}.
  */
 public class ScorelineServer<P> {
+    /** How much faster than the refresh interval a request returns to a player's budget, in percent (spec, Server rules). */
+    private static final int BUDGET_HEADROOM_PERCENT = 1;
+
+    /** The smallest headroom (Server rules: at least 1 ms), so a request returns faster than the interval also where 1 % rounds to nothing. */
+    private static final int MIN_HEADROOM_MILLIS = 1;
+
     /** Decides which requests are answered: joined players only, within their budget, and only known stat IDs. */
     private final RequestGate requestGate;
     /** The running game server. */
     private final GameServer<P> server;
+    /** The server's settings. */
+    private final ServerSettings settings;
 
     /**
-     * Creates the server side with no player joined yet. The stats v0.2 knows are playtime and deaths.
+     * Creates the server side with no player joined yet. The stats it answers are playtime and deaths.
+     * <p>
+     * It does not listen to the settings itself: the loader adds {@link #onRefreshIntervalChanged} and {@link #onBudgetCapacityChanged} as listeners, so building a server in a test has no side
+     * effect.
      *
      * @param server the running game server, as the loader sees it
+     * @param settings the server's settings, already loaded
      */
-    public ScorelineServer(GameServer<P> server) {
-        this.requestGate = new RequestGate(Set.of(Protocol.PLAY_TIME, Protocol.DEATHS), Protocol.BUDGET_CAPACITY, Protocol.BUDGET_REFILL_MILLIS);
+    public ScorelineServer(GameServer<P> server, ServerSettings settings) {
+        this.requestGate = new RequestGate(Set.of(Protocol.PLAY_TIME, Protocol.DEATHS), settings.get(ServerSettings.BUDGET_CAPACITY), settings.get(ServerSettings.REFRESH_INTERVAL),
+                BUDGET_HEADROOM_PERCENT, MIN_HEADROOM_MILLIS);
         this.server = server;
+        this.settings = settings;
     }
 
     /**
@@ -51,7 +65,7 @@ public class ScorelineServer<P> {
 
         // A vanilla client does not know the channel, and NeoForge refuses to send on it
         if (server.checkPlayerHasChannel(player, HelloPayload.TYPE)) {
-            server.sendTo(player, HelloPayload.current());
+            server.sendTo(player, new HelloPayload(Protocol.VERSION, settings.get(ServerSettings.REFRESH_INTERVAL)));
         }
     }
 
@@ -120,5 +134,29 @@ public class ScorelineServer<P> {
         }
 
         return Optional.of(new StatsResponsePayload(statIds, playerStats));
+    }
+
+    /**
+     * Applies a new refresh interval: first to the request gate, for joined players and later ones, then sends the new hello to every online player whose client has the hello channel.
+     * <p>
+     * The refill changes first, so a client that follows a shorter interval at once is never refused. Called on the server thread after the setting changed.
+     */
+    public void onRefreshIntervalChanged() {
+        int refreshInterval = settings.get(ServerSettings.REFRESH_INTERVAL);
+        requestGate.setRefreshIntervalMillis(refreshInterval);
+
+        for (P player : server.getOnlinePlayers()) {
+            // A vanilla client does not know the channel, and NeoForge refuses to send on it
+            if (server.checkPlayerHasChannel(player, HelloPayload.TYPE)) {
+                server.sendTo(player, new HelloPayload(Protocol.VERSION, refreshInterval));
+            }
+        }
+    }
+
+    /**
+     * Applies a new burst size to the request gate, for joined players and later ones. Sends no hello: the hello carries only the interval. Called on the server thread after the setting changed.
+     */
+    public void onBudgetCapacityChanged() {
+        requestGate.setCapacity(settings.get(ServerSettings.BUDGET_CAPACITY));
     }
 }

@@ -14,7 +14,7 @@ Players without Scoreline can still join a server that has it, and players with 
 
 ### For server admins
 
-Install the jar in the server's `mods` folder and restart the server. There is nothing to set up: the server answers the stat requests of players who have Scoreline, at most once every two seconds per player. Settings follow in a later version.
+Install the jar in the server's `mods` folder and restart the server. There is nothing to set up: the server answers the stat requests of players who have Scoreline, by default about once a second per player. The refresh interval and how many requests a player may send in a row are set in `config/scoreline-server.json`, which the server writes at its first start.
 
 ## Update check
 

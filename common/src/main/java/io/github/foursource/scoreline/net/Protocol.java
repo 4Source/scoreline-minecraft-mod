@@ -6,17 +6,17 @@ package io.github.foursource.scoreline.net;
 public final class Protocol {
     private Protocol() {}
 
-    /** The protocol version this code speaks; sent in the hello. Raised when the wire format changes incompatibly. */
-    public static final int VERSION = 1;
+    /**
+     * The protocol version this code speaks; sent in the hello. Raised for each compatible change, such as a new payload type or a field appended to the hello; an incompatible change raises
+     * NeoForge's channel version instead.
+     */
+    public static final int VERSION = 2;
 
-    /** Seconds between two requests while TAB is held; sent in the hello. Fixed in v0.2, set from a config file later. */
-    public static final int REFRESH_SECONDS = 2;
-
-    /** Requests one player may send in a burst before the server stops answering; see {@link RequestBudget}. */
-    public static final int BUDGET_CAPACITY = 5;
-
-    /** Milliseconds until the budget gets one request back. */
-    public static final long BUDGET_REFILL_MILLIS = 1000;
+    /**
+     * The shortest refresh interval, in milliseconds: one game tick. Stats change at most once per tick and the client checks once per tick, so a shorter interval would ask for the same values again.
+     * The lower bound of the server's setting, and the floor the client applies to any hello.
+     */
+    public static final int MIN_REFRESH_MILLIS = 50;
 
     /** Most stat IDs one request may carry; bounds what a client can make the server decode. */
     public static final int MAX_STAT_IDS = 16;

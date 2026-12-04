@@ -3,6 +3,7 @@ package io.github.foursource.scoreline.server;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.stats.Stat;
@@ -19,6 +20,10 @@ class FakeGameServer implements GameServer<FakePlayer> {
 
     /** Every payload sent so far, in order. */
     final List<Sent> sent = new ArrayList<>();
+
+    /** Runs for each payload as it is sent, after it is recorded; a test sets it to act at that moment, as a client answering at once would. */
+    Consumer<Sent> onSend = payload -> {
+    };
 
     @Override
     public List<FakePlayer> getOnlinePlayers() {
@@ -37,7 +42,9 @@ class FakeGameServer implements GameServer<FakePlayer> {
 
     @Override
     public void sendTo(FakePlayer player, CustomPacketPayload payload) {
-        sent.add(new Sent(player, payload));
+        Sent sending = new Sent(player, payload);
+        sent.add(sending);
+        onSend.accept(sending);
     }
 
     @Override

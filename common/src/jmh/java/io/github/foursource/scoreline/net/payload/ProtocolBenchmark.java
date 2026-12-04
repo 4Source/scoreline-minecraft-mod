@@ -11,6 +11,7 @@ import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 
 import io.github.foursource.scoreline.net.Protocol;
+import io.github.foursource.scoreline.server.ServerSettings;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
 import net.minecraft.network.codec.StreamCodec;
@@ -75,15 +76,15 @@ public class ProtocolBenchmark {
             throw new IllegalStateException("the largest response should take " + largestResponseBytes + " bytes, not " + largestResponseEncoded.readableBytes());
         }
 
-        hello = HelloPayload.current();
+        hello = new HelloPayload(Protocol.VERSION, ServerSettings.REFRESH_INTERVAL.defaultValue());
         helloOut = ByteBufAllocator.DEFAULT.buffer();
         helloEncoded = encoded(HelloPayload.STREAM_CODEC, hello);
 
-        // A hello as a later protocol version could send it: today's two fields, then bytes the decoder must skip
+        // A hello as a later protocol version could send it: today's three fields (version, seconds, and milliseconds, which takes two bytes as a VarInt), then bytes the decoder must skip
         newerHelloEncoded = encoded(HelloPayload.STREAM_CODEC, hello);
         newerHelloEncoded.writeZero(NEWER_HELLO_EXTRA_BYTES);
-        if (newerHelloEncoded.readableBytes() != 2 + NEWER_HELLO_EXTRA_BYTES) {
-            throw new IllegalStateException("the newer hello should take today's 2 bytes and " + NEWER_HELLO_EXTRA_BYTES + " more, not " + newerHelloEncoded.readableBytes());
+        if (newerHelloEncoded.readableBytes() != 4 + NEWER_HELLO_EXTRA_BYTES) {
+            throw new IllegalStateException("the newer hello should take today's 4 bytes and " + NEWER_HELLO_EXTRA_BYTES + " more, not " + newerHelloEncoded.readableBytes());
         }
     }
 

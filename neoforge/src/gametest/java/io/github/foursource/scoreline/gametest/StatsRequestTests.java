@@ -8,6 +8,7 @@ import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+import io.github.foursource.scoreline.server.ServerSettings;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
@@ -106,12 +107,12 @@ public final class StatsRequestTests {
         setStats(client.player(), 1234, 2);
 
         // All in the same tick, far less than one refill interval, so the last one finds the budget empty
-        for (int i = 0; i < Protocol.BUDGET_CAPACITY + 1; i++) {
+        for (int i = 0; i < ServerSettings.BUDGET_CAPACITY.defaultValue() + 1; i++) {
             client.sendPayload(new StatsRequestPayload(STATS));
         }
 
         List<StatsResponsePayload> responses = client.receivedPayloads(StatsResponsePayload.class);
-        helper.assertTrue(responses.size() == Protocol.BUDGET_CAPACITY, "expected " + Protocol.BUDGET_CAPACITY + " response, got " + responses.size());
+        helper.assertTrue(responses.size() == ServerSettings.BUDGET_CAPACITY.defaultValue(), "expected " + ServerSettings.BUDGET_CAPACITY.defaultValue() + " response, got " + responses.size());
         helper.succeed();
     }
 
@@ -182,11 +183,11 @@ public final class StatsRequestTests {
         helper.assertTrue(oddRequester.receivedPayloads(StatsResponsePayload.class).isEmpty(), "expected no response to unknown IDs");
 
         // (1) A flood in one tick, far less than one refill interval: only the budget is answered
-        for (int i = 0; i < Protocol.BUDGET_CAPACITY + 100; i++) {
+        for (int i = 0; i < ServerSettings.BUDGET_CAPACITY.defaultValue() + 100; i++) {
             flooder.sendPayload(new StatsRequestPayload(STATS));
         }
         int answered = flooder.receivedPayloads(StatsResponsePayload.class).size();
-        helper.assertTrue(answered == Protocol.BUDGET_CAPACITY, "expected " + Protocol.BUDGET_CAPACITY + " responses, got " + answered);
+        helper.assertTrue(answered == ServerSettings.BUDGET_CAPACITY.defaultValue(), "expected " + ServerSettings.BUDGET_CAPACITY.defaultValue() + " responses, got " + answered);
 
         // (3) Everyone is still connected, and other players are still answered
         helper.assertTrue(oddRequester.isConnected() && flooder.isConnected() && bystander.isConnected(), "a client was disconnected");

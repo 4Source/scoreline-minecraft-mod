@@ -2,7 +2,6 @@ package io.github.foursource.scoreline.client.ui.tabview;
 
 import static io.github.foursource.scoreline.net.Protocol.DEATHS;
 import static io.github.foursource.scoreline.net.Protocol.PLAY_TIME;
-import static io.github.foursource.scoreline.net.Protocol.REFRESH_SECONDS;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,11 +22,19 @@ import org.junit.jupiter.api.Test;
 import io.github.foursource.scoreline.client.FakeServerConnection;
 import io.github.foursource.scoreline.client.ScorelineClient;
 import io.github.foursource.scoreline.client.ui.text.StatValueFormat;
+import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+import io.github.foursource.scoreline.server.ServerSettings;
 
 public class TabListStateTest {
+    /** The server's default refresh interval, in milliseconds. */
+    private static final int REFRESH_MILLIS = ServerSettings.REFRESH_INTERVAL.defaultValue();
+
+    /** The hello a server with default settings sends. */
+    private static final HelloPayload HELLO = new HelloPayload(Protocol.VERSION, REFRESH_MILLIS);
+
     private static final ListedPlayer A = player(1, "a");
     private static final ListedPlayer B = player(2, "b");
     private static final ListedPlayer C = player(3, "c");
@@ -188,10 +195,10 @@ public class TabListStateTest {
     void t304_statColumnsOnlyAfterValidHello() {
         TabListFrame<String> noHello = state.decideFrame(new Input().build());
 
-        client.onHello(new HelloPayload(0, REFRESH_SECONDS));
+        client.onHello(new HelloPayload(0, REFRESH_MILLIS));
         TabListFrame<String> invalidHello = state.decideFrame(new Input().build());
 
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
         TabListFrame<String> validHello = state.decideFrame(new Input().build());
 
         assertAll(() -> assertEquals(List.of(), headerTexts(noHello), "no hello: headers"), () -> assertEquals(List.of(), noHello.rows().getFirst().stats(), "no hello: stats"),
@@ -205,7 +212,7 @@ public class TabListStateTest {
      */
     @Test
     void t305_disconnectRemovesStatColumns() {
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
 
         client.onDisconnect();
         TabListFrame<String> frame = state.decideFrame(new Input().build());
@@ -220,7 +227,7 @@ public class TabListStateTest {
     void t350_showsTheColumnsPassedIn() {
         List<StatColumn> columns = new ArrayList<>(List.of(StatColumn.custom(DEATHS, StatValueFormat.COUNT)));
         TabListState own = new TabListState(client, new VanillaTabListOrder(), columns);
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
 
         TabListFrame<String> before = own.decideFrame(new Input().build());
         columns.add(StatColumn.custom(PLAY_TIME, StatValueFormat.TIME));
@@ -235,7 +242,7 @@ public class TabListStateTest {
      */
     @Test
     void t308_statsAndHeaders() {
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
         client.onStatsResponse(new StatsResponsePayload(List.of(PLAY_TIME, DEATHS), List.of(new PlayerStats(A.id(), List.of(72_000L, 3L)))));
         Input input = new Input();
         input.players = List.of(entry(A), entry(B));
@@ -364,7 +371,7 @@ public class TabListStateTest {
         narrow.players = manyPlayers(25, 10);
         assertEquals(0, state.decideFrame(narrow.build()).scroll().maxOverflow(), "names 10 px");
 
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
 
         Input header = new Input();
         header.screenWidth = 320;
@@ -400,7 +407,7 @@ public class TabListStateTest {
      */
     @Test
     void t314_leftOutColumnHeaderNotRead() {
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
         client.onStatsResponse(new StatsResponsePayload(List.of(DEATHS), List.of(new PlayerStats(A.id(), List.of(7L)))));
         Input input = new Input();
         input.screenWidth = 320;

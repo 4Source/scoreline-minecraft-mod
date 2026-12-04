@@ -2,7 +2,6 @@ package io.github.foursource.scoreline.client;
 
 import static io.github.foursource.scoreline.net.Protocol.DEATHS;
 import static io.github.foursource.scoreline.net.Protocol.PLAY_TIME;
-import static io.github.foursource.scoreline.net.Protocol.REFRESH_SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -17,12 +16,20 @@ import org.junit.jupiter.api.Test;
 
 import io.github.foursource.scoreline.CapturedLog;
 import io.github.foursource.scoreline.client.ui.tabview.StatColumn;
+import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+import io.github.foursource.scoreline.server.ServerSettings;
 
 public class ScorelineClientTest {
+    /** The server's default refresh interval, in milliseconds. */
+    private static final int REFRESH_MILLIS = ServerSettings.REFRESH_INTERVAL.defaultValue();
+
+    /** The hello a server with default settings sends. */
+    private static final HelloPayload HELLO = new HelloPayload(Protocol.VERSION, REFRESH_MILLIS);
+
     private static final UUID A = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID B = UUID.fromString("00000000-0000-0000-0000-00000000000b");
     private static final UUID C = UUID.fromString("00000000-0000-0000-0000-00000000000c");
@@ -57,7 +64,7 @@ public class ScorelineClientTest {
      */
     @Test
     void t216_shownAfterHelloSendsRequest() {
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
 
         drawAndTick(0);
 
@@ -72,7 +79,7 @@ public class ScorelineClientTest {
         drawAndTick(0);
         assertEquals(List.of(), connection.sent);
 
-        client.onHello(new HelloPayload(0, REFRESH_SECONDS));
+        client.onHello(new HelloPayload(0, REFRESH_MILLIS));
         drawAndTick(1);
         assertEquals(List.of(), connection.sent);
     }
@@ -83,7 +90,7 @@ public class ScorelineClientTest {
     @Test
     void t218_noRequestChannelSendsNothing() {
         connection.channels.clear();
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
 
         drawAndTick(0);
 
@@ -96,7 +103,7 @@ public class ScorelineClientTest {
     @Test
     void t219_timerNotAskedWithoutChannel() {
         connection.channels.clear();
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
         drawAndTick(0);
 
         connection.channels.add(StatsRequestPayload.TYPE);
@@ -111,7 +118,7 @@ public class ScorelineClientTest {
     @Test
     void t220_shownListSendsOncePerHelloInterval() {
         // Not the protocol's default interval, so a client that ignores the hello's value fails
-        client.onHello(new HelloPayload(1, 5));
+        client.onHello(new HelloPayload(1, 5_000));
 
         drawAndTick(0);
         assertEquals(List.of(REQUEST), connection.sent);
@@ -128,14 +135,14 @@ public class ScorelineClientTest {
      */
     @Test
     void t221_notDrawnSendsNothing() {
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
 
         client.onTick(0);
         assertEquals(List.of(), connection.sent);
 
         drawAndTick(1);
         // Closed, and a whole interval has passed: a client that ignores the shown state would ask again here
-        client.onTick(1 + REFRESH_SECONDS * 1000L);
+        client.onTick(1 + REFRESH_MILLIS);
         assertEquals(List.of(REQUEST), connection.sent);
     }
 
@@ -144,13 +151,13 @@ public class ScorelineClientTest {
      */
     @Test
     void t222_disconnectStopsRequestsUntilNextHello() {
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
         client.onDisconnect();
 
         drawAndTick(0);
         assertEquals(List.of(), connection.sent);
 
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
         drawAndTick(1);
         assertEquals(List.of(REQUEST), connection.sent);
     }
@@ -161,9 +168,9 @@ public class ScorelineClientTest {
     @Test
     void t223_helloIsLogged() {
         try (CapturedLog log = CapturedLog.start()) {
-            client.onHello(new HelloPayload(1, 2));
+            client.onHello(new HelloPayload(1, 2_000));
 
-            assertEquals(List.of("DEBUG [scoreline.net.payload] Client received: hello version=1 refresh=2s"), log.lines());
+            assertEquals(List.of("DEBUG [scoreline.net.payload] Client received: hello version=1 refresh=2000ms"), log.lines());
         }
     }
 
@@ -172,7 +179,7 @@ public class ScorelineClientTest {
      */
     @Test
     void t224_responseLogsOneLine() {
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
 
         try (CapturedLog log = CapturedLog.start()) {
             client.onStatsResponse(response(new PlayerStats(A, List.of(11L, 12L)), new PlayerStats(B, List.of(21L, 22L)), new PlayerStats(C, List.of(31L, 32L))));
@@ -187,7 +194,7 @@ public class ScorelineClientTest {
      */
     @Test
     void t225_responseWithoutPlayersEmptiesTable() {
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
         client.onStatsResponse(response(new PlayerStats(A, List.of(1L, 2L))));
 
         try (CapturedLog log = CapturedLog.start()) {
@@ -204,7 +211,7 @@ public class ScorelineClientTest {
      */
     @Test
     void t233_requestAsksForTheColumnsStats() {
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
 
         drawAndTick(0);
 
@@ -217,7 +224,7 @@ public class ScorelineClientTest {
      */
     @Test
     void t235_drawnFlagResetEachTick() {
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
 
         drawAndTick(0);
         // Closed: no frame before this tick
@@ -238,7 +245,7 @@ public class ScorelineClientTest {
         assertEquals(List.of(), connection.sent);
         assertFalse(client.hasServerHello());
 
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
         assertTrue(client.hasServerHello());
     }
 
@@ -247,7 +254,7 @@ public class ScorelineClientTest {
      */
     @Test
     void t240_disconnectForgetsValuesAndHello() {
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
         client.onStatsResponse(response(new PlayerStats(A, List.of(1L, 2L))));
 
         client.onDisconnect();
@@ -262,7 +269,7 @@ public class ScorelineClientTest {
      */
     @Test
     void t241_unknownStatIdHarmless() {
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
         // The unknown ID first, so values read by the columns' positions land on the wrong stat
         String unknown = "minecraft.custom:minecraft.jump";
 
@@ -295,7 +302,7 @@ public class ScorelineClientTest {
      */
     @Test
     void t280_responseAfterDisconnectDropped() {
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
         client.onDisconnect();
 
         client.onStatsResponse(response(new PlayerStats(A, List.of(1L, 2L))));
@@ -309,7 +316,7 @@ public class ScorelineClientTest {
     @Test
     void t347_requestAsksForTheIdsPassedIn() {
         ScorelineClient own = new ScorelineClient(connection, List.of("scoreline:a", "scoreline:b"));
-        own.onHello(HelloPayload.current());
+        own.onHello(HELLO);
 
         own.onTabViewDrawn();
         own.onTick(0);
@@ -324,7 +331,7 @@ public class ScorelineClientTest {
     void t348_requestIdsCopiedAtConstruction() {
         List<String> ids = new ArrayList<>(List.of("scoreline:a", "scoreline:b"));
         ScorelineClient own = new ScorelineClient(connection, ids);
-        own.onHello(HelloPayload.current());
+        own.onHello(HELLO);
 
         ids.set(0, "scoreline:c");
         own.onTabViewDrawn();
