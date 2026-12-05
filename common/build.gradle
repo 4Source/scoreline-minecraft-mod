@@ -24,6 +24,9 @@ dependencies {
     compileOnly(libs.sponge.mixin)
     compileOnly(libs.mixinextras.common)
     annotationProcessor(libs.mixinextras.common)
+    // The settings screen is drawn by YACL, an optional mod: compiled against, never packed or required.
+    // Not transitive: YACL's POM lists Kotlin, image readers and parsers that Scoreline never compiles against.
+    compileOnly("dev.isxander:yet-another-config-lib:${yacl_version}-neoforge") { transitive = false }
     // Unit tests dependencies (no Minecraft)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
@@ -89,6 +92,8 @@ tasks.named('test') {
 // Services or a singleton gets the game passed in instead. Each entry says why unit tests cannot run the class.
 // Paths are relative to the class output folder, without ".class".
 def coverageExcludes = [
+    // Drawing code: maps the content to YACL's builders; YACL's controllers load client-only screen classes
+    'io/github/foursource/scoreline/client/ui/settings/YaclSettingsScreenFactory',
     // Connects the reader, the state and the painter; needs a running client
     'io/github/foursource/scoreline/client/ui/tabview/TabView',
     // Hands the view to the mixin; a holder with no decisions
@@ -249,10 +254,13 @@ pitest {
     pitestVersion = libs.versions.pitest.core.get()
     junit5PluginVersion = libs.versions.pitest.junit5.get()
     targetClasses = ['io.github.foursource.scoreline.*']
-    excludedClasses = coverageExcludes.collectMany { [it.replace('/', '.'), it.replace('/', '.') + '$*'] }
+    def pitExcludedClasses = coverageExcludes.collectMany { [it.replace('/', '.'), it.replace('/', '.') + '$*'] }
+    excludedClasses = pitExcludedClasses
     targetTests = ['io.github.foursource.scoreline.*']
-    // Fuzz tests replay saved inputs only; they add nothing to the mutation score but time
-    excludedTestClasses = ['*FuzzTest']
+    // Fuzz tests replay saved inputs only; they add nothing to the mutation score but time.
+    // The excluded main classes are no tests either, and PIT loads every class it searches for tests: one that names
+    // a compileOnly library (YACL), which is missing at test time, would fail to load and stop the run.
+    excludedTestClasses = ['*FuzzTest'] + pitExcludedClasses
     enableDefaultIncrementalAnalysis = false
     outputFormats = ['HTML', 'XML']
     timestampedReports = false

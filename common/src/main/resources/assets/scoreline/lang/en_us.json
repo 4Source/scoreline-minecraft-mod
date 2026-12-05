@@ -1,3 +1,17 @@
 {
-    "scoreline.tablist.more_players": "+%s more"
+    "scoreline.tablist.more_players": "+%s more",
+    "scoreline.settings.title": "Scoreline Settings",
+    "scoreline.settings.category.general": "General",
+    "scoreline.settings.category.server": "Server",
+    "scoreline.settings.choiceWithExample": "%s (%s)",
+    "scoreline.setting.timeFormat": "Time format",
+    "scoreline.setting.timeFormat.description": "How time stats such as the playtime are shown in the player list.",
+    "scoreline.setting.timeFormat.labeled": "Labeled",
+    "scoreline.setting.timeFormat.digital": "Digital",
+    "scoreline.setting.timeFormat.decimal": "Decimal",
+    "scoreline.setting.refreshIntervalMillis": "Refresh interval",
+    "scoreline.setting.refreshIntervalMillis.description": "How often players' stats are refreshed while they hold TAB. A shorter interval shows changes sooner and sends more data. A change reaches every player with Scoreline at once.",
+    "scoreline.setting.budgetCapacity": "Request burst",
+    "scoreline.setting.budgetCapacity.description": "How many requests a player may send in a row, for example when pressing TAB again, before the refresh interval limits them.",
+    "scoreline.unit.milliseconds": "%s ms"
 }

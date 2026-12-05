@@ -17,6 +17,8 @@ import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.util.Util;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.fml.loading.FMLConfig;
@@ -45,11 +47,18 @@ public final class ScorelineNeoForgeClient {
      * Called by NeoForge when it loads the mod on the client.
      *
      * @param modBus the mod's own event bus, for setup events such as registering payload handlers
+     * @param container Scoreline's mod container, for registering the config screen
      */
-    public ScorelineNeoForgeClient(IEventBus modBus) {
+    public ScorelineNeoForgeClient(IEventBus modBus, ModContainer container) {
         settings = ClientSettings.load(FMLPaths.CONFIGDIR.get(), FMLPaths.GAMEDIR.get().resolve(FMLConfig.defaultConfigPath()), ScorelineCommon.LOG::warn);
 
         client = new ScorelineClient(new NeoForgeServerConnection(), StatColumn.FIXED_STAT_IDS);
+
+        // YACL is optional: without it the Config button stays disabled. The JVM loads a class when code first uses it,
+        // so behind this check no class that names YACL's types is loaded in a game without YACL.
+        if (ModList.get().isLoaded(Constants.YACL_MOD_ID)) {
+            NeoForgeConfigScreenRegistration.register(container, settings);
+        }
 
         // The mixin on Hud cannot be handed objects directly, so the view goes through TabViewHook.
         // Installed at client setup: while NeoForge constructs mods, Minecraft.getInstance() is still null.

@@ -7,12 +7,15 @@ sourceSets {
     gametest
     // The client side of the client startup check (scripts/client-check.sh); never packed into the mod jar
     clientcheck
+    // The dev client run's classpath: the mod plus YACL, which the dev server and game tests do not get. No sources.
+    devclient
 }
 
 neoForge {
     version = neoforge_version
     addModdingDependenciesTo sourceSets.gametest
     addModdingDependenciesTo sourceSets.clientcheck
+    addModdingDependenciesTo sourceSets.devclient
 
     // Automatically enable neoforge AccessTransformers if the file exists
     def at = project(':common').file('src/main/resources/META-INF/accesstransformer.cfg')
@@ -25,6 +28,7 @@ neoForge {
         }
         client {
             client()
+            sourceSet = sourceSets.devclient
             def username = providers.gradleProperty('username').orNull
             gameDirectory = this.mkdir(this.file(username ? "runs/clients/client-${username}" : 'runs/clients/client-Dev'))
             if (username) {
@@ -110,11 +114,26 @@ repositories {
 configurations {
     localRuntime
     runtimeClasspath.extendsFrom localRuntime
+    // YACL is a client-only mod: only the client run and the client check get it, so they have the settings screen; the
+    // dev server, game tests and data runs stay without it, as a real dedicated server is. Spark stays out of the client check.
+    yaclRuntime
+    devclientRuntimeClasspath.extendsFrom localRuntime, yaclRuntime
+    clientcheckRuntimeClasspath.extendsFrom yaclRuntime
 }
 
 dependencies {
+    // Optional and client only (neoforge.mods.toml): compiled against, never packed or required.
+    compileOnly("dev.isxander:yet-another-config-lib:${yacl_version}-neoforge") { transitive = false }
+    // Not transitive: YACL's jar carries its libraries inside (META-INF/jarjar), and some of them are not on any
+    // repository this build uses. Set on the dependency, because a configuration's own transitive flag does not
+    // carry over to runtimeClasspath, which extends it.
+    // -Pyacl=false leaves YACL out, to run the game the way a player without YACL has it
+    if (providers.gradleProperty('yacl').orElse('true').get().toBoolean()) {
+        yaclRuntime("dev.isxander:yet-another-config-lib:${yacl_version}-neoforge") { transitive = false }
+    }
     gametestImplementation sourceSets.main.output
     clientcheckImplementation sourceSets.main.output
+    devclientImplementation sourceSets.main.output
     if (spark_curseforge_file_id) {
         localRuntime "curse.maven:spark-361579:${spark_curseforge_file_id}"
     }

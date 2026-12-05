@@ -36,5 +36,13 @@ versionRange = "${minecraft_version_range}"
 ordering = "NONE"
 side = "BOTH"
 
+# Draws the settings screen; without it Scoreline runs from its config files and the Config button stays disabled
+[[dependencies.${mod_id}]]
+modId = "${yacl_mod_id}"
+type = "optional"
+versionRange = "${yacl_version_range}"
+ordering = "NONE"
+side = "CLIENT"
+
 [[mixins]]
 config = "scoreline.mixins.json"
