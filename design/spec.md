@@ -21,11 +21,11 @@ Scoreline is a Minecraft mod that shows player statistics as extra columns in th
 | v0.2 | Protocol | Hello payload, request and response for playtime and deaths; game tests; stored example messages; performance comparison between versions, mutation testing and fuzzing on pull requests; spark for local runs |
 | v0.3 | TAB view | Scoreline's own player list with two fixed columns; logo; client startup check; first CurseForge upload (alpha); docs site with install, download and player page; NeoForge update check |
 | v0.4 | Settings | `ClientSettings` and `ServerSettings`, YACL settings screen, refresh interval and request burst, time format, configuration reference |
-| v0.5 | Stat picker | Native stat picker, all stats selectable, four stat columns, scrolling the TAB list |
+| v0.5 | Stat picker | Native stat picker, all stats selectable, four stat columns, scrolling the TAB list; beta from here on |
 | v0.6 | Stats API | Stat providers, vanilla stats on the same interface, format presets, API jar, developer guide and Javadoc |
 | v0.7 | Snapshot | Shared snapshot, change tracking, debug command |
 | v0.8 | Stat modes | A mode per stat, hide-me and opt-in, join notice, admin docs |
-| v0.9 | Public launch | Fabric build, Modrinth, daily version check, project pages; beta from here on |
+| v0.9 | Public launch | Fabric build, Modrinth, daily version check, project pages |
 | v0.10 | Recording | History engine with all levels and retention; no screen yet |
 | v0.11 | Graph basics | Tile protocol; graph screen with lines, ranges and overview strip |
 | v0.12 | Graph interaction | Selecting players, hover box, prefetching, remembered state |
@@ -46,7 +46,7 @@ v0.1 to v0.9 build the TAB leaderboard for online players in small steps; v0.10 
 - **v0.2 Protocol:** hello payload, request and response. The server answers with playtime and deaths for online players. Each side falls back to vanilla behaviour if the other lacks the mod. From here on, the performance of the new code is compared with the old: allocation on every pull request, time nightly and before each release (see Testing), so later work on larger servers has a baseline to compare with.
 - **v0.3 TAB view:** Scoreline's own player list replaces vanilla's and shows playtime and deaths, in vanilla order. The logo. First alpha upload to CurseForge. Docs site with a download page. NeoForge tells players when a newer version exists (see Update check).
 - **v0.4 Settings:** settings layers, YACL settings screen (optional, client only), server settings for the refresh interval and the request burst, changed live on a game that runs its own server; a choice of time format: labeled, digital or decimal.
-- **v0.5 Stat picker:** up to four columns per player, chosen from all statistics (general, per-item, per-block, per-mob). The TAB list can be scrolled.
+- **v0.5 Stat picker:** up to four columns per player, chosen from all statistics (general, per-item, per-block, per-mob). The TAB list can be scrolled. First beta, so the CurseForge project shows up in search.
 - **v0.6 Stats API:** other mods can add stats; these are selectable like vanilla stats. Format presets with options. Separate API jar.
 - **v0.7 Snapshot:** shared snapshot, change tracking, debug command.
 - **v0.8 Stat modes:** a mode per stat, hide-me and opt-in for players, join notice.
@@ -729,7 +729,7 @@ Everything that decides something is tested by machine; only the thin layer that
 | Client startup check (from v0.3) | The built jar loads in a real client with the right version, and all client hooks attach. It also takes screenshots of the drawing layer (the TAB view with a few players, the TAB view with more players than fit, "+N more" and a scrolling header, the settings screen, later the stat picker and the graph screen) and attaches them to the pull request | A real client on a virtual display, started once and quit; see New Minecraft versions |
 | Client against servers (from v0.3) | The modded client joins a vanilla server and sends no request, and joins a modded server and gets a response | The client startup check, extended to join a local vanilla server, then a local modded server |
 | Manual runs | Speed under load: the load run started by hand, with Java Flight Recorder's method timing read by a person. Storage volume (from v0.10): 50 always-online players for a year on real files, reporting bytes, file counts and the time of writing, packing and deleting | Started by hand when a change makes them worth it; never a gate |
-| Real server | Behaviour with real players over days | The alpha builds on the modpack server, with the debug command for timings |
+| Real server | Behaviour with real players over days | The alpha and beta builds on the modpack server, with the debug command for timings |
 
 A load test that times the whole mod every night was considered and left out; the load run above checks only that every request is answered. Load testing looks for problems that only appear under load ([Jiang and Hassan](https://www.eecs.yorku.ca/~zmjiang/publications/tse2015_jiang.pdf)): wrong results, leaks, broken overload handling, and slowness. The first three are exact and are covered by the unit, game and simulation tests and the load run above. Tick time on shared build machines varies too much to show Scoreline's small share ([Meterstick](https://www.arxiv.org/abs/2112.06963)), so speed under load is checked by hand.
 
@@ -804,7 +804,7 @@ The build-and-test workflow runs them on every change, so a failing test blocks 
 - A release pull request whose checks fail stays open: fixed on its branch, it merges by itself and the release goes on. Closed without merging, it ends the release; deleting its branch lets the same version start again. While a `release/v*` branch exists, the Release workflow refuses to start, so only one release is open at a time. If the Publish workflow fails after the merge, re-running it finishes the release.
 - The version lives in `gradle.properties`; the build writes it into the mod metadata of each loader.
 - A dry-run option shows the next version and changelog without creating anything.
-- v0.1 to v0.8 are published as alpha, v0.9 to v0.14 as beta, and 1.0 onwards as release.
+- v0.1 to v0.4 are published as alpha, v0.5 to v0.14 as beta, and 1.0 onwards as release. CurseForge leaves a project whose files are all alpha out of its search, which suits the builds meant only for the modpack test; from v0.5, when the columns can be chosen, the mod is worth finding.
 - The changelog is generated from commit messages, so commits follow the conventional format (`feat:`, `fix:`, `chore:`).
 - Store uploads use an existing action for mod uploads (for example `mc-publish`); its support for 26.x must be checked first. API tokens are stored as repository secrets.
 - Jar names follow `scoreline-<mod version>+<Minecraft version>-<loader>.jar`.
@@ -897,7 +897,7 @@ The project title carries the search words, and the mod ID stays short.
 
 Licence: MIT for the mod and the API jar.
 
-The CurseForge project is created during v0.3, so the mod can be used in a CurseForge modpack and tested on a real server early. New projects and files pass CurseForge's review before they appear, so a few days should be allowed for the first upload. Until v0.9 the project page states clearly that the mod is in early testing.
+The CurseForge project is created during v0.3, so the mod can be used in a CurseForge modpack and tested on a real server early. New projects and files pass CurseForge's review before they appear, so a few days should be allowed for the first upload. Until v0.9 the project page states clearly that the mod is in early testing, also while it is a beta.
 
 - Publish on CurseForge and Modrinth with the same name and summary.
 - Choose fitting categories (utility, server utility, multiplayer or social).
