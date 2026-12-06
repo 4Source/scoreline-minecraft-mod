@@ -67,9 +67,15 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  - Download: download.md
+  - Install: install.md
+  - Config files: config-files.md
+  - Common issues: common-issues.md
+  - Features:
+      - The TAB list: features/tab-list.md
   - Players:
-      - Download: download.md
-      - Install: players/install.md
-      - The TAB list: players/tab-view.md
+      - Configuration: players/configuration.md
+  - Server admins:
+      - Configuration: admins/configuration.md
   - Release information:
       - Changelog: changelog.md
