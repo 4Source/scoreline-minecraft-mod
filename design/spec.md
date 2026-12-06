@@ -24,7 +24,7 @@ Scoreline is a Minecraft mod that shows player statistics as extra columns in th
 | v0.5 | Stat picker | Native stat picker, all stats selectable, four stat columns, scrolling the TAB list; beta from here on |
 | v0.6 | Stats API | Stat providers, vanilla stats on the same interface, format presets, API jar, developer guide and Javadoc |
 | v0.7 | Snapshot | Shared snapshot, change tracking, debug command |
-| v0.8 | Stat modes | A mode per stat, hide-me and opt-in, join notice, admin docs |
+| v0.8 | Stat modes | A mode per stat, hide-me and opt-in, join notice, server settings for operators, admin docs |
 | v0.9 | Public launch | Fabric build, Modrinth, daily version check, project pages |
 | v0.10 | Recording | History engine with all levels and retention; no screen yet |
 | v0.11 | Graph basics | Tile protocol; graph screen with lines, ranges and overview strip |
@@ -49,7 +49,7 @@ v0.1 to v0.9 build the TAB leaderboard for online players in small steps; v0.10 
 - **v0.5 Stat picker:** up to four columns per player, chosen from all statistics (general, per-item, per-block, per-mob). The TAB list can be scrolled. First beta, so the CurseForge project shows up in search.
 - **v0.6 Stats API:** other mods can add stats; these are selectable like vanilla stats. Format presets with options. Separate API jar.
 - **v0.7 Snapshot:** shared snapshot, change tracking, debug command.
-- **v0.8 Stat modes:** a mode per stat, hide-me and opt-in for players, join notice.
+- **v0.8 Stat modes:** a mode per stat, hide-me and opt-in for players, join notice. Operators of a dedicated server change the server settings while it runs, in the settings screen or by command, with a permission per setting that permission mods can grant or deny.
 - **v0.9 Public launch:** Fabric build, publishing to Modrinth as well, daily version check, project pages.
 
 **v0.10 to v1.0: history and graphs**
@@ -188,9 +188,11 @@ Only the server announces its protocol version; the server never learns the clie
 | v0.5 | Unchanged | The player's chosen stat IDs |
 | v0.6 | Definitions of API stats | Unchanged |
 | v0.7 | Unchanged | Unchanged; answers come from the shared snapshot |
-| v0.8 | Stat modes, so the client offers only visible stats | Unchanged |
+| v0.8 | Stat modes, so the client offers only visible stats; sent again when they change | Unchanged |
 
 The request and response formats are the same from v0.2 on, and the hello payload starts with a protocol version, so later versions extend the protocol without breaking older clients (see Mixed mod versions).
+
+v0.8 adds payloads for reading and changing the server settings (see Operators and permissions). The client sends a request (which settings it may change, or a change), and the server answers only that client, so the server still sends nothing unasked except the hello. They raise the protocol version.
 
 A vanilla stat's ID is Minecraft's own stat name, the one scoreboard objectives use: for example `minecraft.custom:minecraft.play_time` or `minecraft.mined:minecraft.diamond_ore`. `minecraft:play_time` alone is not unique, because it only names the value inside the stat type `minecraft:custom`. API stats use IDs such as `questmod:quests_completed`.
 
@@ -209,15 +211,24 @@ The screen has one tab per area, and shows a tab only once it holds a setting:
 | Tab | Since | Holds |
 | --- | --- | --- |
 | General | v0.4 | The time format and other settings of the whole mod |
-| Server | v0.4 | The server settings, on a game that runs its own server (see below); later perhaps for operators of a dedicated server |
+| Server | v0.4 | The server settings: on a game that runs its own server; from v0.8 every setting the server lets the player change (see below) |
 | Player list | v0.5 | The stat columns |
 | Graph | v0.11 | The graph screen's settings, such as the tile cache size |
 
 **Changing server settings while the server runs**
 
-- On a game that runs its own server (singleplayer, or the host of a LAN world), the settings screen also shows the server settings. A change takes effect at once and is saved; if the file cannot be written, the change is not applied, the old value stays and the log names the file; after a change of the refresh interval, the server sends every player with Scoreline a new hello with it (see Mixed mod versions), so LAN guests get it too. The request burst is not in the hello, so its change sends nothing.
-- A dedicated server reads `config/scoreline-server.json` when it starts. There is no settings screen for operators: it would need new payloads for reading and changing the server's settings, and a permission check, while most mods offer none either. It may come after v0.8, when there is more than one server setting to change.
-- Players on someone else's server, LAN guests included, see only their own client settings.
+- From v0.4 to v0.7, on a game that runs its own server (singleplayer, or the host of a LAN world), the settings screen also shows the server settings. A change takes effect at once and is saved; if the file cannot be written, the change is not applied, the old value stays and the log names the file; after a change of the refresh interval, the server sends every player with Scoreline a new hello with it (see Mixed mod versions), so LAN guests get it too. The request burst is not in the hello, so its change sends nothing.
+- Until v0.8, a dedicated server reads `config/scoreline-server.json` when it starts, and players on someone else's server, LAN guests included, see only their own client settings.
+
+**Operators and permissions (v0.8)**
+
+From v0.8 the server settings can be changed on any server while it runs, by every player the server allows, in the settings screen or by command. Both ways go through the same check on the server.
+
+- **A permission per setting:** each server setting has its own permission, and the server checks it for every change, whichever way the change comes in. Without a permission mod, operators (permission level 2) have it, and so does the owner of a singleplayer or LAN game, also with cheats off. A permission mod can grant or deny each one separately; on NeoForge this goes through NeoForge's permission API.
+- **Command:** `/scoreline settings get <key>` and `/scoreline settings set <key> <value>`. The keys and allowed values are those of the setting definitions, so the configuration reference also documents the command. Minecraft sends each player only the commands they may use, so a player without any of the permissions does not see it.
+- **Settings screen:** when the screen opens in a world whose server announces this feature in its protocol version, the client asks for the server settings. The server answers with the settings this player may change and their current values; the Server tab shows exactly those, and without an answer there is no Server tab. The host of a singleplayer or LAN game uses the same way, which replaces the one from v0.4.
+- **A change:** the server checks the permission and the allowed values, applies the change, saves it and answers with the result. If the change is refused or the file cannot be written, the old value stays, and the screen shows the reason and puts the old value back. A change of the refresh interval or of the stat modes sends every player with Scoreline a new hello, as in v0.4.
+- **Log:** the server logs every change with the player's name, the key, and the old and new value.
 
 **Client settings**
 
@@ -875,7 +886,7 @@ A page's address does not follow its section: the pages without a section and th
 | v0.4 | Client and server configuration; the shared pages move to the site's root and the TAB list under Features |
 | v0.5 | Choosing columns with the stat picker |
 | v0.6 | Developer guide and Javadoc |
-| v0.8 | Stat modes and commands |
+| v0.8 | Stat modes, commands, and the permissions for changing server settings |
 | v0.9 | Polish pass for the public launch |
 | v0.10 | Storage and retention |
 | v0.11, v0.12 | Graph screen guide |
@@ -944,6 +955,7 @@ No design question is open. The other points can only be answered while building
 - [x] Whether the hello should carry the refresh interval in milliseconds (decided for v0.4): yes, as a field appended to the hello (protocol version 2), so the settings, the budget and the client all use milliseconds and intervals below a second are possible. The seconds stay for clients before v0.4, which sends the interval twice. With v1.0 the seconds go: the channel version goes to `"2"` and the hello loses its seconds field (see Two version numbers). Clients before v1.0 are then refused by a v1.0 server and the other way round; mixing versions is not guaranteed before v1.0.
 - [ ] `ServiceLoader` registration across separate mods on NeoForge and Fabric, with a small test mod (v0.6).
 - [ ] The hook for stat changes in 26.3 and its mapping names (v0.7).
+- [ ] The permission check on Fabric (v0.9). Fabric has no built-in permission API; the common choice is lucko's `fabric-permissions-api`, a separate dependency. Without it, the defaults (operators and the owner) apply.
 - [ ] Storage estimates against real data, including the cost of the start values (v0.10).
 - [ ] The wording of the OpenTelemetry data model on resets, unknown start times and gaps, and that Gorilla stores a block's first value in full, before the spec cites them as fact (v0.10).
 
