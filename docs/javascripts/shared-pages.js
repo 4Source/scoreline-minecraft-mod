@@ -68,13 +68,13 @@
 
   // Scrolls to the address's anchor again, which the browser found in the built article. An anchor that is a Scoreline
   // version, as the download page links it (changelog/#0.3.0), opens that version's entry; the changelog without an
-  // anchor opens at the visited version's newest entry
+  // anchor opens at the visited version's newest entry. dev and an unknown version have no entry: only the anchor counts
   function scrollToEntry(entry, page) {
     let target = null;
     if (location.hash) {
       const anchor = decodeURIComponent(location.hash.slice(1));
       target = document.getElementById(anchor) || findEntry(anchor + ' ');
-    } else if (page.startsWith('changelog/')) {
+    } else if (entry && page.startsWith('changelog/')) {
       target = findEntry(entry.version + '.');
     }
     if (target && target.id) {
@@ -104,9 +104,7 @@
         console.warn('Scoreline docs: update.json could not be loaded', error);
       }
     }
-    if (entry) {
-      scrollToEntry(entry, page);
-    }
+    scrollToEntry(entry, page);
   }
 
   document.addEventListener('DOMContentLoaded', () => {
