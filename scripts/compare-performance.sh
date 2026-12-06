@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 
 # Compares the performance of the current checkout with a baseline.
-# Usage: scripts/compare-performance.sh [--allocation-only] [--accepted <file>] <baseline ref>
+# Usage: scripts/compare-performance.sh [--allocation-only] [--accepted <file>] [--round <n>] <baseline ref>
+#        scripts/compare-performance.sh --compare-only [--accepted <file>]
 #   <baseline ref>      a tag, branch or commit; HEAD gives an A/A run
 #   --allocation-only   pull request mode: 1 round (ROUNDS overrides), short JMH settings, only allocation compared;
 #                       an allocation regression is measured once more and fails only if it repeats
 #   --accepted <file>   release mode: regressions listed there (key, tab, reason) are reported as ACCEPTED
 # Without --allocation-only: 5 rounds (ROUNDS overrides), 2 forks, time and allocation compared (nightly, release).
+#   --round <n>         measures only round <n> and compares nothing, so the rounds can run as parallel jobs
+#   --compare-only      builds and measures nothing; compares the rounds already in build/perf/{baseline,new}
 # PERF_STALL_SECONDS (default 300): a benchmark run that prints nothing for that long counts as hung and fails.
 #
 # Builds the baseline in a git worktree under build/perf/baseline-src and measures both versions with the same ruler:
@@ -21,27 +24,54 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 usage() {
-    echo "usage: $0 [--allocation-only] [--accepted <file>] <baseline ref>" >&2
+    echo "usage: $0 [--allocation-only] [--accepted <file>] [--round <n>] <baseline ref>" >&2
+    echo "       $0 --compare-only [--accepted <file>]" >&2
     exit 2
 }
 
 allocationOnly=false
 accepted=""
-while [ $# -gt 1 ]; do
+onlyRound=""
+compareOnly=false
+positional=()
+while [ $# -gt 0 ]; do
     case "$1" in
         --allocation-only)
             allocationOnly=true
             shift
             ;;
         --accepted)
+            [ $# -ge 2 ] || usage
             accepted=$2
             shift 2
             ;;
-        *) usage ;;
+        --round)
+            if [ $# -lt 2 ] || ! [[ $2 =~ ^[1-9][0-9]*$ ]]; then
+                usage
+            fi
+            onlyRound=$2
+            shift 2
+            ;;
+        --compare-only)
+            compareOnly=true
+            shift
+            ;;
+        -*) usage ;;
+        *)
+            positional+=("$1")
+            shift
+            ;;
     esac
 done
-[ $# -eq 1 ] || usage
-ref=$1
+if $compareOnly; then
+    # Without a ref; and without --allocation-only, whose recheck needs the jars that this mode does not build
+    if [ ${#positional[@]} -ne 0 ] || [ -n "$onlyRound" ] || $allocationOnly; then
+        usage
+    fi
+else
+    [ ${#positional[@]} -eq 1 ] || usage
+    ref=${positional[0]}
+fi
 
 # JMH settings per mode; given on the command line, so both versions run alike whatever their build files say
 if $allocationOnly; then
@@ -57,8 +87,34 @@ stallSeconds=${PERF_STALL_SECONDS:-300}
 
 perf=build/perf
 baselineSrc=$perf/baseline-src
+# Exists when each version ran its own benchmarks, so that --compare-only knows it from the round jobs
+fallbackMarker=$perf/fallback
 # A pattern, expanded later in buildJar
 jarGlob='common/build/libs/*-jmh.jar'
+
+# Runs the comparison with the extra arguments given; prints the table into comparison.md and stdout.
+# -q: only the table reaches stdout. Through Gradle both failure codes become 1; the message tells them apart.
+compare() {
+    local status=0
+    local compareArgs=(--regressions "$perf/regressions.txt")
+    $allocationOnly && compareArgs+=(--allocation-only)
+    $fallback && compareArgs+=(--fallback)
+    [ -n "$accepted" ] && compareArgs+=(--accepted "$accepted")
+    ./gradlew -q :tools:comparePerformance --args="${compareArgs[*]} $* $perf/baseline $perf/new" > "$perf/comparison.md" || status=$?
+    cat "$perf/comparison.md"
+    return "$status"
+}
+
+# The rounds were measured by --round runs, whose results were put together into build/perf
+if $compareOnly; then
+    rm -f -- "$perf/comparison.md" "$perf/regressions.txt"
+    # A version without any round has no folder; PerfCompareMain reads that as no results
+    mkdir -p "$perf/baseline" "$perf/new"
+    fallback=false
+    [ -e "$fallbackMarker" ] && fallback=true
+    compare
+    exit
+fi
 
 # Resolve the ref now, so a typo fails before anything is built
 if ! baselineCommit=$(git rev-parse --verify --quiet "$ref^{commit}"); then
@@ -80,7 +136,7 @@ removeWorktree() {
 
 # Start from empty result folders, so results of an earlier run can never be compared
 removeWorktree
-rm -rf -- "$perf/baseline" "$perf/new" "$perf/recheck" "$perf/comparison.md" "$perf/regressions.txt"
+rm -rf -- "$perf/baseline" "$perf/new" "$perf/recheck" "$perf/comparison.md" "$perf/regressions.txt" "$fallbackMarker"
 mkdir -p "$perf/baseline" "$perf/new" "$perf/jmh-workdir"
 
 trap removeWorktree EXIT
@@ -117,6 +173,7 @@ if [ -d "$baselineSrc/common/src/jmh" ]; then
         rm -rf -- "$baselineSrc/common/src/jmh"
         git -C "$baselineSrc" checkout -- common/src/jmh
         fallback=true
+        echo "Each version ran its own benchmarks" > "$fallbackMarker"
         baselineJar=$(buildJar "$baselineSrc") || {
             echo "Performance comparison failed: the baseline's own benchmarks do not build"
             exit 1
@@ -171,7 +228,9 @@ runJar() {
 }
 
 # Alternate baseline and new code in every round, so drift of the machine spreads over both
-for round in $(seq 1 "$rounds"); do
+roundNumbers=$(seq 1 "$rounds")
+[ -z "$onlyRound" ] || roundNumbers=$onlyRound
+for round in $roundNumbers; do
     echo "Round $round of $rounds"
     if $baselineHasBenchmarks; then
         runJar "$baselineJar" "$perf/baseline/round-$round"
@@ -179,19 +238,8 @@ for round in $(seq 1 "$rounds"); do
     runJar "$newJar" "$perf/new/round-$round"
 done
 
-compareArgs=(--regressions "$perf/regressions.txt")
-$allocationOnly && compareArgs+=(--allocation-only)
-$fallback && compareArgs+=(--fallback)
-[ -n "$accepted" ] && compareArgs+=(--accepted "$accepted")
-
-# Runs the comparison with the extra arguments given; prints the table into comparison.md and stdout.
-# -q: only the table reaches stdout. Through Gradle both failure codes become 1; the message tells them apart.
-compare() {
-    local status=0
-    ./gradlew -q :tools:comparePerformance --args="${compareArgs[*]} $* $perf/baseline $perf/new" > "$perf/comparison.md" || status=$?
-    cat "$perf/comparison.md"
-    return "$status"
-}
+# One of several parallel round jobs: a later --compare-only compares them all
+[ -z "$onlyRound" ] || exit 0
 
 status=0
 compare || status=$?

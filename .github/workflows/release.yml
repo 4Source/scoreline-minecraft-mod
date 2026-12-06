@@ -156,10 +156,66 @@ jobs:
 
   # The thorough checks against the previous release, before anything is created; in a dry run too. Parallel jobs, so
   # each fails on its own and the slowest one, the performance comparison, sets the time.
-  checks-performance:
+  # One job per round of the performance comparison, each measuring the previous release and the new code on its own
+  # machine, so the time grows with the benchmarks of one round; checks-performance compares the rounds.
+  checks-performance-round:
     needs: version
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    # TIME_LIMIT_MINUTES below is the same number: timeout-minutes cannot read env
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        round: [1, 2, 3, 4, 5]
+    env:
+      ROUND: ${{ matrix.round }}
+      TIME_LIMIT_MINUTES: 60
+      ORG_GRADLE_PROJECT_spark_curseforge_file_id: ""
+    steps:
+      - name: Note the start of the round
+        run: echo "ROUND_START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out with full history and all tags
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Measure one round against the previous release
+        run: |
+          previous=$(git tag --list 'v*' --sort=-version:refname | head -n 1)
+          scripts/compare-performance.sh --round "$ROUND" "$previous"
+
+      - name: Upload the round
+        # Also after a time limit, so a hung round leaves its logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-performance-round-${{ matrix.round }}
+          path: |
+            build/perf
+            !build/perf/baseline-src/**
+          if-no-files-found: ignore
+
+      - name: Warn when the round comes close to its time limit
+        if: always()
+        run: |
+          usedMinutes=$(( ($(date +%s) - ROUND_START) / 60 ))
+          if [ $(( usedMinutes * 4 )) -ge $(( TIME_LIMIT_MINUTES * 3 )) ]; then
+            echo "::warning title=Performance round close to its time limit::Round $ROUND took $usedMinutes of $TIME_LIMIT_MINUTES minutes; raise timeout-minutes and TIME_LIMIT_MINUTES of ${{ github.job }}"
+          fi
+
+  checks-performance:
+    needs: [version, checks-performance-round]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       ORG_GRADLE_PROJECT_spark_curseforge_file_id: ""
     steps:
@@ -177,6 +233,14 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      # The rounds' folders are named after their round, so they do not overwrite each other
+      - name: Download the rounds
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-performance-round-*
+          merge-multiple: true
+          path: build/perf
+
       - name: Compare with the previous release
         run: |
           previous=$(git tag --list 'v*' --sort=-version:refname | head -n 1)
@@ -184,21 +248,20 @@ jobs:
           if ! git cat-file -e "$previous:common/src/jmh" 2> /dev/null; then
             export ALLOW_NO_BASELINE=1
           fi
-          scripts/compare-performance.sh --accepted perf-accepted.txt "$previous"
+          scripts/compare-performance.sh --compare-only --accepted perf-accepted.txt
 
       - name: Write the comparison into the job summary
         if: always()
         run: cat build/perf/comparison.md >> "$GITHUB_STEP_SUMMARY" 2> /dev/null || true
 
       - name: Upload the results
-        # Also after a time limit, so a hung check leaves its logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: release-performance
           path: |
-            build/perf
-            !build/perf/baseline-src/**
+            build/perf/comparison.md
+            build/perf/regressions.txt
           if-no-files-found: ignore
 
   checks-mutation-fuzzing:

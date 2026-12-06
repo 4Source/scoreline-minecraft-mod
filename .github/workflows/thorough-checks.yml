@@ -265,11 +265,67 @@ jobs:
           echo "ref=${INPUT:-${last:-HEAD~1}}" >> "$GITHUB_OUTPUT"
           echo "run=true" >> "$GITHUB_OUTPUT"
 
-  nightly-performance:
+  # One job per round of the performance comparison, each measuring the baseline and master on its own machine, so the
+  # time grows with the benchmarks of one round; nightly-performance compares the rounds
+  nightly-performance-round:
     needs: nightly-baseline
     if: ${{ needs.nightly-baseline.outputs.run == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    # TIME_LIMIT_MINUTES below is the same number: timeout-minutes cannot read env
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        round: [1, 2, 3, 4, 5]
+    env:
+      ROUND: ${{ matrix.round }}
+      TIME_LIMIT_MINUTES: 60
+    steps:
+      - name: Note the start of the round
+        run: echo "ROUND_START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out with full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Measure one round of time and allocation
+        env:
+          BASE: ${{ needs.nightly-baseline.outputs.ref }}
+        run: scripts/compare-performance.sh --round "$ROUND" "$BASE"
+
+      - name: Upload the round
+        # Also after a time limit, so a hung round leaves its logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-performance-round-${{ matrix.round }}
+          path: |
+            build/perf
+            !build/perf/baseline-src/**
+          if-no-files-found: ignore
+
+      - name: Warn when the round comes close to its time limit
+        if: always()
+        run: |
+          usedMinutes=$(( ($(date +%s) - ROUND_START) / 60 ))
+          if [ $(( usedMinutes * 4 )) -ge $(( TIME_LIMIT_MINUTES * 3 )) ]; then
+            echo "::warning title=Performance round close to its time limit::Round $ROUND took $usedMinutes of $TIME_LIMIT_MINUTES minutes; raise timeout-minutes and TIME_LIMIT_MINUTES of ${{ github.job }}"
+          fi
+
+  nightly-performance:
+    needs: [nightly-baseline, nightly-performance-round]
+    if: ${{ needs.nightly-baseline.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Check out with full history
         uses: actions/checkout@v7
@@ -285,6 +341,14 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      # The rounds' folders are named after their round, so they do not overwrite each other
+      - name: Download the rounds
+        uses: actions/download-artifact@v8
+        with:
+          pattern: nightly-performance-round-*
+          merge-multiple: true
+          path: build/perf
+
       - name: Compare time and allocation
         env:
           BASE: ${{ needs.nightly-baseline.outputs.ref }}
@@ -292,21 +356,20 @@ jobs:
           if ! git cat-file -e "$BASE:common/src/jmh" 2> /dev/null; then
             export ALLOW_NO_BASELINE=1
           fi
-          scripts/compare-performance.sh --accepted perf-accepted.txt "$BASE"
+          scripts/compare-performance.sh --compare-only --accepted perf-accepted.txt
 
       - name: Write the table into the job summary
         if: always()
         run: cat build/perf/comparison.md >> "$GITHUB_STEP_SUMMARY" 2> /dev/null || echo "No comparison was written" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the results
-        # Also after a time limit, so a hung check leaves its logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: nightly-performance
           path: |
-            build/perf
-            !build/perf/baseline-src/**
+            build/perf/comparison.md
+            build/perf/regressions.txt
           if-no-files-found: ignore
 
   nightly-smoke-load:
@@ -386,7 +449,7 @@ jobs:
 
   # Runs after the checks whatever their result: a check that failed or ran into its time limit opens an issue
   nightly-report:
-    needs: [nightly-baseline, nightly-performance, nightly-smoke-load, nightly-client]
+    needs: [nightly-baseline, nightly-performance-round, nightly-performance, nightly-smoke-load, nightly-client]
     if: ${{ always() && needs.nightly-baseline.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -415,6 +478,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ needs.nightly-baseline.outputs.ref }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PERFORMANCE_ROUNDS: ${{ needs.nightly-performance-round.result }}
           PERFORMANCE: ${{ needs.nightly-performance.result }}
           SMOKE_LOAD: ${{ needs.nightly-smoke-load.result }}
           CLIENT: ${{ needs.nightly-client.result }}
@@ -422,7 +486,7 @@ jobs:
           # Without the load run's recording the artifact holds the log at its root
           smokeLog=$(find results/nightly-smoke-load -name console.log 2> /dev/null | head -n 1)
           {
-            echo "The nightly checks of $GITHUB_SHA failed: performance comparison $PERFORMANCE, smoke test and load run $SMOKE_LOAD, client startup check $CLIENT."
+            echo "The nightly checks of $GITHUB_SHA failed: performance rounds $PERFORMANCE_ROUNDS, performance comparison $PERFORMANCE, smoke test and load run $SMOKE_LOAD, client startup check $CLIENT."
             echo
             echo "Run: $RUN_URL"
             echo
