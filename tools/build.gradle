@@ -59,7 +59,7 @@ tasks.named('test') {
 // Coverage gate: 100% of lines and branches, in total and for each class. Only the launchers are left out: each only
 // calls System.exit with its tool's result, which a unit test cannot run.
 def launchers = ['**/PerfCompareLauncher.class', '**/NextVersionLauncher.class', '**/LogoExportLauncher.class', '**/UpdateJsonLauncher.class',
-                 '**/ConfigurationReferenceLauncher.class']
+                 '**/ConfigurationReferenceLauncher.class', '**/DocsVersionsLauncher.class']
 def measured = files(sourceSets.main.output.classesDirs, sourceSets.configReference.output.classesDirs).asFileTree.matching { exclude launchers }
 
 tasks.named('jacocoTestReport') {
@@ -122,6 +122,17 @@ tasks.register('updateJson', JavaExec) {
     workingDir = rootProject.projectDir
 }
 
+// Decides the mike commands of a release's docs deploy: docs.yml runs it when a release is published, release.yml's dry
+// run to show them. Arguments with --args: <mike list --json file> <release version> changed|unchanged <output file>;
+// paths are relative to the root.
+tasks.register('docsVersions', JavaExec) {
+    description = "Writes the mike commands that publish a release's docs."
+    group = 'release'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.foursource.scoreline.tools.release.DocsVersionsLauncher'
+    workingDir = rootProject.projectDir
+}
+
 // Fills the generated blocks of the two configuration pages from the setting definitions and en_us.json. Run it after
 // changing a setting; it fails, naming each block, when a setting has no block or a block names no setting.
 tasks.register('generateConfigReference', JavaExec) {
@@ -141,7 +152,7 @@ pitest {
     mainSourceSets = [sourceSets.main, sourceSets.configReference]
     jvmArgs = configReferenceFiles.collect { name, file -> "-D${name}=${file.absolutePath}".toString() }
     targetClasses = ['io.github.foursource.scoreline.tools.*']
-    excludedClasses = ['io.github.foursource.scoreline.tools.perf.PerfCompareLauncher', 'io.github.foursource.scoreline.tools.release.NextVersionLauncher', 'io.github.foursource.scoreline.tools.release.LogoExportLauncher', 'io.github.foursource.scoreline.tools.release.UpdateJsonLauncher', 'io.github.foursource.scoreline.tools.docs.ConfigurationReferenceLauncher']
+    excludedClasses = ['io.github.foursource.scoreline.tools.perf.PerfCompareLauncher', 'io.github.foursource.scoreline.tools.release.NextVersionLauncher', 'io.github.foursource.scoreline.tools.release.LogoExportLauncher', 'io.github.foursource.scoreline.tools.release.UpdateJsonLauncher', 'io.github.foursource.scoreline.tools.docs.ConfigurationReferenceLauncher', 'io.github.foursource.scoreline.tools.release.DocsVersionsLauncher']
     targetTests = ['io.github.foursource.scoreline.tools.*']
     enableDefaultIncrementalAnalysis = false
     outputFormats = ['HTML', 'XML']
