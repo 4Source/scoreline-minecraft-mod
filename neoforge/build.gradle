@@ -222,13 +222,15 @@ tasks.named('runGameTestServer') {
 }
 
 // Jar check: opens the built jar and fails, naming what it found, unless the metadata carries the version
-// from gradle.properties and no unfilled placeholder, every service registration names a class in the jar, and no
-// game-test, client-check or spark class is packed. Seconds, without starting Minecraft; the smoke test then starts the jar.
+// from gradle.properties and no unfilled placeholder, every service registration names a class in the jar, no
+// game-test, client-check, spark or YACL class (nor a YACL jar inside) is packed, and YACL is an optional dependency.
+// Seconds, without starting Minecraft; the smoke test then starts the jar.
 def checkJar = tasks.register('checkJar') {
     description = 'Checks the contents of the built mod jar.'
     group = 'verification'
     def jarFile = tasks.named('jar').flatMap { it.archiveFile }
     def expectedVersion = project.version.toString()
+    def yaclModId = project.yacl_mod_id
     inputs.file(jarFile)
     doLast {
         def problems = []
@@ -257,9 +259,19 @@ def checkJar = tasks.register('checkJar') {
                     }
                 }
             }
-            def forbidden = ['io/github/foursource/scoreline/gametest/', 'io/github/foursource/scoreline/clientcheck/', 'me/lucko/']
+            def forbidden = ['io/github/foursource/scoreline/gametest/', 'io/github/foursource/scoreline/clientcheck/', 'me/lucko/', 'dev/isxander/']
             names.findAll { name -> forbidden.any { name.startsWith(it) } }.each {
                 problems << "${it} must not be in the mod jar"
+            }
+            // YACL is an optional dependency the player installs, never packed inside (Jar-in-Jar)
+            names.findAll { it.startsWith('META-INF/jarjar/') && it.contains('yet-another-config-lib') }.each {
+                problems << "${it}: YACL must not be packed into the mod jar"
+            }
+            if (toml != null) {
+                def dependencies = zip.getInputStream(toml).getText('UTF-8').split(/(?m)^\[\[/).findAll { it.startsWith('dependencies.') }
+                if (!dependencies.any { it.contains("modId = \"${yaclModId}\"") && it.contains('type = "optional"') }) {
+                    problems << "META-INF/neoforge.mods.toml lacks the optional dependency on YACL (${yaclModId})"
+                }
             }
         }
         if (!problems.isEmpty()) {

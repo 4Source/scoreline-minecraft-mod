@@ -219,3 +219,6 @@ jobs:
           java: 25
           # Optional on either side: mc-publish tags the file with CurseForge's environments Client and Server
           environment: client? | server?
+          # YACL draws the settings screen; optional, so the file page lists it as an optional relation. The
+          # CurseForge slug is given, since mc-publish would otherwise look up YACL's mod ID there
+          dependencies: yet_another_config_lib_v3(optional){curseforge:yacl}
