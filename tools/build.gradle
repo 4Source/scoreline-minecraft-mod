@@ -1,4 +1,6 @@
-// Development tools: the performance comparison, the release version, the logo export and update.json. Plain Java, no Minecraft, no ModDevGradle.
+// Development tools: the performance comparison, the release version, the logo export, update.json and the configuration reference.
+// Plain Java, no Minecraft, no ModDevGradle. Only the source set configReference uses the mod's code: common's compiled settings
+// classes, which are plain Java; main uses nothing of the mod, so the release jobs' tasks never compile common.
 // Deliberately without the multiloader-* plugins: they would treat this module as part of the mod.
 // They decide whether a pull request or a release fails, so their coverage gate is stricter than common's.
 plugins {
@@ -16,25 +18,49 @@ repositories {
     mavenCentral()
 }
 
+sourceSets {
+    // The configuration reference's generator, apart from main: it needs common's classes, and compiling common needs the
+    // Minecraft setup, which updateJson in the docs and release jobs should not wait for
+    configReference
+}
+
 dependencies {
+    configReferenceImplementation(project(path: ':common', configuration: 'commonClasses'))
+    configReferenceImplementation(libs.gson)
     implementation(libs.gson)
     implementation(libs.batik.transcoder)
     implementation(libs.batik.codec)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
+    // The generator's tests run with the others in :tools:test
+    testImplementation(sourceSets.configReference.output)
+    testImplementation(project(path: ':common', configuration: 'commonClasses'))
 }
+
+// The configuration pages and the texts they are generated from, which ConfigurationReferenceTest compares; the test task
+// and PIT pass them as system properties
+def configReferenceFiles = [
+    'scoreline.clientConfigReference': rootProject.file('docs/players/configuration.md'),
+    'scoreline.serverConfigReference': rootProject.file('docs/admins/configuration.md'),
+    'scoreline.langFile': rootProject.file('common/src/main/resources/assets/scoreline/lang/en_us.json'),
+]
 
 tasks.named('test') {
     useJUnitPlatform()
     // Batik draws with AWT; the Linux build machine has no display
     systemProperty 'java.awt.headless', 'true'
+    // Declared as inputs, so a hand edit of a page or the texts reruns the test that compares them instead of leaving the
+    // test task up to date
+    inputs.files(configReferenceFiles.values()).withPropertyName('configReferenceFiles')
+    configReferenceFiles.each { name, file -> systemProperty name, file.absolutePath }
 }
 
 // Coverage gate: 100% of lines and branches, in total and for each class. Only the launchers are left out: each only
 // calls System.exit with its tool's result, which a unit test cannot run.
-def launchers = ['**/PerfCompareLauncher.class', '**/NextVersionLauncher.class', '**/LogoExportLauncher.class', '**/UpdateJsonLauncher.class']
-def measured = files(sourceSets.main.output.classesDirs).asFileTree.matching { exclude launchers }
+def launchers = ['**/PerfCompareLauncher.class', '**/NextVersionLauncher.class', '**/LogoExportLauncher.class', '**/UpdateJsonLauncher.class',
+                 '**/ConfigurationReferenceLauncher.class']
+def measured = files(sourceSets.main.output.classesDirs, sourceSets.configReference.output.classesDirs).asFileTree.matching { exclude launchers }
 
 tasks.named('jacocoTestReport') {
     classDirectories.setFrom(measured)
@@ -96,13 +122,26 @@ tasks.register('updateJson', JavaExec) {
     workingDir = rootProject.projectDir
 }
 
+// Fills the generated blocks of the two configuration pages from the setting definitions and en_us.json. Run it after
+// changing a setting; it fails, naming each block, when a setting has no block or a block names no setting.
+tasks.register('generateConfigReference', JavaExec) {
+    description = 'Fills the generated blocks of docs/players/configuration.md and docs/admins/configuration.md.'
+    group = 'documentation'
+    classpath = sourceSets.configReference.runtimeClasspath
+    mainClass = 'io.github.foursource.scoreline.tools.docs.ConfigurationReferenceLauncher'
+    workingDir = rootProject.projectDir
+    args('docs/players/configuration.md', 'docs/admins/configuration.md', 'common/src/main/resources/assets/scoreline/lang/en_us.json')
+}
+
 // Mutation testing, like common's: tools decides whether a pull request or a release fails, and its limits are exactly
 // the < against <= bugs mutation testing finds. The launchers are left out, as in the coverage gate.
 pitest {
     pitestVersion = libs.versions.pitest.core.get()
     junit5PluginVersion = libs.versions.pitest.junit5.get()
+    mainSourceSets = [sourceSets.main, sourceSets.configReference]
+    jvmArgs = configReferenceFiles.collect { name, file -> "-D${name}=${file.absolutePath}".toString() }
     targetClasses = ['io.github.foursource.scoreline.tools.*']
-    excludedClasses = ['io.github.foursource.scoreline.tools.perf.PerfCompareLauncher', 'io.github.foursource.scoreline.tools.release.NextVersionLauncher', 'io.github.foursource.scoreline.tools.release.LogoExportLauncher', 'io.github.foursource.scoreline.tools.release.UpdateJsonLauncher']
+    excludedClasses = ['io.github.foursource.scoreline.tools.perf.PerfCompareLauncher', 'io.github.foursource.scoreline.tools.release.NextVersionLauncher', 'io.github.foursource.scoreline.tools.release.LogoExportLauncher', 'io.github.foursource.scoreline.tools.release.UpdateJsonLauncher', 'io.github.foursource.scoreline.tools.docs.ConfigurationReferenceLauncher']
     targetTests = ['io.github.foursource.scoreline.tools.*']
     enableDefaultIncrementalAnalysis = false
     outputFormats = ['HTML', 'XML']

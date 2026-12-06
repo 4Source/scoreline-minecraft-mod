@@ -44,11 +44,19 @@ configurations {
         canBeResolved = false
         canBeConsumed = true
     }
+    // The compiled classes alone, without common's dependencies, so no Minecraft reaches the consumer: tools' configuration
+    // reference loads only the setting definitions, which are plain Java
+    commonClasses {
+        canBeResolved = false
+        canBeConsumed = true
+    }
 }
 
 artifacts {
     commonJava sourceSets.main.java.sourceDirectories.singleFile
     commonResources sourceSets.main.resources.sourceDirectories.singleFile
+    // Bound to compileJava, so a consumer's compilation waits for it
+    commonClasses sourceSets.main.java.classesDirectory
 }
 
 // Implement mcgradleconventions loader attribute

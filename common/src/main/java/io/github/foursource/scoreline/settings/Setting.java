@@ -350,7 +350,7 @@ public sealed interface Setting<T> {
          * @param value the constant
          * @return its name in lower case
          */
-        private static String fileValue(Enum<?> value) {
+        public static String fileValue(Enum<?> value) {
             return value.name().toLowerCase(Locale.ROOT);
         }
 
