@@ -7,46 +7,50 @@ import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.infra.Blackhole;
 
+import io.github.foursource.scoreline.client.CountFormat;
+import io.github.foursource.scoreline.client.StatValueFormatter;
+import io.github.foursource.scoreline.client.TimeFormat;
+
 /**
  * Formatting one stat value, which the TAB view does once per player and stat column every frame. The frame's own benchmark formats only hours of playtime, so the other branches are measured here.
  */
 @State(Scope.Thread)
 public class StatValueFormatBenchmark {
-    /** One branch of {@link StatValueFormat#format}; only {@link #b06_formatEveryBranch} takes it, so B-05 runs once. */
+    /** One branch of the decimal time format, or the longest count; only {@link #b06_formatEveryBranch} takes it, so B-05 runs once. */
     @State(Scope.Thread)
     public static class Branch {
         @Param({ "seconds", "minutes", "hours", "days", "years", "largestCount" })
         public String branch;
 
-        StatValueFormat format;
+        StatValueFormatter formatter;
         long value;
 
         @Setup
         public void setUp() {
-            // The largest value of each TIME unit before the next one takes over, and the longest COUNT
+            // The largest value of each decimal time unit before the next one takes over, and the longest COUNT
             switch (branch) {
-            case "seconds" -> set(StatValueFormat.TIME, 19, " s");
-            case "minutes" -> set(StatValueFormat.TIME, 1_199, " min");
-            case "hours" -> set(StatValueFormat.TIME, 71_999, " h");
-            case "days" -> set(StatValueFormat.TIME, 1_727_999, " d");
+            case "seconds" -> set(TimeFormat.DECIMAL, 19, " s");
+            case "minutes" -> set(TimeFormat.DECIMAL, 1_199, " min");
+            case "hours" -> set(TimeFormat.DECIMAL, 71_999, " h");
+            case "days" -> set(TimeFormat.DECIMAL, 1_727_999, " d");
             // Vanilla stops counting at Integer.MAX_VALUE, about 3.4 years
-            case "years" -> set(StatValueFormat.TIME, Integer.MAX_VALUE, " y");
-            case "largestCount" -> set(StatValueFormat.COUNT, Long.MAX_VALUE, "807");
+            case "years" -> set(TimeFormat.DECIMAL, Integer.MAX_VALUE, " y");
+            case "largestCount" -> set(CountFormat.GROUPED, Long.MAX_VALUE, "807");
             default -> throw new IllegalStateException("unknown branch " + branch);
             }
         }
 
         /** Sets the input and checks that it takes the branch it is named after, so a change to the thresholds cannot quietly move it to another one. */
-        private void set(StatValueFormat format, long value, String expectedEnd) {
-            this.format = format;
+        private void set(StatValueFormatter formatter, long value, String expectedEnd) {
+            this.formatter = formatter;
             this.value = value;
-            if (!format.format(value).endsWith(expectedEnd)) {
-                throw new IllegalStateException(branch + ": " + format.format(value) + " does not end in \"" + expectedEnd + "\"");
+            if (!formatter.format(value).endsWith(expectedEnd)) {
+                throw new IllegalStateException(branch + ": " + formatter.format(value) + " does not end in \"" + expectedEnd + "\"");
             }
         }
     }
 
-    /** About an hour and a half of playtime ("1.50 h"). */
+    /** About an hour and a half of playtime ("1.50 h", "01 h 30 m 00 s", "01:30:00"). */
     private long playTime;
     /** A few deaths. */
     private long deaths;
@@ -60,13 +64,66 @@ public class StatValueFormatBenchmark {
     // B-05: a formatter created per call (new DecimalFormat, NumberFormat.getIntegerInstance), which costs more than the formatting itself
     @Benchmark
     public void b05_formatRow(Blackhole blackhole) {
-        blackhole.consume(StatValueFormat.TIME.format(playTime));
-        blackhole.consume(StatValueFormat.COUNT.format(deaths));
+        blackhole.consume(TimeFormat.DECIMAL.format(playTime));
+        blackhole.consume(CountFormat.GROUPED.format(deaths));
     }
 
     // B-06: one branch made slower alone (the seconds through String.format, the years computing every unit again), or grouping by string inserts
     @Benchmark
     public String b06_formatEveryBranch(Branch input) {
-        return input.format.format(input.value);
+        return input.formatter.format(input.value);
+    }
+
+    /** One branch of the labeled and digital time formats; only B-35 and B-36 take it, so B-34 runs once. */
+    @State(Scope.Thread)
+    public static class TimeBranch {
+        @Param({ "hours", "days", "years", "negativeYears" })
+        public String branch;
+
+        long value;
+
+        @Setup
+        public void setUp() {
+            // The largest value below a day, the largest whole day count below a year, and both ends of long, which group the years
+            switch (branch) {
+            case "hours" -> set(86_399L * 20, "23 h 59 m 59 s", "23:59:59");
+            case "days" -> set(364L * 86_400 * 20, "364 d 00 h", "8,736:00:00");
+            case "years" -> set(Long.MAX_VALUE, "14,623,560,433 y 320 d", "128,102,389,400,760:46:30");
+            case "negativeYears" -> set(Long.MIN_VALUE, "-14,623,560,433 y 320 d", "-128,102,389,400,760:46:30");
+            default -> throw new IllegalStateException("unknown branch " + branch);
+            }
+        }
+
+        /** Sets the input and checks that both formats write it as the branch it is named after, so a change to the formats cannot quietly move it to another one. */
+        private void set(long value, String labeled, String digital) {
+            this.value = value;
+            check(TimeFormat.LABELED, labeled);
+            check(TimeFormat.DIGITAL, digital);
+        }
+
+        private void check(TimeFormat timeFormat, String expected) {
+            String actual = timeFormat.format(value);
+            if (!actual.equals(expected)) {
+                throw new IllegalStateException(branch + " in " + timeFormat + ": " + actual + " is not \"" + expected + "\"");
+            }
+        }
+    }
+
+    // B-34: a formatter or String.format per call, or the units computed by repeated division chains per digit; once per player and time column every frame, so a small regression multiplies
+    @Benchmark
+    public String b34_formatLabeledTime() {
+        return TimeFormat.LABELED.format(playTime);
+    }
+
+    // B-35: the grouped years built through an intermediate BigDecimal or by string concatenation in a loop, or the minus handled by a second pass
+    @Benchmark
+    public String b35_formatLabeledTimeBranches(TimeBranch input) {
+        return TimeFormat.LABELED.format(input.value);
+    }
+
+    // B-36: the clock built with String.format, or the digital format splitting the units again instead of sharing the labeled format's
+    @Benchmark
+    public String b36_formatDigitalTimeBranches(TimeBranch input) {
+        return TimeFormat.DIGITAL.format(input.value);
     }
 }

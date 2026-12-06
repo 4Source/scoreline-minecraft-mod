@@ -2,7 +2,6 @@ package io.github.foursource.scoreline.client.ui.tabview;
 
 import static io.github.foursource.scoreline.net.Protocol.DEATHS;
 import static io.github.foursource.scoreline.net.Protocol.PLAY_TIME;
-import static io.github.foursource.scoreline.net.Protocol.REFRESH_SECONDS;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -12,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -19,15 +19,28 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import io.github.foursource.scoreline.client.FakeServerConnection;
+import io.github.foursource.scoreline.client.ClientSettings;
+import io.github.foursource.scoreline.client.CountFormat;
 import io.github.foursource.scoreline.client.ScorelineClient;
-import io.github.foursource.scoreline.client.ui.text.StatValueFormat;
+import io.github.foursource.scoreline.client.TimeFormat;
+import io.github.foursource.scoreline.client.ui.text.StatFormatters;
+import io.github.foursource.scoreline.client.ui.text.StatValueKind;
+import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+import io.github.foursource.scoreline.server.ServerSettings;
 
 public class TabListStateTest {
+    /** The server's default refresh interval, in milliseconds. */
+    private static final int REFRESH_MILLIS = ServerSettings.REFRESH_INTERVAL.defaultValue();
+
+    /** The hello a server with default settings sends. */
+    private static final HelloPayload HELLO = new HelloPayload(Protocol.VERSION, REFRESH_MILLIS);
+
     private static final ListedPlayer A = player(1, "a");
     private static final ListedPlayer B = player(2, "b");
     private static final ListedPlayer C = player(3, "c");
@@ -38,19 +51,26 @@ public class TabListStateTest {
     private static final String PLAY_TIME_KEY = "stat.minecraft.play_time";
     private static final String DEATHS_KEY = "stat.minecraft.deaths";
 
+    @TempDir
+    Path dir;
+
     private ScorelineClient client;
+    private ClientSettings settings;
     private TabListState state;
 
-    /** A client without a hello yet, and a state with vanilla's order and the fixed columns. */
+    /** A client without a hello yet, default settings, and a state with vanilla's order and the fixed columns. */
     @BeforeEach
     void setUp() {
         client = new ScorelineClient(new FakeServerConnection(), StatColumn.FIXED_STAT_IDS);
+        settings = ClientSettings.load(dir, dir.resolve("defaultconfigs"), warning -> {
+            throw new AssertionError("unexpected settings warning: " + warning);
+        });
         state = newState();
     }
 
-    /** A fresh state on the shared client, with vanilla's order and the fixed columns. */
+    /** A fresh state on the shared client and settings, with vanilla's order and the fixed columns. */
     private TabListState newState() {
-        return new TabListState(client, new VanillaTabListOrder(), StatColumn.FIXED);
+        return new TabListState(client, new StatFormatters(settings), new VanillaTabListOrder(), StatColumn.FIXED);
     }
 
     /** The texts of a frame's stat headers. */
@@ -188,10 +208,10 @@ public class TabListStateTest {
     void t304_statColumnsOnlyAfterValidHello() {
         TabListFrame<String> noHello = state.decideFrame(new Input().build());
 
-        client.onHello(new HelloPayload(0, REFRESH_SECONDS));
+        client.onHello(new HelloPayload(0, REFRESH_MILLIS));
         TabListFrame<String> invalidHello = state.decideFrame(new Input().build());
 
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
         TabListFrame<String> validHello = state.decideFrame(new Input().build());
 
         assertAll(() -> assertEquals(List.of(), headerTexts(noHello), "no hello: headers"), () -> assertEquals(List.of(), noHello.rows().getFirst().stats(), "no hello: stats"),
@@ -205,7 +225,7 @@ public class TabListStateTest {
      */
     @Test
     void t305_disconnectRemovesStatColumns() {
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
 
         client.onDisconnect();
         TabListFrame<String> frame = state.decideFrame(new Input().build());
@@ -218,12 +238,12 @@ public class TabListStateTest {
      */
     @Test
     void t350_showsTheColumnsPassedIn() {
-        List<StatColumn> columns = new ArrayList<>(List.of(StatColumn.custom(DEATHS, StatValueFormat.COUNT)));
-        TabListState own = new TabListState(client, new VanillaTabListOrder(), columns);
-        client.onHello(HelloPayload.current());
+        List<StatColumn> columns = new ArrayList<>(List.of(StatColumn.custom(DEATHS, StatValueKind.COUNT)));
+        TabListState own = new TabListState(client, new StatFormatters(settings), new VanillaTabListOrder(), columns);
+        client.onHello(HELLO);
 
         TabListFrame<String> before = own.decideFrame(new Input().build());
-        columns.add(StatColumn.custom(PLAY_TIME, StatValueFormat.TIME));
+        columns.add(StatColumn.custom(PLAY_TIME, StatValueKind.TIME));
         TabListFrame<String> after = own.decideFrame(new Input().build());
 
         assertAll(() -> assertEquals(List.of(DEATHS_KEY), headerTexts(before), "headers"), () -> assertEquals(List.of(DEATHS_KEY), headerTexts(after), "headers after the caller's change"),
@@ -235,7 +255,8 @@ public class TabListStateTest {
      */
     @Test
     void t308_statsAndHeaders() {
-        client.onHello(HelloPayload.current());
+        settings.set(ClientSettings.TIME_FORMAT, TimeFormat.DECIMAL);
+        client.onHello(HELLO);
         client.onStatsResponse(new StatsResponsePayload(List.of(PLAY_TIME, DEATHS), List.of(new PlayerStats(A.id(), List.of(72_000L, 3L)))));
         Input input = new Input();
         input.players = List.of(entry(A), entry(B));
@@ -245,8 +266,8 @@ public class TabListStateTest {
 
         FrameRow<String> a = frame.rows().get(0);
         FrameRow<String> b = frame.rows().get(1);
-        String playTime = StatValueFormat.TIME.format(72_000);
-        String deaths = StatValueFormat.COUNT.format(3);
+        String playTime = TimeFormat.DECIMAL.format(72_000);
+        String deaths = CountFormat.GROUPED.format(3);
         assertAll(() -> assertEquals(List.of(new MeasuredText<>(playTime, playTime.length()), new MeasuredText<>(deaths, deaths.length())), a.stats(), "A's stats"),
                 () -> assertEquals(List.of(new MeasuredText<>(MISSING, 1), new MeasuredText<>(MISSING, 1)), b.stats(), "B's stats"),
                 () -> assertSame(b.stats().get(0), b.stats().get(1), "one text for every missing cell"), () -> assertEquals(70, frame.layout().statWidths().get(0), "play time column"),
@@ -364,7 +385,7 @@ public class TabListStateTest {
         narrow.players = manyPlayers(25, 10);
         assertEquals(0, state.decideFrame(narrow.build()).scroll().maxOverflow(), "names 10 px");
 
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
 
         Input header = new Input();
         header.screenWidth = 320;
@@ -400,7 +421,7 @@ public class TabListStateTest {
      */
     @Test
     void t314_leftOutColumnHeaderNotRead() {
-        client.onHello(HelloPayload.current());
+        client.onHello(HELLO);
         client.onStatsResponse(new StatsResponsePayload(List.of(DEATHS), List.of(new PlayerStats(A.id(), List.of(7L)))));
         Input input = new Input();
         input.screenWidth = 320;
@@ -492,5 +513,23 @@ public class TabListStateTest {
         // The headings give way to the hearts' 91, names shrink to 270 - (9 + 91 + 13) = 157; the heading's overflow is larger than the names' 43
         assertAll(() -> assertEquals(91, shown.layout().objectiveWidth(), "objectiveWidth"), () -> assertEquals(270 - (9 + 91 + 13), shown.layout().nameWidth(), "nameWidth"),
                 () -> assertEquals(1 + 200 - 91, shown.scroll().maxOverflow(), "shown heading: maxOverflow"), () -> assertEquals(0, hidden.scroll().maxOverflow(), "spectators: maxOverflow"));
+    }
+
+    /**
+     * Bug: the time format setting ignored, read once instead of per frame, or applied to count columns
+     */
+    @Test
+    void t377_timeFormatFromSettings() {
+        client.onHello(HELLO);
+        client.onStatsResponse(new StatsResponsePayload(List.of(PLAY_TIME, DEATHS), List.of(new PlayerStats(A.id(), List.of(108_000L, 12L)))));
+        Input input = new Input();
+        input.players = List.of(entry(A));
+
+        settings.set(ClientSettings.TIME_FORMAT, TimeFormat.DECIMAL);
+        List<String> decimal = state.decideFrame(input.build()).rows().getFirst().stats().stream().map(MeasuredText::text).toList();
+        settings.set(ClientSettings.TIME_FORMAT, TimeFormat.LABELED);
+        List<String> labeled = state.decideFrame(input.build()).rows().getFirst().stats().stream().map(MeasuredText::text).toList();
+
+        assertAll(() -> assertEquals(List.of("1.50 h", "12"), decimal, "DECIMAL"), () -> assertEquals(List.of("01 h 30 m 00 s", "12"), labeled, "LABELED"));
     }
 }

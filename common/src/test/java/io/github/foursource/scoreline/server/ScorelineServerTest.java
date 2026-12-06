@@ -1,12 +1,15 @@
 package io.github.foursource.scoreline.server;
 
-import static io.github.foursource.scoreline.net.Protocol.BUDGET_CAPACITY;
-import static io.github.foursource.scoreline.net.Protocol.BUDGET_REFILL_MILLIS;
 import static io.github.foursource.scoreline.net.Protocol.DEATHS;
 import static io.github.foursource.scoreline.net.Protocol.PLAY_TIME;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -15,11 +18,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import io.github.foursource.scoreline.CapturedLog;
+import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
@@ -29,8 +35,9 @@ import net.minecraft.stats.Stat;
 import net.minecraft.stats.Stats;
 
 public class ScorelineServerTest {
-    private static final int CAP = BUDGET_CAPACITY;
-    private static final long T = BUDGET_REFILL_MILLIS;
+    private static final int CAP = ServerSettings.BUDGET_CAPACITY.defaultValue();
+    /** The refill of the default interval: 1,000 ms less 1 % headroom. */
+    private static final long T = 990;
 
     private static final UUID A_ID = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID B_ID = UUID.fromString("00000000-0000-0000-0000-00000000000b");
@@ -41,7 +48,15 @@ public class ScorelineServerTest {
     private static Stat<?> playTime;
     private static Stat<?> deaths;
 
+    @TempDir
+    Path dir;
+
+    /** Every warning the settings gave, in order. */
+    private final List<String> warnings = new ArrayList<>();
+
     private FakeGameServer game;
+    /** The server's settings, loaded from {@link #dir}; the server listens to them as the loader wires it. */
+    private ServerSettings settings;
     private ScorelineServer<FakePlayer> server;
     /** The requester; online, and joined unless a test says otherwise. */
     private FakePlayer a;
@@ -61,11 +76,36 @@ public class ScorelineServerTest {
     @BeforeEach
     void setUp() {
         game = new FakeGameServer();
-        server = new ScorelineServer<>(game);
+        server = newServer();
         a = player(A_ID, 100, 3);
         b = player(B_ID, 200, 4);
         c = player(C_ID, 300, 5);
         game.online.add(a);
+    }
+
+    /** No test may pass on settings the store warned about, for example a file it could not read as written. */
+    @AfterEach
+    void noSettingsWarnings() {
+        assertEquals(List.of(), warnings);
+    }
+
+    /** Loads the settings from {@link #dir} and builds a server on them, listening to their changes as the loader wires it. */
+    private ScorelineServer<FakePlayer> newServer() {
+        settings = ServerSettings.load(dir, dir.resolve("defaultconfigs"), warnings::add);
+        ScorelineServer<FakePlayer> built = new ScorelineServer<>(game, settings);
+        settings.addListener(built::onRefreshIntervalChanged, ServerSettings.REFRESH_INTERVAL);
+        settings.addListener(built::onBudgetCapacityChanged, ServerSettings.BUDGET_CAPACITY);
+        return built;
+    }
+
+    /** The settings file in {@link #dir}. */
+    private Path settingsFile() {
+        return dir.resolve(ServerSettings.FILE_NAME);
+    }
+
+    /** The hello a server sends with the given interval. */
+    private static HelloPayload hello(int refreshMillis) {
+        return new HelloPayload(Protocol.VERSION, refreshMillis);
     }
 
     /** A player whose client has both client-bound channels; the channel set can be changed. */
@@ -107,7 +147,7 @@ public class ScorelineServerTest {
         try (CapturedLog log = CapturedLog.start()) {
             server.onJoin(a);
 
-            assertEquals(List.of(new FakeGameServer.Sent(a, HelloPayload.current())), game.sent);
+            assertEquals(List.of(new FakeGameServer.Sent(a, hello(ServerSettings.REFRESH_INTERVAL.defaultValue()))), game.sent);
             assertEquals(List.of("DEBUG [scoreline.net] Player " + A_ID + " joined the server"), log.lines());
         }
     }
@@ -174,7 +214,7 @@ public class ScorelineServerTest {
     }
 
     /**
-     * Bug: the server's gate built with other limits than Protocol.BUDGET_*
+     * Bug: the server's gate built with other limits than the default capacity and the default interval's refill
      */
     @Test
     void t209_budgetUsesProtocolLimits() {
@@ -274,5 +314,165 @@ public class ScorelineServerTest {
             assertEquals(Optional.empty(), server.onStatsRequest(c, ids, 5678));
             assertEquals(List.of(receivedLine(C_ID, 5678, ids), refusedLine(C_ID, 5678)), log.lines());
         }
+    }
+
+    /**
+     * Bug: the hello still built from the old constant
+     */
+    @Test
+    void t365_helloCarriesTheFilesInterval() throws IOException {
+        Files.writeString(settingsFile(), "{\"refreshIntervalMillis\": 700}");
+        server = newServer();
+
+        server.onJoin(a);
+
+        assertEquals(List.of(new FakeGameServer.Sent(a, hello(700))), game.sent);
+    }
+
+    /**
+     * Bug: the hello sent to vanilla clients, or only to the last one who joined
+     */
+    @Test
+    void t366_changeSendsHelloToEveryModdedPlayer() {
+        FakePlayer vanilla = new FakePlayer(C_ID, new HashSet<>(), Map.of());
+        game.online.clear();
+        game.online.addAll(List.of(a, vanilla, b));
+        for (FakePlayer player : game.online) {
+            server.onJoin(player);
+        }
+        game.sent.clear();
+
+        settings.set(ServerSettings.REFRESH_INTERVAL, 5000);
+
+        assertEquals(List.of(new FakeGameServer.Sent(a, hello(5000)), new FakeGameServer.Sent(b, hello(5000))), game.sent);
+    }
+
+    /**
+     * Bug: an unchanged value written and announced on every screen save
+     */
+    @Test
+    void t367_unchangedIntervalSendsAndWritesNothing() throws IOException {
+        joinA();
+        // An old time, so a rewrite shows even within the file system's time resolution
+        FileTime old = FileTime.fromMillis(0);
+        Files.setLastModifiedTime(settingsFile(), old);
+
+        settings.set(ServerSettings.REFRESH_INTERVAL, 1000);
+
+        assertEquals(List.of(), game.sent);
+        assertEquals(old, Files.getLastModifiedTime(settingsFile()));
+    }
+
+    /**
+     * Bug: the online list cached at join instead of asked at the change
+     */
+    @Test
+    void t370_playerWhoLeftGetsNoHello() {
+        server.onJoin(a);
+        server.onLeave(a);
+        game.online.remove(a);
+        game.sent.clear();
+
+        settings.set(ServerSettings.REFRESH_INTERVAL, 5000);
+
+        assertEquals(List.of(), game.sent);
+    }
+
+    /**
+     * Bug: the refill left at the interval, so the load run sits on the edge
+     */
+    @Test
+    void t396_defaultRefillHasHeadroom() {
+        joinA();
+        for (int i = 0; i < CAP; i++) {
+            assertTrue(server.onStatsRequest(a, List.of(DEATHS), 0).isPresent(), "request " + (i + 1) + " of " + CAP + " refused");
+        }
+
+        assertEquals(Optional.empty(), server.onStatsRequest(a, List.of(DEATHS), 989));
+        assertTrue(server.onStatsRequest(a, List.of(DEATHS), 990).isPresent());
+    }
+
+    /**
+     * Bug: the gate's refill fixed at construction, or changed only for players who join later
+     */
+    @Test
+    void t402_changeSetsRefillOfJoinedAndLaterPlayers() {
+        joinA();
+        for (int i = 0; i < CAP; i++) {
+            assertTrue(server.onStatsRequest(a, List.of(DEATHS), 0).isPresent(), "request " + (i + 1) + " of " + CAP + " refused");
+        }
+
+        settings.set(ServerSettings.REFRESH_INTERVAL, 10000);
+
+        assertEquals(Optional.empty(), server.onStatsRequest(a, List.of(DEATHS), 9899));
+        assertTrue(server.onStatsRequest(a, List.of(DEATHS), 9900).isPresent());
+
+        // A player who joins after the change
+        game.online.add(b);
+        server.onJoin(b);
+        for (int i = 0; i < CAP; i++) {
+            assertTrue(server.onStatsRequest(b, List.of(DEATHS), 0).isPresent(), "request " + (i + 1) + " of " + CAP + " refused");
+        }
+        assertFalse(server.onStatsRequest(b, List.of(DEATHS), 9899).isPresent());
+        assertTrue(server.onStatsRequest(b, List.of(DEATHS), 9900).isPresent());
+    }
+
+    /**
+     * Bug: the burst setting ignored by the gate, applied only to players who join later, not wired to the listener, or sending a hello although the interval stayed
+     */
+    @Test
+    void t421_capacityChangeReachesJoinedAndLaterPlayers() {
+        joinA();
+
+        settings.set(ServerSettings.BUDGET_CAPACITY, 2);
+
+        // The hello carries only the interval, which stayed
+        assertEquals(List.of(), game.sent);
+        assertTrue(server.onStatsRequest(a, List.of(DEATHS), 0).isPresent());
+        assertTrue(server.onStatsRequest(a, List.of(DEATHS), 0).isPresent());
+        assertEquals(Optional.empty(), server.onStatsRequest(a, List.of(DEATHS), 0));
+
+        game.online.add(b);
+        server.onJoin(b);
+        assertTrue(server.onStatsRequest(b, List.of(DEATHS), 0).isPresent());
+        assertTrue(server.onStatsRequest(b, List.of(DEATHS), 0).isPresent());
+        assertEquals(Optional.empty(), server.onStatsRequest(b, List.of(DEATHS), 0));
+    }
+
+    /**
+     * Bug: the interval read once when the server was built, so a player who joins after a change gets the old hello
+     */
+    @Test
+    void t426_joinAfterChangeGetsNewInterval() {
+        joinA();
+        settings.set(ServerSettings.REFRESH_INTERVAL, 5000);
+        game.sent.clear();
+
+        game.online.add(b);
+        server.onJoin(b);
+
+        assertEquals(List.of(new FakeGameServer.Sent(b, hello(5000))), game.sent);
+    }
+
+    /**
+     * Bug: the hello sent before the gate changed, so a client that follows a shorter interval at once is refused
+     */
+    @Test
+    void t427_gateChangesBeforeHello() {
+        joinA();
+        for (int i = 0; i < CAP; i++) {
+            assertTrue(server.onStatsRequest(a, List.of(DEATHS), 0).isPresent(), "request " + (i + 1) + " of " + CAP + " refused");
+        }
+        // The client asks the moment the hello arrives, 49 ms in: due at the new refill (50 ms less 1 ms), refused at the old one (990 ms)
+        List<Boolean> answered = new ArrayList<>();
+        game.onSend = sending -> {
+            if (sending.payload() instanceof HelloPayload) {
+                answered.add(server.onStatsRequest(a, List.of(DEATHS), 49).isPresent());
+            }
+        };
+
+        settings.set(ServerSettings.REFRESH_INTERVAL, 50);
+
+        assertEquals(List.of(true), answered);
     }
 }

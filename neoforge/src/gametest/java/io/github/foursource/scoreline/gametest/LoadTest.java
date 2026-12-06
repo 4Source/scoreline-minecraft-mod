@@ -7,11 +7,12 @@ import java.util.List;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+import io.github.foursource.scoreline.server.ServerSettings;
 import net.minecraft.gametest.framework.GameTestHelper;
 
 /**
- * The load of the manual profiling run: 50 modded players each ask for their stats every 40 ticks for 600 ticks, the spec's target server with the client's 2-second interval. It measures nothing
- * itself and checks only that every request was answered; Java Flight Recorder's method timing, switched on by the run, counts and times Scoreline's server-side calls.
+ * The load of the manual profiling run: 50 modded players each ask for their stats every 20 ticks for 600 ticks, the spec's target server with the server's default interval of 1 second. It measures
+ * nothing itself and checks only that every request was answered; Java Flight Recorder's method timing, switched on by the run, counts and times Scoreline's server-side calls.
  * <p>
  * It runs only in the profiling run ({@code runProfileServer}), never with the other game tests: they would add their own requests to the timings, and every build would take 30 s longer.
  * <p>
@@ -21,8 +22,8 @@ import net.minecraft.gametest.framework.GameTestHelper;
 public final class LoadTest {
     /** Players on the server, the spec's target. */
     static final int PLAYERS = 50;
-    /** Ticks between two requests of one player: the client's 2 s at 20 ticks per second. */
-    static final int INTERVAL_TICKS = Protocol.REFRESH_SECONDS * 20;
+    /** Ticks between two requests of one player: the server's default interval, at 50 ms per tick. */
+    static final int INTERVAL_TICKS = ServerSettings.REFRESH_INTERVAL.defaultValue() / 50;
     /** Ticks the load runs: 30 s. */
     static final int LOAD_TICKS = 600;
     /**
@@ -49,7 +50,7 @@ public final class LoadTest {
 
     /**
      * Waits until the tick's real start time, 50 ms after the previous one. The game-test server runs its ticks back to back without waiting, unlike a real server; the server reads the real clock for
-     * the request budget, so unpaced the 600 ticks pass in a few seconds and most requests are refused (seen: 250 of 750 answered).
+     * the request budget, so unpaced the 600 ticks pass in a few seconds and most requests are refused (seen in v0.3: 250 of 750 answered).
      *
      * @param tick the load tick, from 1
      * @param startNanos holds the time of tick 1, set on that tick
@@ -88,12 +89,12 @@ public final class LoadTest {
             paceToRealTime(tick, startNanos);
             for (int i = 0; i < PLAYERS; i++) {
                 MockClient client = clients.get(i);
-                // Player i asks on the ticks where (tick + i) is a multiple of the interval: 15 requests each over 600 ticks, about one per tick in total
+                // Player i asks on the ticks where (tick + i) is a multiple of the interval: 30 requests each over 600 ticks, about two per tick in total
                 if (tick <= LOAD_TICKS && (tick + i) % INTERVAL_TICKS == 0) {
                     client.sendPayload(new StatsRequestPayload(STATS));
                     sent[0]++;
                 }
-                // Empties the queue every tick: 750 responses of 50 rows would otherwise pile up, and the timings would include garbage collection
+                // Empties the queue every tick: 1,500 responses of 50 rows would otherwise pile up, and the timings would include garbage collection
                 answered[0] += client.takeReceivedPayloads(StatsResponsePayload.class).size();
             }
             if (tick == LOAD_TICKS + DRAIN_TICKS) {

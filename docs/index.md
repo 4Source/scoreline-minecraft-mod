@@ -6,6 +6,7 @@
 
 Scoreline is an early alpha for NeoForge and Minecraft 26.3.
 
-- [Download](players/download.md) Scoreline from CurseForge or GitHub.
-- [Install](players/install.md) it on your server, your game, or both.
-- See what [the TAB list](players/tab-view.md) shows.
+- [Download](download.md) Scoreline from CurseForge or GitHub.
+- [Install](install.md) it on your server, your client, or both.
+- See what [the TAB list](features/tab-list.md) shows.
+- Set it up: [client configuration](players/configuration.md) for players, [server configuration](admins/configuration.md) for server admins.

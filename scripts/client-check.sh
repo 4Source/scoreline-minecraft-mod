@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
-# Client startup check: starts a real client four times and takes a screenshot of the TAB list each time.
+# Client startup check: starts a real client five times; four take a screenshot of the TAB list, the last one of each
+# tab of the settings screen.
 #   vanilla      joins a vanilla server: the list without stat columns, and no stats_request sent
 #   modded       joins a server with Scoreline and 1 mock player: the list with stat columns
 #   modded-objective  joins a server with Scoreline, 4 mock players, a number objective "Kills" and 1 spectator
 #   modded-many  joins a server with Scoreline and 45 mock players: 19 players, "+26 more", a scrolling header
+#   settings     opens a singleplayer world and the settings screen: settings-1.png (General), settings-2.png (Server)
 # The screenshots and the logs land in build/client-check/; a person looks at the screenshots. The check fails when
 # a step logs "failed" or never logs "ok", when the client did not log "Scoreline <version> loaded", when the
-# vanilla step sent a stats_request, or when a modded step received no stats_response.
+# vanilla step sent a stats_request, when a modded step received no stats_response, when the settings step left
+# fewer than two screenshots, when mod loading warned about Scoreline (other mods' warnings are only listed), or at
+# once on a mod loading error: FML logs that it failed to start (a missing dependency) or the game writes a crash
+# report (a later error).
 # The vanilla server jar is downloaded once from Mojang into build/client-check-server/<version>; starting it accepts
 # its EULA. On Linux without a display the client runs under xvfb-run (packages xvfb and mesa-utils).
 # CLIENT_CHECK_START_SECONDS (default 300) bounds a server's start, CLIENT_CHECK_CLIENT_SECONDS (default 900) a client.
@@ -21,11 +26,14 @@ out=build/client-check
 vanillaDir=build/client-check-server/$minecraft
 moddedDir=neoforge/runs/screenshot-server
 screenshots=neoforge/runs/clientcheck/screenshots
+crashReports=neoforge/runs/clientcheck/crash-reports
 startSeconds=${CLIENT_CHECK_START_SECONDS:-300}
 clientSeconds=${CLIENT_CHECK_CLIENT_SECONDS:-900}
 vanillaPort=25601
 moddedPort=25602
 failures=()
+# Other mods' load warnings, listed in the result without failing it
+otherModWarnings=()
 
 # Records a failed check and carries on, so one run shows every result
 fail() {
@@ -39,6 +47,20 @@ abort() {
     exit 1
 }
 
+# Ends a client that is still running: its Gradle run and the game, which Gradle starts as a process of its own.
+# timeout passes the signal on, but xvfb-run does not, so both are also ended by their arguments; Git Bash on
+# Windows has no pkill, so PowerShell does it there
+# $1 PID of the client's command, $2 step
+endClient() {
+    kill "$1" 2> /dev/null || true
+    if command -v pkill > /dev/null; then
+        pkill -f -- "-PclientCheckStep=$2" 2> /dev/null || true
+        pkill -f -- 'clientCheckRun' 2> /dev/null || true
+    else
+        powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | Where-Object { \$_.CommandLine -like '*-PclientCheckStep=$2*' -or \$_.CommandLine -like '*clientCheckRun*' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }" 2> /dev/null || true
+    fi
+}
+
 # Waits until a server's log has a line, or the server process ended, or the start limit passed
 # $1 log file, $2 fixed string to wait for, $3 server PID
 waitFor() {
@@ -50,29 +72,110 @@ waitFor() {
     return 1
 }
 
-# Runs the client for one step and checks its log and screenshot
-# $1 step, $2 port
+# Prints the first crash report the client wrote after a file, or nothing
+# $1 the file
+newCrashReport() {
+    find "$crashReports" -name 'crash-*.txt' -newer "$1" 2> /dev/null | head -n 1 || true
+}
+
+# Prints a crash report's description and the error below it on one line; the description alone ("Bootstrap" for a
+# mod loading error) does not say what failed
+# $1 crash report
+crashSummary() {
+    awk '/^Description: / { description = substr($0, 14); next }
+         description != "" && !inError && NF { inError = 1 }
+         inError && !NF { exit }
+         inError { sub(/^[ \t]*(- )?/, ""); error = error (error == "" ? "" : " ") $0 }
+         END { print description ": " error }' "$1"
+}
+
+# Whether FML failed before the game started, as with a missing dependency: it logs this line, then the loading
+# errors, and writes no crash report
+# $1 client log
+hasStartFailed() {
+    grep -qF 'Failed to start FML' "$1"
+}
+
+# Prints the loading errors FML logged when it failed to start, joined by "; "
+# $1 client log
+startErrors() {
+    grep -A 20 -F 'Failed to start FML' "$1" | grep $'^\t- ' | sed $'s/^\t- //' | paste -sd ';' - | sed 's/;/; /g' || true
+}
+
+# Runs the client for one step and checks its log and screenshots
+# $1 step, $2 where to go: -PclientCheckServer=<host:port> or -PclientCheckWorld=<save folder>
 runClient() {
-    local step=$1 port=$2 log=$out/$1-client.log
+    local step=$1 target=$2 log=$out/$1-client.log
+    # Crash reports newer than this file are the step's own. Not the log: the client writes to it all the time
+    local started=$out/$1.started
     echo "Client check: $step"
+    touch -- "$started"
     timeout "$clientSeconds" "${display[@]}" ./gradlew --console=plain :neoforge:runClientCheck \
-        "-PclientCheckStep=$step" "-PclientCheckServer=localhost:$port" > "$log" 2>&1 &
-    local clientPid=$!
-    # A game that cannot open its window hangs instead of exiting: give up when the check has not started in time
-    if ! waitFor "$log" "Scoreline client check: $step started" "$clientPid"; then
-        fail "$step: the client did not start the check within $startSeconds s; its window or graphics may have failed, see $log"
-        kill "$clientPid" 2> /dev/null || true
-        # timeout passes the signal on, but xvfb-run does not, so the game's Gradle run is ended by its arguments too
-        pkill -f -- "-PclientCheckStep=$step" 2> /dev/null || true
-    fi
+        "-PclientCheckStep=$step" "$target" > "$log" 2>&1 &
+    local clientPid=$! hasStarted=false crash=
+    # Until the client ends. A mod loading error opens FML's error window, which waits for a click, so a failed FML
+    # start or a new crash report ends the client at once. A game that cannot open its window hangs instead of
+    # exiting: the start limit gives up on it.
+    for ((waited = 0; ; waited++)); do
+        kill -0 "$clientPid" 2> /dev/null || break
+        crash=$(newCrashReport "$started")
+        if [ -n "$crash" ] || hasStartFailed "$log"; then
+            # The game may still be writing the report or the errors
+            sleep 1
+            endClient "$clientPid" "$step"
+            break
+        fi
+        if ! $hasStarted; then
+            if grep -qF "Scoreline client check: $step started" "$log"; then
+                hasStarted=true
+            elif ((waited >= startSeconds)); then
+                fail "$step: the client did not start the check within $startSeconds s; its window or graphics may have failed, see $log"
+                endClient "$clientPid" "$step"
+                break
+            fi
+        fi
+        sleep 1
+    done
     local status=0
     wait "$clientPid" || status=$?
+    # A crash that ended the game by itself, after the check had started
+    [ -n "$crash" ] || crash=$(newCrashReport "$started")
+    rm -f -- "$started"
+
+    # Other mods' load warnings do not fail the check, since Scoreline cannot fix them, but the result names them
+    while IFS= read -r warning; do
+        otherModWarnings+=("$step: $warning")
+    done < <(grep -F "Scoreline client check: other mod's load warning:" "$log" | sed 's/.*client check: //')
+
+    # A failed start or a crash explains everything else the step missed
+    if hasStartFailed "$log"; then
+        fail "$step: FML did not start: $(startErrors "$log"), see $log"
+        return
+    fi
+    if [ -n "$crash" ]; then
+        cp -- "$crash" "$out/$step-crash-report.txt"
+        fail "$step: the game crashed: $(crashSummary "$crash"), see $out/$step-crash-report.txt"
+        return
+    fi
 
     grep -qF "Scoreline $version loaded" "$log" || fail "$step: Scoreline $version did not load in the client"
     if grep -qF "Scoreline client check: $step failed" "$log"; then
+        # The step's own reason explains the missing screenshots and responses
         fail "$step: $(grep -F "Scoreline client check: $step failed" "$log" | head -n 1 | sed 's/.*failed: //')"
+        return
     elif ! grep -qF "Scoreline client check: $step ok" "$log"; then
         fail "$step: the client ended without finishing the step (exit code $status), see $log"
+    fi
+    if [ "$step" = settings ]; then
+        # The settings screen, not the list: no request expected; one screenshot per tab
+        local shots=("$screenshots"/settings-*.png)
+        if [ -f "${shots[0]}" ]; then
+            cp -- "${shots[@]}" "$out/"
+        fi
+        if [ ! -f "$screenshots/settings-2.png" ]; then
+            fail "$step: fewer than two screenshots; the General and the Server tab are expected"
+        fi
+        return
     fi
     if [ "$step" = vanilla ]; then
         if grep -qF 'Client sent: stats_request' "$log"; then
@@ -113,7 +216,7 @@ EOF
         "-PmockSpectators=$spectators" > "$log" 2>&1 &
     local serverPid=$!
     if waitFor "$log" "$players mock players joined" "$serverPid"; then
-        runClient "$step" "$moddedPort"
+        runClient "$step" "-PclientCheckServer=localhost:$moddedPort"
     else
         fail "$step: the screenshot server did not start with $players mock players, see $log"
     fi
@@ -128,7 +231,7 @@ EOF
 }
 
 rm -rf -- "$out"
-mkdir -p "$out" "$screenshots"
+mkdir -p "$out" "$screenshots" "$crashReports"
 rm -f -- "$screenshots"/*.png
 
 # On Linux without a display, the client runs on a virtual screen, and Mesa's software renderer (llvmpipe) draws
@@ -183,7 +286,7 @@ java=${JAVA_HOME:+$JAVA_HOME/bin/}java
 coproc VANILLA { cd "$vanillaDir" && exec "$java" -jar server.jar nogui > "$vanillaLog" 2>&1; }
 vanillaPid=$VANILLA_PID
 if waitFor "$out/vanilla-server.log" 'Done (' "$vanillaPid"; then
-    runClient vanilla "$vanillaPort"
+    runClient vanilla "-PclientCheckServer=localhost:$vanillaPort"
 else
     fail "vanilla: the vanilla server did not start, see $out/vanilla-server.log"
 fi
@@ -201,10 +304,29 @@ runModded modded 1
 runModded modded-objective 4 true 1
 runModded modded-many 45
 
-# 5. The verdict
+# 5. settings: only a game that runs its own server shows the Server tab, so this step opens a singleplayer world.
+# Quick play opens only a world that exists, and a dedicated server's world folder is a normal save: the modded
+# step's world is copied into the client's saves
+saves=neoforge/runs/clientcheck/saves
+rm -rf -- "$saves/scoreline-check"
+# The settings of an earlier run would show instead of the defaults
+rm -f -- neoforge/runs/clientcheck/config/scoreline-*.json
+if [ -d "$moddedDir/world-modded" ]; then
+    mkdir -p "$saves"
+    cp -r -- "$moddedDir/world-modded" "$saves/scoreline-check"
+    runClient settings -PclientCheckWorld=scoreline-check
+else
+    fail "settings: the modded step left no world to open"
+fi
+
+# 6. The verdict
+if [ ${#otherModWarnings[@]} -gt 0 ]; then
+    echo "Other mods' load warnings (not Scoreline's, so they do not fail the check):"
+    printf '  %s\n' "${otherModWarnings[@]}" | sort -u
+fi
 if [ ${#failures[@]} -gt 0 ]; then
     echo "Client check failed (${#failures[@]}):"
     printf '  %s\n' "${failures[@]}"
     exit 1
 fi
-echo "Client check passed: four screenshots in $out; look at them"
+echo "Client check passed: the screenshots are in $out; look at them"

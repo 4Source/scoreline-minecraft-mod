@@ -4,8 +4,9 @@ name: Docs
 # https://4source.github.io/scoreline-minecraft-mod/. mike changes only its own version folders, versions.json and
 # the root redirect, so update.json at the branch's root stays. The site changes only when this workflow publishes it:
 # a push to gh-pages from elsewhere shows up with the next run.
-# - a published release: the docs as <major.minor> with the alias latest, which the root redirects to. Until v0.9 only
-#   that version (and dev) is kept; older ones are deleted. Then the release is added to update.json, the file
+# - a published release: the docs as <major.minor> with the alias latest, which the root redirects to; a release whose
+#   docs did not change is merged into the newest version (DocsVersions in tools decides). Until v0.9 only that version
+#   (and dev) is kept; older ones are deleted. Then the release is added to update.json, the file
 #   NeoForge's update check reads; publish.yml ends at the draft, so publishing it is what announces the version.
 # - a push to master that changes the docs: the docs as dev, for checking before a release.
 # - by hand: the chosen branch as dev. GitHub offers the button only once this file is on master.
@@ -69,20 +70,42 @@ jobs:
           # mike builds on the local gh-pages branch; missing before the first deploy
           git fetch origin gh-pages:gh-pages || true
 
-      - name: Deploy a release as latest
+      # DocsVersions (tools) decides the mike commands: a new version, a patch, a merge into the newest version when
+      # the docs did not change since the previous release, a maintenance release, and the deletes until v0.9
+      - name: Set up Java
+        if: github.event_name == 'release'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        if: github.event_name == 'release'
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Deploy a release
         if: github.event_name == 'release'
         env:
           TAG: ${{ github.event.release.tag_name }}
+          ORG_GRADLE_PROJECT_spark_curseforge_file_id: ""
         run: |
-          version=$(echo "${TAG#v}" | cut -d. -f1,2)
-          mike deploy --push --update-aliases "$version" latest
-          mike set-default --push latest
-          # Until v0.9 only the latest docs are published (spec, Documentation)
-          for old in $(mike list --json | python -c 'import json, sys; print("\n".join(v["version"] for v in json.load(sys.stdin)))'); do
-            if [ "$old" != "$version" ] && [ "$old" != dev ]; then
-              mike delete --push "$old"
-            fi
-          done
+          # The docs changed unless they equal the previous release's, apart from the two shared pages: the download page
+          # and the changelog show the newest content in every version
+          changed=changed
+          if previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$TAG^" 2> /dev/null) &&
+              git diff --quiet "$previous" "$TAG" -- docs mkdocs.yml ':(exclude)docs/download.md' ':(exclude)docs/changelog.md'; then
+            changed=unchanged
+          fi
+          mkdir -p build/docs-deploy
+          mike list --json > build/docs-deploy/versions.json
+          ./gradlew --quiet :tools:docsVersions \
+            --args="build/docs-deploy/versions.json ${TAG#v} $changed build/docs-deploy/commands.txt"
+          # A redirect, not a pipe, so a failing mike fails the step; one push at the end, so a merge is never
+          # published as a deleted version without its successor
+          while IFS=$'\t' read -ra args; do
+            mike "${args[@]}"
+          done < build/docs-deploy/commands.txt
+          git push origin gh-pages
 
       - name: Deploy as dev
         if: github.event_name != 'release'
@@ -134,7 +157,7 @@ jobs:
           minecraft=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2)
           printf '%s\n' "$NOTES" > build/changelog.md
           ./gradlew :tools:updateJson \
-            --args="build/gh-pages/update.json $minecraft ${TAG#v} build/changelog.md https://4source.github.io/scoreline-minecraft-mod/latest/players/download/"
+            --args="build/gh-pages/update.json $minecraft ${TAG#v} build/changelog.md https://4source.github.io/scoreline-minecraft-mod/latest/download/"
 
       - name: Commit and push update.json
         env:

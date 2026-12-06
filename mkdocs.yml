@@ -36,6 +36,11 @@ theme:
 extra_css:
   - stylesheets/extra.css
 
+# The shared pages: the download page and the changelog show the newest content in every version, and the changelog
+# opens at the visited version's entry
+extra_javascript:
+  - javascripts/shared-pages.js
+
 extra:
   # No "Made with Material for MkDocs" line in the footer
   generator: false
@@ -62,9 +67,15 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  - Download: download.md
+  - Install: install.md
+  - Config files: config-files.md
+  - Common issues: common-issues.md
+  - Features:
+      - The TAB list: features/tab-list.md
   - Players:
-      - Download: players/download.md
-      - Install: players/install.md
-      - The TAB list: players/tab-view.md
+      - Configuration: players/configuration.md
+  - Server admins:
+      - Configuration: admins/configuration.md
   - Release information:
-      - Changelog: release/changelog.md
+      - Changelog: changelog.md

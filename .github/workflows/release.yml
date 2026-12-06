@@ -116,13 +116,41 @@ jobs:
           git-cliff --unreleased --tag "v$VERSION" --strip all > build/dry-run/changelog.md
           minecraft=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2)
           ./gradlew --quiet :tools:updateJson \
-            --args="build/dry-run/update.json $minecraft $VERSION build/dry-run/changelog.md https://4source.github.io/scoreline-minecraft-mod/latest/players/download/" > /dev/null
+            --args="build/dry-run/update.json $minecraft $VERSION build/dry-run/changelog.md https://4source.github.io/scoreline-minecraft-mod/latest/download/" > /dev/null
           {
             echo
             echo "## update.json after publishing"
             echo
             echo '```json'
             cat build/dry-run/update.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # What docs.yml's deploy would run: gh-pages' versions.json holds the entries mike list --json prints. There is no
+      # tag yet, so the docs are compared from the newest release to HEAD, over the same paths as docs.yml
+      - name: Show the docs commands it would run (dry run)
+        if: ${{ inputs.dry_run }}
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+          ORG_GRADLE_PROJECT_spark_curseforge_file_id: ""
+        run: |
+          if ! git show origin/gh-pages:versions.json > build/dry-run/versions.json 2> /dev/null; then
+            echo '[]' > build/dry-run/versions.json
+            echo "gh-pages has no versions.json: the docs commands below are those of a first deploy" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          changed=changed
+          if previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2> /dev/null) &&
+              git diff --quiet "$previous" HEAD -- docs mkdocs.yml ':(exclude)docs/download.md'; then
+            changed=unchanged
+          fi
+          ./gradlew --quiet :tools:docsVersions \
+            --args="build/dry-run/versions.json $VERSION $changed build/dry-run/docs-commands.txt" > /dev/null
+          {
+            echo
+            echo "## Docs deploy after publishing (docs $changed since ${previous:-the start})"
+            echo
+            echo '```'
+            sed 's/^/mike /; s/\t/ /g' build/dry-run/docs-commands.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

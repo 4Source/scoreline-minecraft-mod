@@ -322,4 +322,46 @@ public class RequestBudgetTest {
         // Not allowed as more than budget2 CAP
         assertFalse(budget2.tryAcquire(0));
     }
+
+    /**
+     * Bug: the reference time reset by the change, or a zero interval dividing by zero at the next request
+     */
+    @Test
+    void t403_changedRefillKeepsReferenceTime() {
+        RequestBudget budget = new RequestBudget(1, 1000);
+
+        // Drain capacity
+        assertTrue(budget.tryAcquire(0));
+        assertFalse(budget.tryAcquire(300));
+
+        // The 300 ms already passed count towards the next token at the new interval: due at 400, not at 700
+        budget.setRefillIntervalMillis(400);
+        assertFalse(budget.tryAcquire(399));
+        assertTrue(budget.tryAcquire(400));
+
+        assertThrows(IllegalArgumentException.class, () -> budget.setRefillIntervalMillis(0));
+        assertDoesNotThrow(() -> budget.setRefillIntervalMillis(1));
+    }
+
+    /**
+     * Bug: a smaller capacity leaving the old burst in place, a larger one filled at once, or a capacity of 0 accepted
+     */
+    @Test
+    void t422_changedCapacity() {
+        RequestBudget smaller = new RequestBudget(CAP, T);
+        smaller.setCapacity(1);
+        // The full budget of CAP is cut to 1 at this request
+        assertTrue(smaller.tryAcquire(0));
+        assertFalse(smaller.tryAcquire(0));
+
+        RequestBudget larger = new RequestBudget(1, T);
+        assertTrue(larger.tryAcquire(0));
+        larger.setCapacity(CAP);
+        // Not filled at once: one token per interval, as before
+        assertFalse(larger.tryAcquire(0));
+        assertTrue(larger.tryAcquire(T));
+
+        assertThrows(IllegalArgumentException.class, () -> smaller.setCapacity(0));
+        assertDoesNotThrow(() -> smaller.setCapacity(1));
+    }
 }

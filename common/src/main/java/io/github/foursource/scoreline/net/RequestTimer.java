@@ -12,9 +12,6 @@ import java.util.Optional;
  * thread-safe.
  */
 public class RequestTimer {
-    /** The shortest interval the client accepts, so a broken server cannot make it ask every tick. */
-    private static final long MIN_REFRESH_MILLIS = 1000L;
-
     /** The time between two requests while TAB is held, from the last valid hello. */
     private long refreshMillis;
 
@@ -42,12 +39,12 @@ public class RequestTimer {
      * {@link Protocol#VERSION} is accepted: a newer server sends nothing unasked except the hello, and the client asks only for what it knows (spec, Networking, Mixed mod versions).
      *
      * @param protocolVersion the protocol version the server speaks; below 1 means the hello is ignored
-     * @param refreshSeconds the interval between requests while TAB is held; below 1 counts as 1 second
+     * @param refreshMillis the interval between requests while TAB is held, in milliseconds; below {@link Protocol#MIN_REFRESH_MILLIS} counts as that, so a broken server cannot make the client ask
+     * more than once per tick
      */
-    public void onHello(int protocolVersion, int refreshSeconds) {
+    public void onHello(int protocolVersion, int refreshMillis) {
         if (protocolVersion > 0) {
-            // 1000L makes the product a long: refreshSeconds * 1000 as int overflows above about 24 days and can turn negative
-            this.refreshMillis = Math.max(MIN_REFRESH_MILLIS, refreshSeconds * 1000L);
+            this.refreshMillis = Math.max(refreshMillis, Protocol.MIN_REFRESH_MILLIS);
             this.serverVersion = Optional.of(protocolVersion);
         }
     }

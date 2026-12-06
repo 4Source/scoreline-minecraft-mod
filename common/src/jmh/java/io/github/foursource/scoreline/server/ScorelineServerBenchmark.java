@@ -1,5 +1,9 @@
 package io.github.foursource.scoreline.server;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -37,7 +41,7 @@ public class ScorelineServerBenchmark {
         ScorelineServer<UUID> server;
         UUID requester;
         List<String> requested;
-        /** Advances by one refill interval per call, so the budget never runs out. */
+        /** Advances by one refresh interval per call, longer than the refill, so the budget never runs out. */
         long now;
 
         @Setup
@@ -55,7 +59,7 @@ public class ScorelineServerBenchmark {
         ScorelineServer<UUID> server;
         UUID requester;
         List<String> requested;
-        /** Advances by one refill interval per call, so the budget never runs out. */
+        /** Advances by one refresh interval per call, longer than the refill, so the budget never runs out. */
         long now;
 
         @Setup
@@ -89,7 +93,7 @@ public class ScorelineServerBenchmark {
             requested = largestRequestIds();
             // Use up the budget at the flood's time; nothing refills, since the time never moves on. Each of these is answered, so the refusal below comes from the budget and not from an
             // earlier branch
-            for (int i = 0; i < Protocol.BUDGET_CAPACITY; i++) {
+            for (int i = 0; i < ServerSettings.BUDGET_CAPACITY.defaultValue(); i++) {
                 checkAnswered(server.onStatsRequest(requester, requested, now), 2, MOST_PLAYERS);
             }
             if (server.onStatsRequest(requester, requested, now).isPresent()) {
@@ -98,7 +102,25 @@ public class ScorelineServerBenchmark {
         }
     }
 
-    /** A server with {@code players} joined players, UUIDs 0 to {@code players - 1}. */
+    /**
+     * Default settings, loaded from a new temporary folder, so a benchmark never reads or writes a real config file. Any warning fails the setup: with no file there is nothing to warn about.
+     */
+    private static ServerSettings defaultSettings() {
+        try {
+            Path dir = Files.createTempDirectory("scoreline-benchmark");
+            // Deleted in the reverse order of registration: the file first, then its folder
+            dir.toFile().deleteOnExit();
+            dir.resolve(ServerSettings.FILE_NAME).toFile().deleteOnExit();
+            return ServerSettings.load(dir, dir.resolve("defaultconfigs"), warning -> {
+                throw new IllegalStateException("unexpected settings warning: " + warning);
+            });
+        }
+        catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** A server with default settings and {@code players} joined players, UUIDs 0 to {@code players - 1}. */
     private static ScorelineServer<UUID> joinedServer(int players) {
         // The server resolves stat IDs through vanilla's registries, which the bootstrap fills
         SharedConstants.tryDetectVersion();
@@ -108,7 +130,7 @@ public class ScorelineServerBenchmark {
         for (int i = 0; i < players; i++) {
             online.add(new UUID(0, i));
         }
-        ScorelineServer<UUID> server = new ScorelineServer<>(new BenchmarkGameServer(online));
+        ScorelineServer<UUID> server = new ScorelineServer<>(new BenchmarkGameServer(online), defaultSettings());
         for (UUID player : online) {
             server.onJoin(player);
         }
@@ -140,14 +162,14 @@ public class ScorelineServerBenchmark {
     // B-23: work per player beyond one row: stat IDs resolved per player, or rows copied
     @Benchmark
     public Optional<StatsResponsePayload> b23_answer(TypicalRequest input) {
-        input.now += Protocol.BUDGET_REFILL_MILLIS;
+        input.now += ServerSettings.REFRESH_INTERVAL.defaultValue();
         return input.server.onStatsRequest(input.requester, input.requested, input.now);
     }
 
     // B-24: unknown IDs looked up in the registry (ObjectiveCriteria.byName per requested ID), or stats resolved before the gate filters the IDs
     @Benchmark
     public Optional<StatsResponsePayload> b24_answerLargestRequest(LargestRequest input) {
-        input.now += Protocol.BUDGET_REFILL_MILLIS;
+        input.now += ServerSettings.REFRESH_INTERVAL.defaultValue();
         return input.server.onStatsRequest(input.requester, input.requested, input.now);
     }
 

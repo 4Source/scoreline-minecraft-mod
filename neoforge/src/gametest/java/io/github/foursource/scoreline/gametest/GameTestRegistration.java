@@ -1,6 +1,8 @@
 package io.github.foursource.scoreline.gametest;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import io.github.foursource.scoreline.Constants;
@@ -34,7 +36,7 @@ public final class GameTestRegistration {
      * run's {@code --tests scoreline:*} cannot leave a test out, so the load is not registered there at all.
      */
     private static final List<GameTestCase> TESTS = Boolean.getBoolean(LOAD_TEST_PROPERTY) ? LoadTest.tests()
-            : Stream.of(JoinTests.tests(), StatsRequestTests.tests(), VanillaBehaviorTests.tests()).flatMap(List::stream).toList();
+            : Stream.of(JoinTests.tests(), StatsRequestTests.tests(), VanillaBehaviorTests.tests(), SettingsTests.tests()).flatMap(List::stream).toList();
 
     private GameTestRegistration() {}
 
@@ -59,10 +61,12 @@ public final class GameTestRegistration {
      */
     @SubscribeEvent
     public static void registerTests(RegisterGameTestsEvent event) {
-        // An environment without settings; the event cannot look up Minecraft's own minecraft:default
-        Holder<TestEnvironmentDefinition<?>> environment = event.registerEnvironment(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "default"));
+        // Environments without settings, one per name the tests use; the event cannot look up Minecraft's own minecraft:default. Tests of one environment run in one batch
+        Map<String, Holder<TestEnvironmentDefinition<?>>> environments = new HashMap<>();
 
         for (GameTestCase testCase : TESTS) {
+            Holder<TestEnvironmentDefinition<?>> environment = environments.computeIfAbsent(testCase.environment(),
+                    name -> event.registerEnvironment(Identifier.fromNamespaceAndPath(Constants.MOD_ID, name)));
             Identifier id = Identifier.fromNamespaceAndPath(Constants.MOD_ID, testCase.path());
             // minecraft:empty is one block of air: the tests need players, not blocks. Required, so a failure counts towards the exit code
             event.registerTest(id, new FunctionGameTestInstance(ResourceKey.create(Registries.TEST_FUNCTION, id),

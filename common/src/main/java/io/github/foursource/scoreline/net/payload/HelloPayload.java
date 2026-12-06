@@ -13,13 +13,14 @@ import net.minecraft.resources.Identifier;
  * <p>
  * It tells the client which protocol version the server speaks and how often to ask for stats. A client that never gets a hello assumes the server lacks Scoreline and sends nothing.
  * <p>
- * Wire format of protocol version 1 (fixed by {@code protocol/v1/hello.bin}): VarInt protocol version, VarInt refresh seconds. Later versions may append fields; this decoder skips them, so older
- * clients keep working.
+ * Wire format of protocol version 1 (fixed by {@code protocol/v1/hello.bin}): VarInt protocol version, VarInt refresh seconds. Protocol version 2 ({@code protocol/v2/hello.bin}) appends VarInt
+ * refresh milliseconds; the seconds stay, rounded up, so a client before v0.4 never asks faster than announced. Later versions may append more fields; this decoder skips them, so older clients keep
+ * working. Whether the milliseconds are there is read from the version, not from the bytes left: those could be a newer version's other field.
  *
  * @param protocolVersion the protocol version the server speaks, see {@link Protocol#VERSION}
- * @param refreshSeconds how many seconds the client waits between two requests while TAB is held
+ * @param refreshMillis how many milliseconds the client waits between two requests while TAB is held
  */
-public record HelloPayload(int protocolVersion, int refreshSeconds) implements CustomPacketPayload {
+public record HelloPayload(int protocolVersion, int refreshMillis) implements CustomPacketPayload {
     /**
      * The payload type {@code scoreline:hello}; the receiver uses it to pick the handler.
      */
@@ -30,28 +31,25 @@ public record HelloPayload(int protocolVersion, int refreshSeconds) implements C
      */
     public static final StreamCodec<ByteBuf, HelloPayload> STREAM_CODEC = StreamCodec.of(HelloPayload::encode, HelloPayload::decode);
 
-    /**
-     * The hello this server sends: the current protocol version and refresh interval.
-     *
-     * @return The payload created with the vales {@link Protocol#VERSION} and {@link Protocol#REFRESH_SECONDS}
-     */
-    public static HelloPayload current() {
-        return new HelloPayload(Protocol.VERSION, Protocol.REFRESH_SECONDS);
-    }
-
     private static void encode(ByteBuf buffer, HelloPayload value) {
         ByteBufCodecs.VAR_INT.encode(buffer, value.protocolVersion());
-        ByteBufCodecs.VAR_INT.encode(buffer, value.refreshSeconds());
+        ByteBufCodecs.VAR_INT.encode(buffer, Math.ceilDiv(value.refreshMillis(), 1000));
+        // A version-1 hello has no milliseconds, so a version-1 example still encodes to its golden file
+        if (value.protocolVersion() >= 2) {
+            ByteBufCodecs.VAR_INT.encode(buffer, value.refreshMillis());
+        }
     }
 
     private static HelloPayload decode(ByteBuf buffer) {
         int protocolVersion = ByteBufCodecs.VAR_INT.decode(buffer);
         int refreshSeconds = ByteBufCodecs.VAR_INT.decode(buffer);
+        // The long product cannot overflow; the clamp keeps a huge interval huge and turns a negative one into 0, which the client raises to its floor
+        int refreshMillis = protocolVersion >= 2 ? ByteBufCodecs.VAR_INT.decode(buffer) : (int) Math.clamp(refreshSeconds * 1000L, 0, Integer.MAX_VALUE);
 
-        // A newer server may append fields after these two. Minecraft drops the connection if a payload is not read to the end, so skip the rest instead of failing on it.
+        // A newer server may append fields after these. Minecraft drops the connection if a payload is not read to the end, so skip the rest instead of failing on it.
         buffer.skipBytes(buffer.readableBytes());
 
-        return new HelloPayload(protocolVersion, refreshSeconds);
+        return new HelloPayload(protocolVersion, refreshMillis);
     }
 
     /**

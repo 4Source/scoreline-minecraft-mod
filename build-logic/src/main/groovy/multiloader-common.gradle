@@ -4,6 +4,15 @@ plugins {
     id 'scoreline-style'
 }
 
+repositories {
+    // YACL is only on its author's Maven repository: dev.isxander is looked up only there, and nothing else is
+    // looked up there
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.isxander.dev/releases' } }
+        filter { includeGroup 'dev.isxander' }
+    }
+}
+
 base {
     archivesName = "${mod_id}-${project.name}-${minecraft_version}"
 }
@@ -51,7 +60,9 @@ processResources {
             'neoforge_version'             : neoforge_version,
             'neoforge_loader_version_range': neoforge_loader_version_range,
             'credits'                      : credits,
-            'java_version'                 : java_version
+            'java_version'                 : java_version,
+            'yacl_version_range'           : yacl_version_range,
+            'yacl_mod_id'                  : yacl_mod_id
     ]
 
     var jsonExpandProps = expandProps.collectEntries {

@@ -16,6 +16,7 @@ import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+import io.github.foursource.scoreline.server.ServerSettings;
 
 /**
  * The client's side of the protocol: the tick with the list shown, hidden and sending on every call, one connection, and a typical and the largest response. The network log lines are DEBUG, below the
@@ -29,10 +30,10 @@ public class ScorelineClientBenchmark {
     private static final long TICK_MILLIS = 50;
 
     /** Milliseconds between two requests while the list stays shown. */
-    private static final long REFRESH_MILLIS = Protocol.REFRESH_SECONDS * 1000L;
+    private static final int REFRESH_MILLIS = ServerSettings.REFRESH_INTERVAL.defaultValue();
 
-    /** Calls each tick scenario's setup runs before it checks how often its client sent. */
-    private static final int SETUP_CALLS = 40;
+    /** Calls each tick scenario's setup runs before it checks how often its client sent: the ticks of one refresh interval, so the shown list asks exactly once. */
+    private static final int SETUP_CALLS = (int) (REFRESH_MILLIS / TICK_MILLIS);
 
     /** Players in each of the largest responses: the spec's largest server. */
     private static final int LARGEST_RESPONSE_PLAYERS = 50;
@@ -50,7 +51,7 @@ public class ScorelineClientBenchmark {
         public void setUp() {
             client = new ScorelineClient(new BenchmarkServerConnection(), StatColumn.FIXED_STAT_IDS);
             // Without a hello the client drops every response, and the benchmark would measure nothing
-            client.onHello(HelloPayload.current());
+            client.onHello(new HelloPayload(Protocol.VERSION, REFRESH_MILLIS));
             List<PlayerStats> rows = new ArrayList<>(players);
             for (int i = 0; i < players; i++) {
                 rows.add(new PlayerStats(new UUID(0, i), List.of(72_000L + i, (long) i)));
@@ -78,7 +79,7 @@ public class ScorelineClientBenchmark {
         @Setup
         public void setUp() {
             client = new ScorelineClient(new BenchmarkServerConnection(), StatColumn.FIXED_STAT_IDS);
-            client.onHello(HelloPayload.current());
+            client.onHello(new HelloPayload(Protocol.VERSION, REFRESH_MILLIS));
 
             // Playtime and deaths, and 14 IDs of 256 CJK characters the client does not show
             List<String> statIds = new ArrayList<>(Protocol.MAX_STAT_IDS);
@@ -127,7 +128,7 @@ public class ScorelineClientBenchmark {
 
     @Setup
     public void setUp() {
-        hello = HelloPayload.current();
+        hello = new HelloPayload(Protocol.VERSION, REFRESH_MILLIS);
 
         BenchmarkServerConnection shownConnection = new BenchmarkServerConnection();
         shownClient = new ScorelineClient(shownConnection, StatColumn.FIXED_STAT_IDS);

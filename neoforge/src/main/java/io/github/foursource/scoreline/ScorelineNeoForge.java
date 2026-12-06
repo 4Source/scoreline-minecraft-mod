@@ -1,15 +1,20 @@
 package io.github.foursource.scoreline;
 
+import java.util.Optional;
+
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import io.github.foursource.scoreline.platform.NeoForgeGameServer;
 import io.github.foursource.scoreline.server.ScorelineServer;
+import io.github.foursource.scoreline.server.ServerSettings;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Util;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLConfig;
+import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
@@ -27,9 +32,11 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 @Mod(Constants.MOD_ID)
 public final class ScorelineNeoForge {
     /**
-     * NeoForge disconnects on a channel version mismatch, even for optional channels.
+     * The version NeoForge compares when a modded client joins a modded server: if both have the channel and the versions differ, it refuses the login and names Scoreline, even though the channel is
+     * optional.
      * <p>
-     * Never change this: protocol versions are negotiated through the hello (spec: Mixed mod versions).
+     * Raised only for a change that breaks compatibility, such as a payload whose format changes or loses a field, and only in a new major version of Scoreline. Compatible changes, such as a field
+     * appended to the hello, raise {@link io.github.foursource.scoreline.net.Protocol#VERSION} instead, which the hello carries (spec: Mixed mod versions).
      */
     private static final String CHANNEL_VERSION = "1";
 
@@ -37,6 +44,12 @@ public final class ScorelineNeoForge {
      * The protocol's server side for the running server; {@code null} while no server runs. In singleplayer every world opened starts a new integrated server, so this is replaced each time.
      */
     private ScorelineServer<ServerPlayer> server;
+
+    /**
+     * The running server's settings; {@code null} while no server runs. Static, because the client's settings screen reaches it from the other {@code @Mod} class; volatile, because the screen reads
+     * it on the client thread while the server thread sets it.
+     */
+    private static volatile ServerSettings settings;
 
     /**
      * Called by NeoForge when it loads the mod.
@@ -54,6 +67,15 @@ public final class ScorelineNeoForge {
         NeoForge.EVENT_BUS.addListener(this::onServerStopped);
         NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedOut);
+    }
+
+    /**
+     * The settings of the server that runs in this process: the integrated server in singleplayer or on a LAN host, or the dedicated server.
+     *
+     * @return the settings, or empty while no server runs, as on a client connected to someone else's server
+     */
+    public static Optional<ServerSettings> runningServerSettings() {
+        return Optional.ofNullable(settings);
     }
 
     /**
@@ -85,21 +107,26 @@ public final class ScorelineNeoForge {
     }
 
     /**
-     * Creates the protocol's server side before any player can join.
+     * Loads the server settings and creates the protocol's server side before any player can join; a change of the settings reaches the server side through a listener.
      *
      * @param event the server start event
      */
     private void onServerStarting(ServerStartingEvent event) {
-        server = new ScorelineServer<>(new NeoForgeGameServer(event.getServer()));
+        ServerSettings settings = ServerSettings.load(FMLPaths.CONFIGDIR.get(), FMLPaths.GAMEDIR.get().resolve(FMLConfig.defaultConfigPath()), ScorelineCommon.LOG::warn);
+        server = new ScorelineServer<>(new NeoForgeGameServer(event.getServer()), settings);
+        settings.addListener(server::onRefreshIntervalChanged, ServerSettings.REFRESH_INTERVAL);
+        settings.addListener(server::onBudgetCapacityChanged, ServerSettings.BUDGET_CAPACITY);
+        ScorelineNeoForge.settings = settings;
     }
 
     /**
-     * Drops the protocol's server side, so the next server starts fresh.
+     * Drops the protocol's server side and its settings, so the next server starts fresh and the screen no longer offers them.
      *
      * @param event the server stop event
      */
     private void onServerStopped(ServerStoppedEvent event) {
         server = null;
+        settings = null;
     }
 
     /**

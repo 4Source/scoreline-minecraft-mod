@@ -2,7 +2,7 @@ package io.github.foursource.scoreline.client.ui.tabview;
 
 import java.util.List;
 
-import io.github.foursource.scoreline.client.ui.text.StatValueFormat;
+import io.github.foursource.scoreline.client.ui.text.StatValueKind;
 import io.github.foursource.scoreline.net.Protocol;
 
 /**
@@ -12,13 +12,13 @@ import io.github.foursource.scoreline.net.Protocol;
  *
  * @param statId the stat's ID as the protocol carries it, for example {@link Protocol#PLAY_TIME}
  * @param translationKey the key of the stat's name, as on vanilla's statistics screen, for example {@code stat.minecraft.play_time}
- * @param format how the column's values are written
+ * @param kind what kind of value the column holds, which decides how it is written
  */
-public record StatColumn(String statId, String translationKey, StatValueFormat format) {
+public record StatColumn(String statId, String translationKey, StatValueKind kind) {
     /**
      * The columns the TAB list shows: playtime, then deaths. The client requests exactly their stats, {@link #FIXED_STAT_IDS}.
      */
-    public static final List<StatColumn> FIXED = List.of(custom(Protocol.PLAY_TIME, StatValueFormat.TIME), custom(Protocol.DEATHS, StatValueFormat.COUNT));
+    public static final List<StatColumn> FIXED = List.of(custom(Protocol.PLAY_TIME, StatValueKind.TIME), custom(Protocol.DEATHS, StatValueKind.COUNT));
 
     /**
      * The stat IDs of {@link #FIXED}, in the columns' order: what the client requests, so request and columns cannot drift apart.
@@ -31,11 +31,11 @@ public record StatColumn(String statId, String translationKey, StatValueFormat f
      * Example: {@code minecraft.custom:minecraft.play_time} becomes {@code stat.minecraft.play_time}.
      *
      * @param statId the stat's ID, of the form {@code <type>:<namespace>.<path>}
-     * @param format how the column's values are written
+     * @param kind what kind of value the column holds
      * @return the column
      * @throws IllegalArgumentException if the ID is not of the form {@code <type>:<namespace>.<path>}
      */
-    public static StatColumn custom(String statId, StatValueFormat format) {
+    public static StatColumn custom(String statId, StatValueKind kind) {
         // The stat type comes before the colon; the stat's identifier follows it.
         int colonIndex = statId.indexOf(':');
         // The identifier already has its ':' replaced by '.', as vanilla does for the key (minecraft:play_time -> minecraft.play_time).
@@ -44,6 +44,6 @@ public record StatColumn(String statId, String translationKey, StatValueFormat f
         if (colonIndex == -1 || !name.contains(".")) {
             throw new IllegalArgumentException("Not a stat ID of the form <type>:<namespace>.<path>: " + statId);
         }
-        return new StatColumn(statId, "stat." + name, format);
+        return new StatColumn(statId, "stat." + name, kind);
     }
 }

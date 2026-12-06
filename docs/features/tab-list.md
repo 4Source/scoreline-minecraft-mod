@@ -6,10 +6,10 @@ Hold TAB (or the key you chose for "List Players") and Scoreline shows its own p
 
 ## What it shows
 
-- **Stat columns:** *Time Played* and *Number of Deaths*, formatted as on Minecraft's statistics screen. Choosing other columns comes in a later version.
+- **Stat columns:** *Time Played* and *Number of Deaths*. Time is written in the time format you chose in the [client configuration](../players/configuration.md#time-format): labeled (`01 h 30 m 00 s`) by default, digital (`01:30:00`) or decimal (`1.50 h`, as on Minecraft's statistics screen). Choosing other columns comes in a later version.
 - **Header row:** the stat names above their columns. A scoreboard objective shown in the list gets its display name as a heading too, if the server gave it one.
 - **Scoreboard objective:** shown right after the name, as a number or as hearts, as in Minecraft's list. Players without a score, and spectators, show none.
-- **Up to date:** while the list is open, the values are refreshed every two seconds. A column shows "–" until the first values arrive.
+- **Up to date:** while the list is open, the values are refreshed at the interval the server sets, once a second by default. A column shows "–" until the first values arrive.
 - **Everything else as in Minecraft:** the server's header and footer, team colours, display names, ping, player heads (only on servers in online mode) and the order of the players, spectators last.
 
 On a server without Scoreline the list has no stat columns.

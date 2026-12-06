@@ -22,7 +22,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  * Not run by hand: {@code scripts/generate-goldens.sh} starts it through the Gradle task {@code :common:generateGoldens}, which writes to {@code common/build/goldens/}. The script then copies the
  * files to {@code src/test/resources/protocol/} and asks before adding or changing any of them.
  * <p>
- * The messages are built from the current {@link Protocol} constants plus fixed example data, so after {@link Protocol#VERSION} is raised the same writer produces the new version's folder. The tests
+ * The messages are built from the current {@link Protocol} version plus fixed example data, so after {@link Protocol#VERSION} is raised the same writer produces the new version's folder. The tests
  * keep their own literals, because a version's tests must keep checking that version's files.
  */
 public final class GoldenWriter {
@@ -64,7 +64,8 @@ public final class GoldenWriter {
         }
         String outFolder = args[0];
 
-        generate(HelloPayload.current(), HelloPayload.STREAM_CODEC, outFolder);
+        // Fixed example data, not the setting's default: a released golden file never changes, even if the default does
+        generate(new HelloPayload(Protocol.VERSION, 2000), HelloPayload.STREAM_CODEC, outFolder);
         generate(new StatsRequestPayload(Arrays.asList(Protocol.PLAY_TIME, Protocol.DEATHS)), StatsRequestPayload.STREAM_CODEC, outFolder);
         generate(new StatsResponsePayload(Arrays.asList(Protocol.PLAY_TIME, Protocol.DEATHS),
                 Arrays.asList(new PlayerStats(new UUID(0xA123456789ABCDEFL, 0xAEDCBA9876543210L), Arrays.asList(72_000L, 3L)),

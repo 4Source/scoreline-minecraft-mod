@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 public class UpdateJsonTest {
-    private static final String HOMEPAGE = "https://4source.github.io/scoreline-minecraft-mod/latest/players/download/";
+    private static final String HOMEPAGE = "https://4source.github.io/scoreline-minecraft-mod/latest/download/";
 
     private static JsonObject update(String current, String minecraft, String mod, String changelog) {
         return JsonParser.parseString(UpdateJson.update(current, minecraft, mod, changelog, HOMEPAGE)).getAsJsonObject();

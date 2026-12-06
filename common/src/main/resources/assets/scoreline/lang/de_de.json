@@ -1,3 +1,17 @@
 {
-    "scoreline.tablist.more_players": "+%s weitere"
+    "scoreline.tablist.more_players": "+%s weitere",
+    "scoreline.settings.title": "Scoreline-Einstellungen",
+    "scoreline.settings.category.general": "Allgemein",
+    "scoreline.settings.category.server": "Server",
+    "scoreline.settings.choiceWithExample": "%s (%s)",
+    "scoreline.setting.timeFormat": "Zeitformat",
+    "scoreline.setting.timeFormat.description": "Wie Zeitstatistiken, etwa die Spielzeit, in der Spielerliste angezeigt werden.",
+    "scoreline.setting.timeFormat.labeled": "Mit Einheiten",
+    "scoreline.setting.timeFormat.digital": "Digital",
+    "scoreline.setting.timeFormat.decimal": "Dezimal",
+    "scoreline.setting.refreshIntervalMillis": "Aktualisierungsintervall",
+    "scoreline.setting.refreshIntervalMillis.description": "Wie oft die Statistiken aktualisiert werden, während ein Spieler TAB hält. Ein kürzeres Intervall zeigt Änderungen früher und sendet mehr Daten. Eine Änderung erreicht sofort jeden Spieler mit Scoreline.",
+    "scoreline.setting.budgetCapacity": "Anfragen in Folge",
+    "scoreline.setting.budgetCapacity.description": "Wie viele Anfragen ein Spieler direkt hintereinander senden darf, etwa wenn er TAB erneut drückt, bevor das Aktualisierungsintervall sie begrenzt.",
+    "scoreline.unit.milliseconds": "%s ms"
 }

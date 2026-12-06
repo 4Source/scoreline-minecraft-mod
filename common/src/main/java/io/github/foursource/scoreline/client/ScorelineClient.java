@@ -11,8 +11,8 @@ import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 /**
  * The client side of the protocol: asks the server for stats while the TAB view is shown, and keeps the answers for it.
  * <p>
- * One instance lives as long as the game client and is reused across servers; {@link #onDisconnect()} resets it between them. The loader module forwards its tick and network events here, and the TAB
- * view reports each frame it draws. Every method runs on the client thread, which both ticks and draws, so the state needs no synchronization.
+ * One instance lives as long as the game client and is reused across servers; {@link #onDisconnect()} and {@link #onLogin()} reset it between them. The loader module forwards its tick and network
+ * events here, and the TAB view reports each frame it draws. Every method runs on the client thread, which both ticks and draws, so the state needs no synchronization.
  */
 public class ScorelineClient {
     /** The stats every request asks for, as the wiring chose them; copied once, so a request allocates no new list and the caller cannot change it later. */
@@ -53,18 +53,23 @@ public class ScorelineClient {
      * @param hello the hello the server sent at login
      */
     public void onHello(HelloPayload hello) {
-        ScorelineCommon.PAYLOAD_LOG.debug("Client received: hello version={} refresh={}s", hello.protocolVersion(), hello.refreshSeconds());
-        requestTimer.onHello(hello.protocolVersion(), hello.refreshSeconds());
+        ScorelineCommon.PAYLOAD_LOG.debug("Client received: hello version={} refresh={}ms", hello.protocolVersion(), hello.refreshMillis());
+        requestTimer.onHello(hello.protocolVersion(), hello.refreshMillis());
     }
 
     /**
      * Forgets the server, its values and whether the view was shown, so the next server starts without a hello and with an empty list. Safe to call after leaving a server without the mod.
      */
     public void onDisconnect() {
-        requestTimer.onDisconnect();
-        stats.clear();
-        drawnSinceLastTick = false;
-        drawnDuringPreviousTick = false;
+        reset();
+    }
+
+    /**
+     * Forgets the previous server as {@link #onDisconnect()} does. A proxy that moves the player to another server logs the client in again without disconnecting it, so without this the old server's
+     * hello and values would stay. The new server's hello always arrives after its login, so it is never forgotten here.
+     */
+    public void onLogin() {
+        reset();
     }
 
     /**
@@ -139,5 +144,13 @@ public class ScorelineClient {
      */
     public ClientStats getStats() {
         return stats;
+    }
+
+    /** Forgets the hello, the values and whether the view was shown. */
+    private void reset() {
+        requestTimer.onDisconnect();
+        stats.clear();
+        drawnSinceLastTick = false;
+        drawnDuringPreviousTick = false;
     }
 }

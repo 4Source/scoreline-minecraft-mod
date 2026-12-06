@@ -13,7 +13,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
 /**
- * A client's request for stat values: the client sends it to the server while TAB is held, at most every {@link Protocol#REFRESH_SECONDS} seconds.
+ * A client's request for stat values: the client sends it to the server while TAB is held, at most once per refresh interval the server announced in its hello.
  * <p>
  * Wire format of protocol version 1 (fixed by {@code protocol/v1/stats_request.bin}): VarInt count, then each ID as a UTF-8 string (VarInt byte length, bytes). Decoding throws a
  * {@code DecoderException} for more than {@link Protocol#MAX_STAT_IDS} IDs or an ID longer than {@link Protocol#MAX_STAT_ID_LENGTH} characters; Minecraft then drops the connection, as for any
