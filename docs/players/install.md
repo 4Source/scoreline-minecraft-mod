@@ -1,6 +1,6 @@
 # Install
 
-Scoreline is a NeoForge mod. Put the jar from the [download page](download.md) into the `mods` folder, the same way as any other mod.
+Scoreline is a NeoForge mod. Put the jar from the [download page](../download.md) into the `mods` folder, the same way as any other mod.
 
 ## Where to install it
 

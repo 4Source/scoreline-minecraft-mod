@@ -26,6 +26,6 @@ Scoreline is published in two places. Both have the same files.
 
 | Minecraft | Loader | Newest Scoreline |
 | --- | --- | --- |
-| 26.3 | NeoForge 26.3.0.102 or newer | 0.3.0 |
+| 26.3 | NeoForge 26.3.0.102 or newer | [<span data-newest-for="26.3">GitHub Releases</span>](https://github.com/4Source/scoreline-minecraft-mod/releases) |
 
-Scoreline needs Java 25, which the Minecraft launcher brings along. Older Scoreline versions stay available on both sites; the [changelog](../release/changelog.md) lists what changed in each.
+Scoreline needs Java 25, which the Minecraft launcher brings along. Older Scoreline versions stay available on both sites; the [changelog](changelog.md) lists what changed in each.
