@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.4.0 - 2026-12-06
+
+### Features
+
+- **settings:** Implement SettingList and SettingStore
+- **client:** Add the time format setting and forget the old server at login
+- **settings:** Implement settings screen with YACL support
+- **docs:** Show the newest download page and changelog in every docs version
+
+### Fixes
+
+- **docs:** Update completion status
+
+### Other
+
+- **plan:** Add v0.3.1 implementation plan
+- **perf:** Add the protocol's worst cases and benchmark IDs
+- **perf:** Benchmark the server's largest request and a request flood
+- **perf:** Benchmark the client's hidden and sending ticks and its largest response
+- **client:** Move the TAB view under client/ui
+- **client:** Update ScorelineClient to use fixed stat IDs
+- **perf:** Drop an unused import and an unused field
+- Let the test JVMs use Unsafe and native access without warnings
+- Give the flat test worlds their layers
+- Create the App token from the App's client ID
+- **docs:** Publish the site from the Docs workflow
+- **spec:** End the release workflow at the release pull request and publish on its merge
+- **release:** Publish a release when its pull request is merged
+- **spec:** Decide the v0.4 settings, time format, screen tabs, optional YACL and live server settings
+- **plan:** Add v0.4 implementation plan
+- **server:** Add comprehensive tests for server settings
+- **readme:** Update README for clarity and structure
+- **docs:** Generate the configuration reference from the setting definitions
+- **clientcheck:** Photograph each tab of the settings screen and fail on Scoreline's load issues
+- **release:** Check that YACL stays optional and unpacked, and name it on CurseForge
+- **docs:** Merge a release's unchanged docs into the newest version
+- Explain the client and server settings and give the site its v0.4 structure
+- **spec:** Publish as beta from v0.5, so CurseForge search lists the mod
+- **spec:** Let operators change server settings in v0.8, with a permission per setting
+- **spec:** Run the rounds of the nightly and release performance comparison as parallel jobs
+- **performance:** Run the rounds of the nightly and release comparison as parallel jobs
 ## 0.3.0 - 2026-12-02
 
 ### Features
