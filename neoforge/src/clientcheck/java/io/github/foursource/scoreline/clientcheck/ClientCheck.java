@@ -1,29 +1,44 @@
 package io.github.foursource.scoreline.clientcheck;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import dev.isxander.yacl3.gui.YACLScreen;
 import io.github.foursource.scoreline.Constants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.ModLoader;
+import net.neoforged.fml.ModLoadingIssue;
+import net.neoforged.fml.i18n.FMLTranslations;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.config.NeoForgeClientConfig;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforgespi.language.IModInfo;
+import net.neoforged.neoforgespi.locating.IModFile;
 
 /**
  * The client side of the client startup check ({@code scripts/client-check.sh}): joins the server given by {@code --quickPlayMultiplayer}, holds TAB, takes a screenshot of the list and quits the
- * game. It acts only when the system property {@value #STEP_PROPERTY} names a step, which only the {@code clientCheck} run sets; in every other run it does nothing.
+ * game. The step {@code settings} instead opens the world given by {@code --quickPlaySingleplayer}, opens Scoreline's settings screen and takes a screenshot of each of its tabs, the Server tab
+ * included, which only a game that runs its own server shows. It acts only when the system property {@value #STEP_PROPERTY} names a step, which only the {@code clientCheck} run sets; in every other
+ * run it does nothing.
  * <p>
  * A small state machine driven by client ticks. It logs one line per step ({@code Scoreline client check: <step> ok}) and a final {@code Scoreline client check: done}; a phase that does not finish
  * within its time limit logs {@code Scoreline client check: <step> failed: <reason>} and ends the game with exit code 1. Whether the screenshot looks right is for a person to judge.
@@ -40,6 +55,8 @@ public final class ClientCheck {
     static final long JOIN_LIMIT_MILLIS = 300_000;
     /** How long TAB is held before the screenshot: the first response arrives, and a long header has started to scroll. */
     static final long HOLD_MILLIS = 3_000;
+    /** How long a settings tab is shown before its screenshot, so it is drawn at least once. */
+    static final long TAB_SHOW_MILLIS = 1_000;
     /** How long writing the screenshot may take. */
     static final long SAVE_LIMIT_MILLIS = 20_000;
 
@@ -55,7 +72,9 @@ public final class ClientCheck {
         /** A server with Scoreline, 4 mock players, a number objective with a heading and 1 spectator: the objective column beside the stat columns. */
         MODDED_OBJECTIVE("modded-objective", 5),
         /** A server with Scoreline and 45 mock players: 19 players, "+26 more" and a scrolling header. */
-        MODDED_MANY("modded-many", 46);
+        MODDED_MANY("modded-many", 46),
+        /** A singleplayer world: the settings screen, one screenshot per tab ({@code settings-<n>.png}, from 1). */
+        SETTINGS("settings", 1);
 
         /** The name the script passes, and the screenshot's file name. */
         final String id;
@@ -74,6 +93,8 @@ public final class ClientCheck {
         JOINING,
         /** TAB is held until {@link #HOLD_MILLIS} have passed. */
         HOLDING,
+        /** A settings tab is selected and shown until {@link #TAB_SHOW_MILLIS} have passed. */
+        SHOWING_TAB,
         /** The screenshot is being written; TAB stays held, so a later frame cannot differ. */
         SAVING,
         /** Done or failed; the game is quitting. */
@@ -88,6 +109,12 @@ public final class ClientCheck {
     private Phase phase = Phase.JOINING;
     /** When the current phase began. */
     private long phaseStartMillis;
+    /** The settings screen, once the step {@code settings} has opened it. */
+    private YACLScreen settingsScreen;
+    /** The settings tab being photographed, from 0. */
+    private int tabIndex;
+    /** Whether the mod loading warnings were checked; they are complete once the loading overlay is gone. */
+    private boolean hasCheckedLoadWarnings;
 
     private ClientCheck(Minecraft minecraft, Step step, long nowMillis) {
         this.minecraft = minecraft;
@@ -96,8 +123,8 @@ public final class ClientCheck {
     }
 
     /**
-     * Starts the check if the run names a step. The options are set here, before the first screen is chosen: the accessibility screen of a fresh game directory would otherwise stop the quick play
-     * join, and a game that pauses when its window loses focus would cover the list with the pause menu.
+     * Starts the check if the run names a step. The options are set here, before the first screen is chosen: the accessibility screen of a fresh game directory or NeoForge's screen of mod loading
+     * warnings (YACL's metadata causes one) would otherwise stop the quick play join, and a game that pauses when its window loses focus would cover the list with the pause menu.
      *
      * @param event the client setup event on the mod bus
      */
@@ -114,6 +141,8 @@ public final class ClientCheck {
                 System.exit(1);
             }
             Minecraft minecraft = Minecraft.getInstance();
+            // The check reads the warnings itself (checkLoadWarnings), and they stay in the log
+            NeoForgeClientConfig.INSTANCE.showLoadWarnings.set(false);
             minecraft.options.onboardAccessibility = false;
             minecraft.options.pauseOnLostFocus = false;
             minecraft.options.guiScale().set(GUI_SCALE);
@@ -132,6 +161,10 @@ public final class ClientCheck {
      * @param nowMillis the current time
      */
     private void tick(long nowMillis) {
+        if (!hasCheckedLoadWarnings && minecraft.gui.overlay() == null) {
+            hasCheckedLoadWarnings = true;
+            checkLoadWarnings();
+        }
         switch (phase) {
         case JOINING -> {
             if (minecraft.gui.screen() instanceof DisconnectedScreen) {
@@ -140,7 +173,12 @@ public final class ClientCheck {
             }
             else if (hasJoinedWithAllPlayers()) {
                 LOG.info("{}{} joined; GUI {} x {}", PREFIX, step.id, minecraft.getWindow().getGuiScaledWidth(), minecraft.getWindow().getGuiScaledHeight());
-                enter(Phase.HOLDING, nowMillis);
+                if (step == Step.SETTINGS) {
+                    openSettings(nowMillis);
+                }
+                else {
+                    enter(Phase.HOLDING, nowMillis);
+                }
             }
             else if (nowMillis - startMillis > JOIN_LIMIT_MILLIS) {
                 fail("the list did not hold " + step.players + " players within " + JOIN_LIMIT_MILLIS / 1000 + " s");
@@ -149,14 +187,27 @@ public final class ClientCheck {
         case HOLDING -> {
             showListOnly();
             if (nowMillis - phaseStartMillis >= HOLD_MILLIS) {
-                Screenshot.grab(minecraft.gameDirectory, screenshotName(), minecraft.gameRenderer.mainRenderTarget(), 1, message -> saved.set(true));
-                enter(Phase.SAVING, nowMillis);
+                grab(nowMillis);
+            }
+        }
+        case SHOWING_TAB -> {
+            minecraft.gui.toastManager().clear();
+            if (minecraft.gui.screen() != settingsScreen) {
+                fail("the settings screen closed");
+            }
+            else if (nowMillis - phaseStartMillis >= TAB_SHOW_MILLIS) {
+                grab(nowMillis);
             }
         }
         case SAVING -> {
             showListOnly();
             if (saved.get()) {
-                finish();
+                if (step == Step.SETTINGS && tabIndex + 1 < settingsScreen.tabNavigationBar.getTabs().size()) {
+                    showTab(tabIndex + 1, nowMillis);
+                }
+                else {
+                    finish();
+                }
             }
             else if (nowMillis - phaseStartMillis > SAVE_LIMIT_MILLIS) {
                 fail("the screenshot was not written within " + SAVE_LIMIT_MILLIS / 1000 + " s");
@@ -169,11 +220,75 @@ public final class ClientCheck {
     }
 
     /**
+     * Fails on a mod loading warning about Scoreline, which a player would see as a screen at every start; other mods' warnings are logged for the result, since Scoreline cannot fix them.
+     */
+    private void checkLoadWarnings() {
+        List<String> scorelineWarnings = new ArrayList<>();
+        for (ModLoadingIssue warning : ModLoader.getLoadingWarnings()) {
+            String text = FMLTranslations.translateIssueEnglish(warning).replace('\n', ' ');
+            if (isAboutScoreline(warning)) {
+                scorelineWarnings.add(text);
+            }
+            else {
+                LOG.info("{}other mod's load warning: {}", PREFIX, text);
+            }
+        }
+        if (!scorelineWarnings.isEmpty()) {
+            fail("mod loading warning about Scoreline: " + String.join("; ", scorelineWarnings));
+        }
+    }
+
+    private static boolean isAboutScoreline(ModLoadingIssue issue) {
+        IModInfo mod = issue.affectedMod();
+        IModFile file = issue.affectedModFile();
+        return (mod != null && mod.getModId().equals(Constants.MOD_ID)) || (file != null && file.getModInfos().stream().anyMatch(info -> info.getModId().equals(Constants.MOD_ID)));
+    }
+
+    /**
+     * Opens Scoreline's settings screen the way the mod list's Config button does, and shows its first tab.
+     *
+     * @param nowMillis the current time
+     */
+    private void openSettings(long nowMillis) {
+        ModContainer container = ModList.get().getModContainerById(Constants.MOD_ID).orElseThrow();
+        IConfigScreenFactory factory = IConfigScreenFactory.getForMod(container.getModInfo()).orElse(null);
+        if (factory == null) {
+            fail("Scoreline registered no config screen; is YACL on the classpath?");
+            return;
+        }
+        Screen screen = factory.createScreen(container, null);
+        if (!(screen instanceof YACLScreen yacl)) {
+            fail("the config screen is a " + screen.getClass().getName() + ", not YACL's screen");
+            return;
+        }
+        // Setting the screen runs its init, which builds the tab bar
+        minecraft.gui.setScreen(yacl);
+        settingsScreen = yacl;
+        LOG.info("{}{}: the settings screen has {} tabs", PREFIX, step.id, yacl.tabNavigationBar.getTabs().size());
+        showTab(0, nowMillis);
+    }
+
+    /** Selects a settings tab; its screenshot follows once it has been shown. */
+    private void showTab(int index, long nowMillis) {
+        tabIndex = index;
+        settingsScreen.tabNavigationBar.selectTab(index, false);
+        enter(Phase.SHOWING_TAB, nowMillis);
+    }
+
+    /** Starts writing the current screenshot; {@link Phase#SAVING} waits for it. */
+    private void grab(long nowMillis) {
+        saved.set(false);
+        Screenshot.grab(minecraft.gameDirectory, screenshotName(), minecraft.gameRenderer.mainRenderTarget(), 1, message -> saved.set(true));
+        enter(Phase.SAVING, nowMillis);
+    }
+
+    /**
      * Holds TAB and removes every toast, so the screenshot shows the list uncovered. Called every tick: the game sets the keys from the physical keyboard again when the window gains focus, and toasts
      * keep coming, such as "Chat messages can't be verified" on every join of a server that does not enforce secure chat, which an offline server does not.
      */
     private void showListOnly() {
-        minecraft.options.keyPlayerList.setDown(true);
+        // The settings step photographs its screen, not the list
+        minecraft.options.keyPlayerList.setDown(step != Step.SETTINGS);
         minecraft.gui.toastManager().clear();
     }
 
@@ -187,8 +302,9 @@ public final class ClientCheck {
         phaseStartMillis = nowMillis;
     }
 
+    /** The current screenshot's file name: the step's, and for the settings step the tab's number from 1. */
     private String screenshotName() {
-        return step.id + ".png";
+        return step == Step.SETTINGS ? step.id + "-" + (tabIndex + 1) + ".png" : step.id + ".png";
     }
 
     /**

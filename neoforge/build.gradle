@@ -82,15 +82,18 @@ neoForge {
             logLevel = org.slf4j.event.Level.DEBUG
         }
         // The client startup check's client: joins -PclientCheckServer=<host:port> at once, holds TAB, takes a
-        // screenshot named after -PclientCheckStep=<step> and quits (ClientCheck). Started by scripts/client-check.sh.
+        // screenshot named after -PclientCheckStep=<step> and quits (ClientCheck). With -PclientCheckWorld=<folder> it
+        // opens that world of runs/clientcheck/saves instead, for the settings screen's screenshots. Started by
+        // scripts/client-check.sh.
         clientCheck {
             client()
             gameDirectory = this.mkdir(this.file('runs/clientcheck'))
             sourceSet = sourceSets.clientcheck
             systemProperties.put('scoreline.clientCheck', providers.gradleProperty('clientCheckStep').orElse('modded'))
-            programArguments.addAll(providers.gradleProperty('clientCheckServer').orElse('localhost:25602').map {
-                ['--quickPlayMultiplayer', it, '--width', '854', '--height', '480', '--username', 'ScorelineCheck']
-            })
+            def world = providers.gradleProperty('clientCheckWorld')
+            def join = world.map { ['--quickPlaySingleplayer', it] }
+                    .orElse(providers.gradleProperty('clientCheckServer').orElse('localhost:25602').map { ['--quickPlayMultiplayer', it] })
+            programArguments.addAll(join.map { it + ['--width', '854', '--height', '480', '--username', 'ScorelineCheck'] })
             // The script searches the log for the payload lines, which Scoreline writes at DEBUG
             logLevel = org.slf4j.event.Level.DEBUG
         }
@@ -133,6 +136,8 @@ dependencies {
     }
     gametestImplementation sourceSets.main.output
     clientcheckImplementation sourceSets.main.output
+    // The client check photographs the settings screen's tabs through YACL's screen class
+    clientcheckCompileOnly("dev.isxander:yet-another-config-lib:${yacl_version}-neoforge") { transitive = false }
     devclientImplementation sourceSets.main.output
     if (spark_curseforge_file_id) {
         localRuntime "curse.maven:spark-361579:${spark_curseforge_file_id}"

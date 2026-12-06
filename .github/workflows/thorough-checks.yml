@@ -2,7 +2,7 @@ name: Thorough checks
 
 # The slower checks, run where they matter instead of on every push:
 # - on a pull request: allocation compared with the base (blocking), mutation testing if logic code changed, fuzzing if
-#   payload code changed, the client startup check if client, mixin or client-check code changed. Every job always runs and ends green when it has nothing to check, because a required check
+#   payload code changed, the client startup check if client, mixin or client-check code, gradle.properties or a language file changed. Every job always runs and ends green when it has nothing to check, because a required check
 #   whose workflow was skipped would block the merge forever.
 # - nightly on master, only if it changed since the last nightly run: time and allocation, the smoke test with the built
 #   jar, the load run (every request answered; its timings are uploaded, never compared) and the client startup check;
@@ -185,15 +185,17 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Did client, mixin or client-check code change?
+      # gradle.properties holds the YACL version and the language files the settings screen's texts, both of which a
+      # person checks on the settings screenshots
+      - name: Did client, mixin or client-check code, the versions or the texts change?
         id: changes
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if git diff --name-only "$BASE...HEAD" | grep -qE '^common/src/main/java/.*/client/|/mixin/|^neoforge/src/clientcheck/|^scripts/client-check\.sh$'; then
+          if git diff --name-only "$BASE...HEAD" | grep -qE '^common/src/main/java/.*/client/|/mixin/|^neoforge/src/clientcheck/|^scripts/client-check\.sh$|^gradle\.properties$|/lang/[a-z_]+\.json$'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
-            echo "No client, mixin or client-check code changed: no client to start" >> "$GITHUB_STEP_SUMMARY"
+            echo "No client, mixin or client-check code, versions or texts changed: no client to start" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Install a virtual display and a software renderer
@@ -230,7 +232,7 @@ jobs:
         env:
           URL: ${{ steps.upload.outputs.artifact-url }}
         run: |
-          echo "Screenshots of the client startup check (vanilla, modded, modded-objective, modded-many): [client-check]($URL)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Screenshots of the client startup check (vanilla, modded, modded-objective, modded-many and the settings screen's tabs settings-1, settings-2, …): [client-check]($URL)" >> "$GITHUB_STEP_SUMMARY"
 
   # Nightly: decides the baseline, then runs the checks as parallel jobs, so each fails on its own and the slowest one,
   # the performance comparison, sets the time; nightly-report opens the issue and remembers the checked commit
@@ -369,7 +371,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      # Four real client starts with screenshots; starting the vanilla server accepts Mojang's EULA
+      # Five real client starts with screenshots; starting the vanilla server accepts Mojang's EULA
       - name: Client startup check
         run: scripts/client-check.sh
 
