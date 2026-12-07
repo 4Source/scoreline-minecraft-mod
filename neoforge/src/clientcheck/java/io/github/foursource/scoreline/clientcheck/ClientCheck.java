@@ -128,7 +128,7 @@ public final class ClientCheck {
 
     /**
      * Starts the check if the run names a step. The options are set here, before the first screen is chosen: the accessibility screen of a fresh game directory or NeoForge's screen of mod loading
-     * warnings (YACL's metadata causes one) would otherwise stop the quick play join, and a game that pauses when its window loses focus would cover the list with the pause menu.
+     * warnings would otherwise stop the quick play join, and a game that pauses when its window loses focus would cover the list with the pause menu.
      *
      * @param event the client setup event on the mod bus
      */

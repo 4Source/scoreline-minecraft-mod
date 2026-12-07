@@ -185,8 +185,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      # gradle.properties holds the YACL version and the language files the settings screen's texts, both of which a
-      # person checks on the settings screenshots
+      # A person checks the settings screenshots for the versions in gradle.properties and the screen's texts in the
+      # language files
       - name: Did client, mixin or client-check code, the versions or the texts change?
         id: changes
         env:

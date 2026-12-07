@@ -7,15 +7,12 @@ sourceSets {
     gametest
     // The client side of the client startup check (scripts/client-check.sh); never packed into the mod jar
     clientcheck
-    // The dev client run's classpath: the mod plus YACL, which the dev server and game tests do not get. No sources.
-    devclient
 }
 
 neoForge {
     version = neoforge_version
     addModdingDependenciesTo sourceSets.gametest
     addModdingDependenciesTo sourceSets.clientcheck
-    addModdingDependenciesTo sourceSets.devclient
 
     // Automatically enable neoforge AccessTransformers if the file exists
     def at = project(':common').file('src/main/resources/META-INF/accesstransformer.cfg')
@@ -28,7 +25,6 @@ neoForge {
         }
         client {
             client()
-            sourceSet = sourceSets.devclient
             def username = providers.gradleProperty('username').orNull
             gameDirectory = this.mkdir(this.file(username ? "runs/clients/client-${username}" : 'runs/clients/client-Dev'))
             if (username) {
@@ -117,28 +113,11 @@ repositories {
 configurations {
     localRuntime
     runtimeClasspath.extendsFrom localRuntime
-    // YACL is a client-only mod: only the client run and the client check get it, so they have the settings screen; the
-    // dev server, game tests and data runs stay without it, as a real dedicated server is. Spark stays out of the client check.
-    yaclRuntime
-    devclientRuntimeClasspath.extendsFrom localRuntime, yaclRuntime
-    clientcheckRuntimeClasspath.extendsFrom yaclRuntime
 }
 
 dependencies {
-    // Optional and client only (neoforge.mods.toml): compiled against, never packed or required.
-    compileOnly("dev.isxander:yet-another-config-lib:${yacl_version}-neoforge") { transitive = false }
-    // Not transitive: YACL's jar carries its libraries inside (META-INF/jarjar), and some of them are not on any
-    // repository this build uses. Set on the dependency, because a configuration's own transitive flag does not
-    // carry over to runtimeClasspath, which extends it.
-    // -Pyacl=false leaves YACL out, to run the game the way a player without YACL has it
-    if (providers.gradleProperty('yacl').orElse('true').get().toBoolean()) {
-        yaclRuntime("dev.isxander:yet-another-config-lib:${yacl_version}-neoforge") { transitive = false }
-    }
     gametestImplementation sourceSets.main.output
     clientcheckImplementation sourceSets.main.output
-    // The client check photographs the settings screen's tabs through YACL's screen class
-    clientcheckCompileOnly("dev.isxander:yet-another-config-lib:${yacl_version}-neoforge") { transitive = false }
-    devclientImplementation sourceSets.main.output
     if (spark_curseforge_file_id) {
         localRuntime "curse.maven:spark-361579:${spark_curseforge_file_id}"
     }
@@ -223,14 +202,13 @@ tasks.named('runGameTestServer') {
 
 // Jar check: opens the built jar and fails, naming what it found, unless the metadata carries the version
 // from gradle.properties and no unfilled placeholder, every service registration names a class in the jar, no
-// game-test, client-check, spark or YACL class (nor a YACL jar inside) is packed, and YACL is an optional dependency.
+// game-test, client-check or spark class is packed.
 // Seconds, without starting Minecraft; the smoke test then starts the jar.
 def checkJar = tasks.register('checkJar') {
     description = 'Checks the contents of the built mod jar.'
     group = 'verification'
     def jarFile = tasks.named('jar').flatMap { it.archiveFile }
     def expectedVersion = project.version.toString()
-    def yaclModId = project.yacl_mod_id
     inputs.file(jarFile)
     doLast {
         def problems = []
@@ -259,19 +237,9 @@ def checkJar = tasks.register('checkJar') {
                     }
                 }
             }
-            def forbidden = ['io/github/foursource/scoreline/gametest/', 'io/github/foursource/scoreline/clientcheck/', 'me/lucko/', 'dev/isxander/']
+            def forbidden = ['io/github/foursource/scoreline/gametest/', 'io/github/foursource/scoreline/clientcheck/', 'me/lucko/']
             names.findAll { name -> forbidden.any { name.startsWith(it) } }.each {
                 problems << "${it} must not be in the mod jar"
-            }
-            // YACL is an optional dependency the player installs, never packed inside (Jar-in-Jar)
-            names.findAll { it.startsWith('META-INF/jarjar/') && it.contains('yet-another-config-lib') }.each {
-                problems << "${it}: YACL must not be packed into the mod jar"
-            }
-            if (toml != null) {
-                def dependencies = zip.getInputStream(toml).getText('UTF-8').split(/(?m)^\[\[/).findAll { it.startsWith('dependencies.') }
-                if (!dependencies.any { it.contains("modId = \"${yaclModId}\"") && it.contains('type = "optional"') }) {
-                    problems << "META-INF/neoforge.mods.toml lacks the optional dependency on YACL (${yaclModId})"
-                }
             }
         }
         if (!problems.isEmpty()) {
