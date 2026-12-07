@@ -25,7 +25,7 @@ public final class DocsVersions {
     static final String DEV = "dev";
 
     /** The first minor whose docs are kept after a newer one is published (spec, Documentation). */
-    private static final String FIRST_KEPT = "0.9";
+    static final String FIRST_KEPT = "1.0";
 
     private static final Pattern RELEASE = Pattern.compile("(\\d+)\\.(\\d+)\\.\\d+");
 

@@ -52,7 +52,7 @@ public class DocsVersionsTest {
     }
 
     /**
-     * Bug: a changed release merged, or the old version kept before 0.9
+     * Bug: a changed release merged, or the old version kept before 1.0
      */
     @Test
     void t435_changedReleaseReplacesTheOldVersion() {
@@ -111,15 +111,15 @@ public class DocsVersionsTest {
     }
 
     /**
-     * Bug: the v0.9 boundary off by one
+     * Bug: the v1.0 boundary off by one, or the major ignored, so a 0.x minor above 0 counts as kept
      */
     @Test
-    void t440_keepsOldVersionsFrom09() {
-        String from09 = versions(DEV, entry("0.8", "latest"));
-        assertEquals(List.of(deploy("0.9"), SET_DEFAULT), DocsVersions.deployCommands(from09, "0.9.0", true));
+    void t440_keepsOldVersionsFrom10() {
+        String from10 = versions(DEV, entry("0.12", "latest"));
+        assertEquals(List.of(deploy("1.0"), SET_DEFAULT), DocsVersions.deployCommands(from10, "1.0.0", true));
 
-        String before09 = versions(DEV, entry("0.6"), entry("0.7", "latest"));
-        assertEquals(List.of(deploy("0.8"), delete("0.6"), delete("0.7"), SET_DEFAULT), DocsVersions.deployCommands(before09, "0.8.0", true));
+        String before10 = versions(DEV, entry("0.10"), entry("0.11", "latest"));
+        assertEquals(List.of(deploy("0.12"), delete("0.10"), delete("0.11"), SET_DEFAULT), DocsVersions.deployCommands(before10, "0.12.0", true));
     }
 
     /**
@@ -148,8 +148,8 @@ public class DocsVersionsTest {
      */
     @Test
     void t443_maintenanceReleaseDeploysOnlyAKeptVersion() {
-        String kept = versions(DEV, entry("0.9"), entry("0.10", "latest"));
-        assertEquals(List.of(List.of("deploy", "0.9")), DocsVersions.deployCommands(kept, "0.9.3", true));
+        String kept = versions(DEV, entry("1.0"), entry("1.1", "latest"));
+        assertEquals(List.of(List.of("deploy", "1.0")), DocsVersions.deployCommands(kept, "1.0.3", true));
 
         String merged = versions(DEV, titledEntry("0.6", "0.4 – 0.6", "0.4", "0.5", "latest"));
         assertEquals(List.of(), DocsVersions.deployCommands(merged, "0.4.2", true));
