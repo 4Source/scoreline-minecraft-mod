@@ -5,11 +5,13 @@
 #   modded       joins a server with Scoreline and 1 mock player: the list with stat columns
 #   modded-objective  joins a server with Scoreline, 4 mock players, a number objective "Kills" and 1 spectator
 #   modded-many  joins a server with Scoreline and 45 mock players: 19 players, "+26 more", a scrolling header
-#   settings     opens a singleplayer world and the settings screen: settings-1.png (General), settings-2.png (Server)
+#   settings     opens a singleplayer world and the settings screen: settings-1.png (General), settings-2.png (Server),
+#                then 30 made-up settings: settings-3.png (top), settings-4.png (scrolled), settings-5.png (scrolled,
+#                in a narrower window, no description panel)
 # The screenshots and the logs land in build/client-check/; a person looks at the screenshots. The check fails when
 # a step logs "failed" or never logs "ok", when the client did not log "Scoreline <version> loaded", when the
 # vanilla step sent a stats_request, when a modded step received no stats_response, when the settings step left
-# fewer than two screenshots, when mod loading warned about Scoreline (other mods' warnings are only listed), or at
+# fewer than five screenshots, when mod loading warned about Scoreline (other mods' warnings are only listed), or at
 # once on a mod loading error: FML logs that it failed to start (a missing dependency) or the game writes a crash
 # report (a later error).
 # The vanilla server jar is downloaded once from Mojang into build/client-check-server/<version>; starting it accepts
@@ -167,13 +169,13 @@ runClient() {
         fail "$step: the client ended without finishing the step (exit code $status), see $log"
     fi
     if [ "$step" = settings ]; then
-        # The settings screen, not the list: no request expected; one screenshot per tab
+        # The settings screen, not the list: no request expected; one screenshot per tab, then three of the made-up list
         local shots=("$screenshots"/settings-*.png)
         if [ -f "${shots[0]}" ]; then
             cp -- "${shots[@]}" "$out/"
         fi
-        if [ ! -f "$screenshots/settings-2.png" ]; then
-            fail "$step: fewer than two screenshots; the General and the Server tab are expected"
+        if [ ! -f "$screenshots/settings-5.png" ]; then
+            fail "$step: fewer than five screenshots; the General and the Server tab and three of the made-up list are expected"
         fi
         return
     fi

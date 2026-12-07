@@ -3,19 +3,32 @@ package io.github.foursource.scoreline.clientcheck;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import io.github.foursource.scoreline.Constants;
+import io.github.foursource.scoreline.client.TimeFormat;
+import io.github.foursource.scoreline.client.ui.settings.DocsLinks;
+import io.github.foursource.scoreline.client.ui.settings.SettingEntry;
+import io.github.foursource.scoreline.client.ui.settings.SettingsCategory;
 import io.github.foursource.scoreline.client.ui.settings.SettingsScreen;
+import io.github.foursource.scoreline.client.ui.settings.SettingsScreenContent;
+import io.github.foursource.scoreline.client.ui.settings.SettingsScreenState;
+import io.github.foursource.scoreline.settings.Setting;
+import io.github.foursource.scoreline.settings.Setting.BooleanSetting;
+import io.github.foursource.scoreline.settings.Setting.EnumSetting;
+import io.github.foursource.scoreline.settings.Setting.IntegerSetting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
 import net.neoforged.api.distmarker.Dist;
@@ -37,8 +50,8 @@ import net.neoforged.neoforgespi.locating.IModFile;
 /**
  * The client side of the client startup check ({@code scripts/client-check.sh}): joins the server given by {@code --quickPlayMultiplayer}, holds TAB, takes a screenshot of the list and quits the
  * game. The step {@code settings} instead opens the world given by {@code --quickPlaySingleplayer}, opens Scoreline's settings screen and takes a screenshot of each of its tabs, the Server tab
- * included, which only a game that runs its own server shows. It acts only when the system property {@value #STEP_PROPERTY} names a step, which only the {@code clientCheck} run sets; in every other
- * run it does nothing.
+ * included, which only a game that runs its own server shows; then a screen of made-up settings, longer than the window, at the top, scrolled, and scrolled in a window too narrow for the description
+ * panel. It acts only when the system property {@value #STEP_PROPERTY} names a step, which only the {@code clientCheck} run sets; in every other run it does nothing.
  * <p>
  * A small state machine driven by client ticks. It logs one line per step ({@code Scoreline client check: <step> ok}) and a final {@code Scoreline client check: done}; a phase that does not finish
  * within its time limit logs {@code Scoreline client check: <step> failed: <reason>} and ends the game with exit code 1. Whether the screenshot looks right is for a person to judge.
@@ -61,8 +74,17 @@ public final class ClientCheck {
     static final long SAVE_LIMIT_MILLIS = 20_000;
     /** The tabs of the settings screen in the step's singleplayer world: General and Server. */
     static final int SETTINGS_TABS = 2;
-    /** The screenshots of the step {@code settings}: one per tab. */
-    static final int SETTINGS_SHOTS = SETTINGS_TABS;
+    /** The screenshots of the step {@code settings}: one per real tab, then the made-up list at the top, scrolled, and scrolled in a narrow window without the panel. */
+    static final int SETTINGS_SHOTS = SETTINGS_TABS + 3;
+    /** The made-up settings, far more than a 240-pixel high window shows. */
+    static final int MADE_UP_SETTINGS = 30;
+    /** The mouse wheel's notches that scroll the made-up list to about its middle; vanilla moves a list by half a row per notch. */
+    static final int SCROLL_NOTCHES = 24;
+    /**
+     * The window's width for the last screenshot: at GUI scale 2 a 350-pixel wide GUI, too narrow for the description panel. A larger GUI scale would not do: the game keeps the GUI at least 320 ×
+     * 240, so a 480-pixel high window allows no more than 2.
+     */
+    static final int NARROW_WINDOW_WIDTH = 700;
 
     private static final Logger LOG = LoggerFactory.getLogger(Constants.MOD_ID + ".clientcheck");
     private static final String PREFIX = "Scoreline client check: ";
@@ -278,15 +300,88 @@ public final class ClientCheck {
     }
 
     /**
-     * Readies a screenshot of the step {@code settings} by selecting its tab. The screenshot follows once the tab has been shown.
+     * Readies a screenshot of the step {@code settings}: a real tab, then the made-up list at the top, scrolled, and scrolled in the narrow window. The screenshot follows once the screen has been
+     * shown.
      *
      * @param shot the screenshot's number, from 1
      * @param nowMillis the current time
      */
     private void prepareSettingsShot(int shot, long nowMillis) {
         settingsShot = shot;
-        settingsScreen.selectTab(shot - 1);
+        if (shot <= SETTINGS_TABS) {
+            settingsScreen.selectTab(shot - 1);
+        }
+        else if (shot == SETTINGS_TABS + 1) {
+            settingsScreen = madeUpSettingsScreen();
+            minecraft.gui.setScreen(settingsScreen);
+        }
+        else if (shot < SETTINGS_SHOTS) {
+            scrollList(SCROLL_NOTCHES);
+        }
+        else {
+            // The window takes the new size while the game polls its events; the list keeps its scroll position
+            minecraft.getWindow().setWindowed(NARROW_WINDOW_WIDTH, minecraft.getWindow().getScreenHeight());
+        }
         enter(Phase.SHOWING_TAB, nowMillis);
+    }
+
+    /**
+     * Turns the mouse wheel over the settings list.
+     *
+     * @param notches how far down; negative scrolls up
+     */
+    private void scrollList(int notches) {
+        int guiWidth = minecraft.getWindow().getGuiScaledWidth();
+        int guiHeight = minecraft.getWindow().getGuiScaledHeight();
+        // A point left of the middle and a little below it lies on the list in every layout, with or without the panel
+        settingsScreen.mouseScrolled(guiWidth / 4.0, guiHeight * 0.6, 0, -notches);
+    }
+
+    /**
+     * A settings screen of one tab with {@link #MADE_UP_SETTINGS} settings of all three kinds, the second with a name too long for its room. Their texts come from the {@code scorelinecheck} language
+     * file of this source set. Changes are kept in memory only.
+     *
+     * @return the screen, not yet shown
+     */
+    private SettingsScreen madeUpSettingsScreen() {
+        Map<String, Object> values = new HashMap<>();
+        List<SettingEntry<?>> entries = new ArrayList<>();
+        for (int i = 1; i <= MADE_UP_SETTINGS; i++) {
+            String key = "check" + i;
+            Setting<?> setting = switch (i % 3) {
+            case 0 -> new IntegerSetting(key, 1_000, 50, 60_000, 50, "scoreline.unit.milliseconds", "v0.5");
+            case 1 -> new BooleanSetting(key, i % 2 == 0, "v0.5");
+            default -> new EnumSetting<>(key, TimeFormat.class, TimeFormat.LABELED, "v0.5");
+            };
+            entries.add(entry(setting, values));
+        }
+        SettingsCategory category = new SettingsCategory("scorelinecheck.category", "players/configuration", entries);
+        return new SettingsScreen(null, new SettingsScreenState(new SettingsScreenContent(List.of(category)), I18n::get), DocsLinks.SITE + "latest/");
+    }
+
+    /**
+     * A made-up setting's entry, its value held in a map.
+     *
+     * @param setting the setting
+     * @param values the values of the changed settings, by key
+     * @param <T> the setting's value type
+     * @return the entry, reading the setting's default until it is changed
+     */
+    private static <T> SettingEntry<T> entry(Setting<T> setting, Map<String, Object> values) {
+        return new SettingEntry<>(setting, () -> valueOf(setting, values), value -> values.put(setting.key(), value));
+    }
+
+    /**
+     * A made-up setting's value.
+     *
+     * @param setting the setting
+     * @param values the values of the changed settings, by key; each was put there by the setting's own entry, so it has the setting's type
+     * @param <T> the setting's value type
+     * @return the changed value, else the default
+     */
+    @SuppressWarnings("unchecked")
+    private static <T> T valueOf(Setting<T> setting, Map<String, Object> values) {
+        return (T) values.getOrDefault(setting.key(), setting.defaultValue());
     }
 
     /**

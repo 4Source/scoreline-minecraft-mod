@@ -18,11 +18,11 @@ public final class SettingsScreenContent {
     private final List<SettingsCategory> categories;
 
     /**
-     * Creates the content from its tabs; package-private, so the state's tests build tabs of their own.
+     * Creates the content from its tabs; public so the client check can show a list of made-up settings longer than the screen.
      *
      * @param categories the tabs, in the order they are shown
      */
-    SettingsScreenContent(List<SettingsCategory> categories) {
+    public SettingsScreenContent(List<SettingsCategory> categories) {
         this.categories = categories;
     }
 
