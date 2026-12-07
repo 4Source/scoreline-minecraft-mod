@@ -101,6 +101,17 @@ public class SettingsScreenContentTest {
     }
 
     /**
+     * Bug: a server setting linked to the client page, where it has no entry
+     */
+    @Test
+    void t551_eachTabNamesItsDocsPage() {
+        List<SettingsCategory> categories = SettingsScreenContent.of(client, Optional.of(new FakeHostedServer(server))).categories();
+
+        assertEquals("players/configuration", categories.get(0).docsPage());
+        assertEquals("admins/configuration", categories.get(1).docsPage());
+    }
+
+    /**
      * Bug: an entry bound to another setting, or a change kept in memory only
      */
     @Test

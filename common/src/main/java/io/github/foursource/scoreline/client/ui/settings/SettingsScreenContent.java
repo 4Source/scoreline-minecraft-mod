@@ -17,8 +17,12 @@ public final class SettingsScreenContent {
     /** The tabs, in the order they are shown. */
     private final List<SettingsCategory> categories;
 
-    /** Use {@link #of}. */
-    private SettingsScreenContent(List<SettingsCategory> categories) {
+    /**
+     * Creates the content from its tabs; package-private, so the state's tests build tabs of their own.
+     *
+     * @param categories the tabs, in the order they are shown
+     */
+    SettingsScreenContent(List<SettingsCategory> categories) {
         this.categories = categories;
     }
 
@@ -31,10 +35,10 @@ public final class SettingsScreenContent {
      */
     public static SettingsScreenContent of(ClientSettings client, Optional<HostedServer> hosted) {
         List<SettingsCategory> categories = new ArrayList<>();
-        categories.add(new SettingsCategory("scoreline.settings.category.general", List.of(clientEntry(client, ClientSettings.TIME_FORMAT))));
+        categories.add(new SettingsCategory("scoreline.settings.category.general", "players/configuration", List.of(clientEntry(client, ClientSettings.TIME_FORMAT))));
         hosted.ifPresent(server -> {
             List<SettingEntry<?>> serverEntries = ServerSettings.ALL.settings().stream().<SettingEntry<?>>map(setting -> serverEntry(server, setting)).toList();
-            categories.add(new SettingsCategory("scoreline.settings.category.server", serverEntries));
+            categories.add(new SettingsCategory("scoreline.settings.category.server", "admins/configuration", serverEntries));
         });
 
         return new SettingsScreenContent(List.copyOf(categories));

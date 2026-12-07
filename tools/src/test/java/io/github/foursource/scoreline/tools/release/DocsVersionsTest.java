@@ -8,6 +8,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import io.github.foursource.scoreline.client.ui.settings.DocsLinks;
+
 public class DocsVersionsTest {
     private static final List<String> SET_DEFAULT = List.of("set-default", "latest");
 
@@ -168,5 +170,13 @@ public class DocsVersionsTest {
             IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, () -> DocsVersions.deployCommands(json, "0.4.0", true));
             assertTrue(thrown.getMessage().contains(json), thrown.getMessage());
         }
+    }
+
+    /**
+     * Bug: the settings screen's docs link and the docs workflow disagreeing on the first version whose docs are kept, so the link points at a deleted folder
+     */
+    @Test
+    void t552_settingsScreenKeepsTheSameFirstVersion() {
+        assertEquals(DocsVersions.FIRST_KEPT, DocsLinks.FIRST_KEPT_MAJOR + ".0");
     }
 }
