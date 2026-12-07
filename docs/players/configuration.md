@@ -8,7 +8,7 @@ Open it from the mod list: **Mods → Scoreline → Config**, in the main menu o
 
 The settings screen needs [YACL (Yet Another Config Lib)](https://docs.isxander.dev/yet-another-config-lib), an optional download. Without it Scoreline works the same, the Config button stays disabled, and you change the settings by editing `config/scoreline-client.json` while the game is closed.
 
-## Time format
+## Time format { #timeFormat }
 
 How time stats, such as the playtime, are written in the TAB list.
 

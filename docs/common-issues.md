@@ -18,7 +18,7 @@ What you might run into, why it happens and what to do. Something missing or not
 
 **Cause:** the server sets how often your game asks for fresh stats while you hold TAB: once a second by default. Between two answers the list shows the last values.
 
-**Fix:** none needed on your side. A server admin can shorten the [refresh interval](admins/configuration.md#refresh-interval).
+**Fix:** none needed on your side. A server admin can shorten the [refresh interval](admins/configuration.md#refreshIntervalMillis).
 
 ## The Config button in the mod list is greyed out
 

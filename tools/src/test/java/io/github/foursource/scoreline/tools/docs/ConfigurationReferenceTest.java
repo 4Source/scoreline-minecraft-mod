@@ -80,7 +80,7 @@ public class ConfigurationReferenceTest {
     }
 
     /**
-     * Bug: columns swapped, names not translated, or a table that MkDocs does not render because it touches the marker line
+     * Bug: columns swapped, names not translated, or a table that MkDocs does not render because it touches a marker line
      */
     @Test
     void t385_rendersABooleanAsOneTableRow() {
@@ -166,7 +166,7 @@ public class ConfigurationReferenceTest {
     void t454_escapesPipesInTexts() {
         Function<String, String> withPipes = key -> key.equals("scoreline.unit.seconds") ? "%s s|t" : "a|b";
 
-        String row = ConfigurationReference.renderFacts(I, withPipes).lines().toList().get(3);
+        String row = ConfigurationReference.renderFacts(I, withPipes).lines().filter(line -> line.startsWith("|")).toList().get(2);
 
         assertEquals("| a\\|b | `interval` | 2 s\\|t | 1 s\\|t to 60 s\\|t | v0.4 |", row);
     }
@@ -176,8 +176,9 @@ public class ConfigurationReferenceTest {
      */
     @Test
     void t387_fillsBlocksAndKeepsEverythingElse() {
-        String page = "# Client configuration\n\nIntro.\n\n## Flag\n\n" + block("flag", "old content\n") + "\nProse between.\n\n## Interval\n\n" + block("interval", "") + "\nThe end.\n";
-        String expected = "# Client configuration\n\nIntro.\n\n## Flag\n\n" + block("flag", ConfigurationReference.renderFacts(B, KEYS)) + "\nProse between.\n\n## Interval\n\n"
+        String page = "# Client configuration\n\nIntro.\n\n## Flag { #flag }\n\n" + block("flag", "old content\n") + "\nProse between.\n\n## Interval { #interval }\n\n" + block("interval", "")
+                + "\nThe end.\n";
+        String expected = "# Client configuration\n\nIntro.\n\n## Flag { #flag }\n\n" + block("flag", ConfigurationReference.renderFacts(B, KEYS)) + "\nProse between.\n\n## Interval { #interval }\n\n"
                 + block("interval", ConfigurationReference.renderFacts(I, KEYS)) + "\nThe end.\n";
         SettingList settings = listOf(B, I);
 
@@ -188,6 +189,33 @@ public class ConfigurationReferenceTest {
 
         String withoutBlocks = "# Server configuration\n\nNo settings yet.\n";
         assertEquals(withoutBlocks, ConfigurationReference.update(withoutBlocks, listOf(), KEYS));
+    }
+
+    /**
+     * Bug: a settings screen link landing nowhere, because the heading above a block lacks the setting's id, carries another setting's, or the id sits on a heading further up
+     */
+    @Test
+    void t554_headingWithoutTheKeysIdThrows() {
+        // Blocks open on lines 3, 7 and 12
+        String page = "## Flag\n\n" + block("flag", "") + "\n## Interval { #flag }\n" + block("interval", "") + "\n## Stepped { #stepped }\n### Note\n" + block("stepped", "");
+        // A block with no heading above it
+        String atTheTop = block("flag", "");
+
+        String problems = problems(page, listOf(B, I, S));
+
+        assertTrue(problems.contains("line 3: the heading above the block of `flag` lacks { #flag }"), problems);
+        assertTrue(problems.contains("line 7: the heading above the block of `interval` lacks { #interval }"), problems);
+        assertTrue(problems.contains("line 12: the heading above the block of `stepped` lacks { #stepped }"), problems);
+        assertTrue(problems(atTheTop, listOf(B)).contains("line 1: the heading above the block of `flag` lacks { #flag }"));
+
+        // A comment in a fenced example of the settings file is no heading, with either fence
+        for (String fence : List.of("```", "~~~")) {
+            String withExample = "## Flag { #flag }\n\n" + fence + "toml\n# flag = false\n" + fence + "\n\n" + block("flag", "");
+            assertTrue(ConfigurationReference.update(withExample, listOf(B), KEYS).contains("| `flag` |"), fence);
+        }
+        // After the fence closes, a heading counts again
+        String afterExample = "## Flag { #flag }\n\n```\n# a comment\n```\n## Other\n\n" + block("flag", "");
+        assertTrue(problems(afterExample, listOf(B)).contains("lacks { #flag }"));
     }
 
     /**
