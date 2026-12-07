@@ -2,6 +2,8 @@ package io.github.foursource.scoreline.client.ui.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.Optional;
+
 import org.junit.jupiter.api.Test;
 
 import io.github.foursource.scoreline.client.ClientSettings;
@@ -36,13 +38,15 @@ public class SettingValueTextsTest {
     }
 
     /**
-     * Bug: an example written by hand into the language file, which drifts from what the format writes, or the example of another format or duration
+     * Bug: an example written by hand into the language file, which drifts from what the format writes, or the example of another format or duration; the example back on the button, or one shown for
+     * a setting without one
      */
     @Test
-    void t455_timeFormatShowsTheExampleItWrites() {
-        assertEquals(Component.translatable(SettingValueTexts.CHOICE_WITH_EXAMPLE_KEY, Component.translatable("scoreline.setting.timeFormat.digital"), "01:30:00"),
-                SettingValueTexts.of(ClientSettings.TIME_FORMAT, TimeFormat.DIGITAL));
-        assertEquals(Component.translatable(SettingValueTexts.CHOICE_WITH_EXAMPLE_KEY, Component.translatable("scoreline.setting.timeFormat.labeled"), "01 h 30 m 00 s"),
-                SettingValueTexts.of(ClientSettings.TIME_FORMAT, TimeFormat.LABELED));
+    void t455_timeFormatHasTheExampleItWrites() {
+        assertEquals(Component.translatable("scoreline.setting.timeFormat.digital"), SettingValueTexts.of(ClientSettings.TIME_FORMAT, TimeFormat.DIGITAL));
+        assertEquals(Optional.of("01:30:00"), SettingValueTexts.exampleOf(TimeFormat.DIGITAL));
+        assertEquals(Optional.of("01 h 30 m 00 s"), SettingValueTexts.exampleOf(TimeFormat.LABELED));
+        assertEquals(Optional.empty(), SettingValueTexts.exampleOf(true));
+        assertEquals(Optional.empty(), SettingValueTexts.exampleOf(5));
     }
 }

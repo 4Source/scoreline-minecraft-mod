@@ -3,19 +3,20 @@ package io.github.foursource.scoreline;
 import java.util.Optional;
 
 import io.github.foursource.scoreline.client.ClientSettings;
+import io.github.foursource.scoreline.client.ui.settings.DocsLinks;
 import io.github.foursource.scoreline.client.ui.settings.HostedServer;
+import io.github.foursource.scoreline.client.ui.settings.SettingsScreen;
 import io.github.foursource.scoreline.client.ui.settings.SettingsScreenContent;
+import io.github.foursource.scoreline.client.ui.settings.SettingsScreenState;
 import io.github.foursource.scoreline.client.ui.settings.WaitingHostedServer;
-import io.github.foursource.scoreline.client.ui.settings.YaclSettingsScreenFactory;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.server.IntegratedServer;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 
 /**
  * Connects the mod list's Config button to the settings screen.
- * <p>
- * Called only when YACL is installed. A class of its own, so {@link ScorelineNeoForgeClient} names nothing that leads to YACL's types outside that check.
  */
 public final class NeoForgeConfigScreenRegistration {
     /** How long the screen waits for the server thread to apply a change. */
@@ -31,7 +32,8 @@ public final class NeoForgeConfigScreenRegistration {
      */
     public static void register(ModContainer container, ClientSettings settings) {
         // Built on each open, so the Server tab follows whether a world runs in this game at that moment
-        container.registerExtensionPoint(IConfigScreenFactory.class, (modContainer, parent) -> YaclSettingsScreenFactory.create(SettingsScreenContent.of(settings, hostedServer()), parent));
+        container.registerExtensionPoint(IConfigScreenFactory.class, (modContainer, parent) -> new SettingsScreen(parent,
+                new SettingsScreenState(SettingsScreenContent.of(settings, hostedServer()), I18n::get), DocsLinks.versionBase(modContainer.getModInfo().getVersion().toString())));
     }
 
     /**

@@ -9,8 +9,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import dev.isxander.yacl3.gui.YACLScreen;
 import io.github.foursource.scoreline.Constants;
+import io.github.foursource.scoreline.client.ui.settings.SettingsScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
@@ -59,6 +59,10 @@ public final class ClientCheck {
     static final long TAB_SHOW_MILLIS = 1_000;
     /** How long writing the screenshot may take. */
     static final long SAVE_LIMIT_MILLIS = 20_000;
+    /** The tabs of the settings screen in the step's singleplayer world: General and Server. */
+    static final int SETTINGS_TABS = 2;
+    /** The screenshots of the step {@code settings}: one per tab. */
+    static final int SETTINGS_SHOTS = SETTINGS_TABS;
 
     private static final Logger LOG = LoggerFactory.getLogger(Constants.MOD_ID + ".clientcheck");
     private static final String PREFIX = "Scoreline client check: ";
@@ -110,9 +114,9 @@ public final class ClientCheck {
     /** When the current phase began. */
     private long phaseStartMillis;
     /** The settings screen, once the step {@code settings} has opened it. */
-    private YACLScreen settingsScreen;
-    /** The settings tab being photographed, from 0. */
-    private int tabIndex;
+    private SettingsScreen settingsScreen;
+    /** The settings screenshot being taken, from 1. */
+    private int settingsShot;
     /** Whether the mod loading warnings were checked; they are complete once the loading overlay is gone. */
     private boolean hasCheckedLoadWarnings;
 
@@ -202,8 +206,8 @@ public final class ClientCheck {
         case SAVING -> {
             showListOnly();
             if (saved.get()) {
-                if (step == Step.SETTINGS && tabIndex + 1 < settingsScreen.tabNavigationBar.getTabs().size()) {
-                    showTab(tabIndex + 1, nowMillis);
+                if (step == Step.SETTINGS && settingsShot < SETTINGS_SHOTS) {
+                    prepareSettingsShot(settingsShot + 1, nowMillis);
                 }
                 else {
                     finish();
@@ -253,29 +257,43 @@ public final class ClientCheck {
         ModContainer container = ModList.get().getModContainerById(Constants.MOD_ID).orElseThrow();
         IConfigScreenFactory factory = IConfigScreenFactory.getForMod(container.getModInfo()).orElse(null);
         if (factory == null) {
-            fail("Scoreline registered no config screen; is YACL on the classpath?");
+            fail("Scoreline registered no config screen");
             return;
         }
         Screen screen = factory.createScreen(container, null);
-        if (!(screen instanceof YACLScreen yacl)) {
-            fail("the config screen is a " + screen.getClass().getName() + ", not YACL's screen");
+        if (!(screen instanceof SettingsScreen settings)) {
+            fail("the config screen is a " + screen.getClass().getName() + ", not Scoreline's SettingsScreen");
             return;
         }
         // Setting the screen runs its init, which builds the tab bar
-        minecraft.gui.setScreen(yacl);
-        settingsScreen = yacl;
-        LOG.info("{}{}: the settings screen has {} tabs", PREFIX, step.id, yacl.tabNavigationBar.getTabs().size());
-        showTab(0, nowMillis);
+        minecraft.gui.setScreen(settings);
+        settingsScreen = settings;
+        LOG.info("{}{}: the settings screen has {} tabs", PREFIX, step.id, settings.tabCount());
+        // The check's world runs in this game, so the screen shows General and Server
+        if (settings.tabCount() != SETTINGS_TABS) {
+            fail("the settings screen has " + settings.tabCount() + " tabs, not " + SETTINGS_TABS);
+            return;
+        }
+        prepareSettingsShot(1, nowMillis);
     }
 
-    /** Selects a settings tab; its screenshot follows once it has been shown. */
-    private void showTab(int index, long nowMillis) {
-        tabIndex = index;
-        settingsScreen.tabNavigationBar.selectTab(index, false);
+    /**
+     * Readies a screenshot of the step {@code settings} by selecting its tab. The screenshot follows once the tab has been shown.
+     *
+     * @param shot the screenshot's number, from 1
+     * @param nowMillis the current time
+     */
+    private void prepareSettingsShot(int shot, long nowMillis) {
+        settingsShot = shot;
+        settingsScreen.selectTab(shot - 1);
         enter(Phase.SHOWING_TAB, nowMillis);
     }
 
-    /** Starts writing the current screenshot; {@link Phase#SAVING} waits for it. */
+    /**
+     * Starts writing the current screenshot; {@link Phase#SAVING} waits for it.
+     *
+     * @param nowMillis the current time
+     */
     private void grab(long nowMillis) {
         saved.set(false);
         Screenshot.grab(minecraft.gameDirectory, screenshotName(), minecraft.gameRenderer.mainRenderTarget(), 1, message -> saved.set(true));
@@ -302,9 +320,13 @@ public final class ClientCheck {
         phaseStartMillis = nowMillis;
     }
 
-    /** The current screenshot's file name: the step's, and for the settings step the tab's number from 1. */
+    /**
+     * The current screenshot's file name.
+     *
+     * @return the step's name, and for the settings step the screenshot's number from 1, with {@code .png}
+     */
     private String screenshotName() {
-        return step == Step.SETTINGS ? step.id + "-" + (tabIndex + 1) + ".png" : step.id + ".png";
+        return step == Step.SETTINGS ? step.id + "-" + settingsShot + ".png" : step.id + ".png";
     }
 
     /**

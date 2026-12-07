@@ -102,6 +102,10 @@ tasks.named('test') {
 def coverageExcludes = [
     // Drawing code: maps the content to YACL's builders; YACL's controllers load client-only screen classes
     'io/github/foursource/scoreline/client/ui/settings/YaclSettingsScreenFactory',
+    // Draws widgets; needs a running client
+    'io/github/foursource/scoreline/client/ui/settings/SettingsScreen',
+    // Draws widgets; needs a running client
+    'io/github/foursource/scoreline/client/ui/settings/UnsavedChangesScreen',
     // Connects the reader, the state and the painter; needs a running client
     'io/github/foursource/scoreline/client/ui/tabview/TabView',
     // Hands the view to the mixin; a holder with no decisions

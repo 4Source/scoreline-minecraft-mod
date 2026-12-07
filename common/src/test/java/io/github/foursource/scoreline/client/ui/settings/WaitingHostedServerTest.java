@@ -77,7 +77,7 @@ public class WaitingHostedServerTest {
     }
 
     /**
-     * Bug: a timeout that throws into YACL's save, passes silently, waits a fixed time instead of timeoutMillis, or a change made on the caller's thread instead of handed to submit
+     * Bug: a timeout that throws into the screen's Save, passes silently, waits a fixed time instead of timeoutMillis, or a change made on the caller's thread instead of handed to submit
      */
     @Test
     void t431_timeoutWarnsOnce() {
@@ -119,7 +119,7 @@ public class WaitingHostedServerTest {
     }
 
     /**
-     * Bug: a change that a stopped server runs on the caller's thread throws into YACL's save
+     * Bug: a change that a stopped server runs on the caller's thread throws into the screen's Save
      */
     @Test
     void t445_changeRunOnCallerThreadThatThrowsIsLogged() {

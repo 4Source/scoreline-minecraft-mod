@@ -27,8 +27,11 @@ import io.github.foursource.scoreline.settings.Setting.IntegerSetting;
 import io.github.foursource.scoreline.settings.SettingList;
 
 public class SettingTextsTest {
-    /** The screen's title; set in the YACL screen, which no unit test reaches. */
-    private static final String TITLE_KEY = "scoreline.settings.title";
+    /** The screen's own texts, set in SettingsScreen and UnsavedChangesScreen, which no unit test reaches. */
+    private static final List<String> SCREEN_KEYS = List.of("scoreline.settings.title", "scoreline.settings.search", "scoreline.settings.save", "scoreline.settings.default",
+            "scoreline.settings.since", "scoreline.settings.tabWithHits", "scoreline.settings.saveWithCount", "scoreline.settings.key", "scoreline.settings.changed", "scoreline.settings.noMatches",
+            "scoreline.settings.unsaved.title", "scoreline.settings.unsaved.message", "scoreline.settings.discard", "scoreline.settings.keepEditing", "scoreline.settings.example",
+            "scoreline.settings.clear", "scoreline.settings.docs", "scoreline.settings.reset");
 
     @TempDir
     Path dir;
@@ -75,8 +78,7 @@ public class SettingTextsTest {
         List<String> keys = new ArrayList<>();
         keys.addAll(keysOf(ClientSettings.ALL));
         keys.addAll(keysOf(ServerSettings.ALL));
-        keys.add(TITLE_KEY);
-        keys.add(SettingValueTexts.CHOICE_WITH_EXAMPLE_KEY);
+        keys.addAll(SCREEN_KEYS);
         // The tabs as a host sees them, which is every tab
         List<String> warnings = new ArrayList<>();
         ClientSettings client = ClientSettings.load(dir, dir.resolve("defaultconfigs"), warnings::add);
