@@ -27,11 +27,11 @@ public class TimeFormatTest {
     }
 
     /**
-     * Bug: a strict {@code > 0.5} threshold written as {@code >=}, or a unit off by one step; a negative value clamped to 0, or its size compared with {@code Math.abs} (which also overflows at
-     * {@code Integer.MIN_VALUE})
+     * Bug: a strict {@code > 0.5} threshold written as {@code >=}, or a unit off by one step; a negative value below one second clamped to 0. Larger negative values differ from vanilla on purpose,
+     * which writes them in seconds (T-560)
      */
     @ParameterizedTest(name = "{0}")
-    @ValueSource(ints = { Integer.MIN_VALUE, -1, 0, 19, 20, 600, 601, 36000, 36001, 864000, 864001, 315360000, 315360001, Integer.MAX_VALUE })
+    @ValueSource(ints = { -600, -20, -19, -1, 0, 1, 19, 20, 600, 601, 36000, 36001, 864000, 864001, 315360000, 315360001, Integer.MAX_VALUE })
     void t227_decimalMatchesVanilla(int value) {
         assertEquals(StatFormatter.TIME.format(value), TimeFormat.DECIMAL.format(value));
     }
@@ -91,5 +91,17 @@ public class TimeFormatTest {
                 () -> assertEquals("8,759:59:59", digital((364 * DAY + DAY - 1) * T)), () -> assertEquals("8,760:00:00", digital(YEAR * T)),
                 () -> assertEquals("128,102,389,400,760:46:30", digital(Long.MAX_VALUE)), () -> assertEquals("00:00:00", digital(-19)), () -> assertEquals("-00:00:01", digital(-20)),
                 () -> assertEquals("-128,102,389,400,760:46:30", digital(Long.MIN_VALUE)));
+    }
+
+    /**
+     * Bug: every negative time written in seconds (v0.4: -1.5 h as "-5400.0 s"); the fraction, or the minus of a time below one second, lost by taking whole seconds; a minus before zero; overflow
+     * when negating the smallest value
+     */
+    @Test
+    void t560_decimalNegative() {
+        String smallest = TimeFormat.DECIMAL.format(Long.MIN_VALUE);
+        assertAll(() -> assertEquals("-1.50 h", TimeFormat.DECIMAL.format(-108_000)), () -> assertEquals("-0.05 s", TimeFormat.DECIMAL.format(-1)),
+                () -> assertEquals("-0.95 s", TimeFormat.DECIMAL.format(-19)), () -> assertEquals("-1.00 min", TimeFormat.DECIMAL.format(-1_200)),
+                () -> assertEquals("0.0 s", TimeFormat.DECIMAL.format(0)), () -> assertTrue(smallest.startsWith("-") && smallest.endsWith(" y"), smallest));
     }
 }

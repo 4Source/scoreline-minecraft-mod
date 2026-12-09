@@ -75,29 +75,31 @@ public enum TimeFormat implements StatValueFormatter {
     DECIMAL {
         @Override
         public String format(long value) {
+            StringBuilder builder = new StringBuilder(16);
             // Computed in double, as vanilla does, so a long beyond the int range is not cut.
-            double seconds = value / 20.0;
+            double seconds = appendSignAndGetMagnitude(builder, (double) value);
             double minutes = seconds / 60.0;
             double hours = minutes / 60.0;
             double days = hours / 24.0;
             double years = days / 365.0;
             // Strictly more than half: exactly half a unit is still written in the next smaller one.
             if (years > 0.5) {
-                return DECIMAL_FORMAT.format(years) + " y";
+                builder.append(DECIMAL_FORMAT.format(years)).append(" y");
             }
             else if (days > 0.5) {
-                return DECIMAL_FORMAT.format(days) + " d";
+                builder.append(DECIMAL_FORMAT.format(days)).append(" d");
             }
             else if (hours > 0.5) {
-                return DECIMAL_FORMAT.format(hours) + " h";
+                builder.append(DECIMAL_FORMAT.format(hours)).append(" h");
             }
             else if (minutes > 0.5) {
-                return DECIMAL_FORMAT.format(minutes) + " min";
+                builder.append(DECIMAL_FORMAT.format(minutes)).append(" min");
             }
             else {
                 // Vanilla writes seconds as a plain double, without DECIMAL_FORMAT: 0 ticks is "0.0 s", 19 ticks "0.95 s".
-                return seconds + " s";
+                builder.append(seconds).append(" s");
             }
+            return builder.toString();
         }
     };
 
@@ -110,8 +112,12 @@ public enum TimeFormat implements StatValueFormatter {
     private static final long SECONDS_PER_YEAR = 365 * SECONDS_PER_DAY;
 
     /**
-     * Writes a minus for a negative duration of at least one whole second, and returns the whole seconds' magnitude. Divides before taking the magnitude, so {@code Long.MIN_VALUE} stays in range; -19
-     * ticks are 0 seconds and get no minus.
+     * Writes a minus for a negative duration of at least one whole second, and returns the magnitude in whole seconds. Divides before taking the magnitude, so {@code Long.MIN_VALUE} stays in range;
+     * -19 ticks are 0 seconds and get no minus.
+     *
+     * @param text the text the minus is written to
+     * @param ticks the duration in ticks
+     * @return the duration's magnitude in whole seconds
      */
     private static long appendSignAndGetMagnitude(StringBuilder text, long ticks) {
         long seconds = ticks / 20;
@@ -122,7 +128,29 @@ public enum TimeFormat implements StatValueFormatter {
         return seconds;
     }
 
-    /** Appends a field of a duration with at least two digits: 5 → "05", 42 → "42". */
+    /**
+     * Writes a minus for a negative duration, and returns its magnitude in seconds, fraction included. Unlike the {@code long} overload, it keeps the fraction, so −19 ticks are 0.95 seconds and get a
+     * minus. Zero gets no minus. Exact enough for {@code Long.MIN_VALUE}, since a {@code double} has no overflow on negation.
+     *
+     * @param text the text the minus is written to
+     * @param ticks the duration in ticks
+     * @return the duration's magnitude in seconds
+     */
+    private static double appendSignAndGetMagnitude(StringBuilder text, double ticks) {
+        double seconds = ticks / 20;
+        if (seconds < 0) {
+            text.append('-');
+            return -seconds;
+        }
+        return seconds;
+    }
+
+    /**
+     * Appends a field of a duration with at least two digits: 5 → "05", 42 → "42". From a thousand on, the field is grouped like every count ("8,760").
+     *
+     * @param builder the text the field is appended to
+     * @param value the field's value, never negative
+     */
     private static void appendTwoDigits(StringBuilder builder, long value) {
         if (value < 10) {
             builder.append('0');
