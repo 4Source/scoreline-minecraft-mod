@@ -93,11 +93,11 @@ public class TabViewFrameBenchmark {
             this.screenWidth = screenWidth;
             this.objectiveKind = objectiveKind;
             this.objectiveHeading = objectiveHeading;
-            ScorelineClient client = new ScorelineClient(new BenchmarkServerConnection(), StatColumn.FIXED_STAT_IDS);
+            ClientSettings settings = defaultSettings();
+            ScorelineClient client = new ScorelineClient(new BenchmarkServerConnection(), settings);
             // Without a hello the client drops the response and the view shows no stat columns
             client.onHello(new HelloPayload(Protocol.VERSION, ServerSettings.REFRESH_INTERVAL.defaultValue()));
             // The decimal format, vanilla's, so the frames stay those measured before the setting existed and still pair up with older versions
-            ClientSettings settings = defaultSettings();
             settings.set(ClientSettings.TIME_FORMAT, TimeFormat.DECIMAL);
             state = new TabListState(client, new StatFormatters(settings), new VanillaTabListOrder(), StatColumn.FIXED);
 
@@ -118,7 +118,7 @@ public class TabViewFrameBenchmark {
                     stats.add(new PlayerStats(player.id(), List.of(72_000L + i, (long) i)));
                 }
             }
-            client.onStatsResponse(new StatsResponsePayload(List.of(Protocol.PLAY_TIME, Protocol.DEATHS), stats));
+            client.onStatsResponse(new StatsResponsePayload(List.of("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths"), stats));
 
             List<StatColumn> columns = StatColumn.FIXED;
             Map<String, Integer> translatedWidths = new HashMap<>();

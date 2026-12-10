@@ -83,7 +83,7 @@ public class SettingTextsTest {
         List<String> warnings = new ArrayList<>();
         ClientSettings client = ClientSettings.load(dir, dir.resolve("defaultconfigs"), warnings::add);
         ServerSettings server = ServerSettings.load(dir, dir.resolve("defaultconfigs"), warnings::add);
-        SettingsScreenContent.of(client, Optional.of(new FakeHostedServer(server))).categories().forEach(category -> keys.add(category.nameKey()));
+        SettingsCategory.all(client, Optional.of(new FakeHostedServer(server))).forEach(category -> keys.add(category.nameKey()));
 
         List<String> missing = keys.stream().filter(key -> !texts.has(key)).toList();
 

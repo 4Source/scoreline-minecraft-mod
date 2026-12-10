@@ -1,11 +1,10 @@
 package io.github.foursource.scoreline.client;
 
-import static io.github.foursource.scoreline.net.Protocol.DEATHS;
-import static io.github.foursource.scoreline.net.Protocol.PLAY_TIME;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalLong;
@@ -13,6 +12,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import io.github.foursource.scoreline.CapturedLog;
 import io.github.foursource.scoreline.client.ui.tabview.StatColumn;
@@ -30,6 +30,9 @@ public class ScorelineClientTest {
     /** The hello a server with default settings sends. */
     private static final HelloPayload HELLO = new HelloPayload(Protocol.VERSION, REFRESH_MILLIS);
 
+    private static final String DEATHS = "minecraft.custom:minecraft.deaths";
+    private static final String PLAY_TIME = "minecraft.custom:minecraft.play_time";
+
     private static final UUID A = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID B = UUID.fromString("00000000-0000-0000-0000-00000000000b");
     private static final UUID C = UUID.fromString("00000000-0000-0000-0000-00000000000c");
@@ -37,15 +40,23 @@ public class ScorelineClientTest {
     /** The one request the client sends in v0.3: playtime and deaths, written out so a change to the columns shows up here. */
     private static final StatsRequestPayload REQUEST = new StatsRequestPayload(List.of(PLAY_TIME, DEATHS));
 
+    @TempDir
+    Path dir;
+
+    /** Every warning the settings gave, in order. */
+    private final List<String> warnings = new ArrayList<>();
+
     private FakeServerConnection connection;
+    private ClientSettings settings;
     private ScorelineClient client;
 
-    /** A connection whose server has the request channel, and a client that requests the TAB view's stats and has not had a hello yet. */
+    /** A connection whose server has the request channel, and a client that requests the default columns' stats and has not had a hello yet. */
     @BeforeEach
     void setUp() {
         connection = new FakeServerConnection();
         connection.channels.add(StatsRequestPayload.TYPE);
-        client = new ScorelineClient(connection, StatColumn.FIXED_STAT_IDS);
+        settings = ClientSettings.load(dir, dir.resolve("defaultconfigs"), warnings::add);
+        client = new ScorelineClient(connection, settings);
     }
 
     /** One frame of the list, then the next client tick: the list is shown during that tick. */
@@ -345,32 +356,34 @@ public class ScorelineClientTest {
     }
 
     /**
-     * Bug: the request still built from the TAB view's columns instead of the IDs passed in
+     * Bug: an empty request using up the budget; the change waiting for a restart
      */
     @Test
-    void t347_requestAsksForTheIdsPassedIn() {
-        ScorelineClient own = new ScorelineClient(connection, List.of("scoreline:a", "scoreline:b"));
-        own.onHello(HELLO);
+    void t482_noChosenStatSendsNothingUntilOneIsChosen() {
+        settings.set(ClientSettings.STAT_COLUMNS, List.of("", "", "", "", "", ""));
+        client.onHello(HELLO);
 
-        own.onTabViewDrawn();
-        own.onTick(0);
+        drawAndTick(0);
+        drawAndTick(REFRESH_MILLIS);
+        assertEquals(List.of(), connection.sent);
 
-        assertEquals(List.of(new StatsRequestPayload(List.of("scoreline:a", "scoreline:b"))), connection.sent);
+        settings.set(ClientSettings.STAT_COLUMNS, List.of(DEATHS, "", "", "", "", ""));
+        // Due whether or not the timer was asked while nothing was chosen
+        drawAndTick(2L * REFRESH_MILLIS);
+
+        assertEquals(List.of(new StatsRequestPayload(List.of(DEATHS))), connection.sent);
+        assertEquals(List.of(), warnings);
     }
 
     /**
-     * Bug: the list kept by reference, so the caller can change what the client requests without it knowing
+     * Bug: the default columns no longer requested after the move from FIXED
      */
     @Test
-    void t348_requestIdsCopiedAtConstruction() {
-        List<String> ids = new ArrayList<>(List.of("scoreline:a", "scoreline:b"));
-        ScorelineClient own = new ScorelineClient(connection, ids);
-        own.onHello(HELLO);
+    void t483_defaultColumnsRequestPlayTimeAndDeaths() {
+        client.onHello(HELLO);
 
-        ids.set(0, "scoreline:c");
-        own.onTabViewDrawn();
-        own.onTick(0);
+        drawAndTick(0);
 
-        assertEquals(List.of(new StatsRequestPayload(List.of("scoreline:a", "scoreline:b"))), connection.sent);
+        assertEquals(List.of(new StatsRequestPayload(List.of(PLAY_TIME, DEATHS))), connection.sent);
     }
 }

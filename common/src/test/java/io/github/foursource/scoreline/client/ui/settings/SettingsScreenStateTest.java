@@ -9,18 +9,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import io.github.foursource.scoreline.client.ClientSettings;
+import io.github.foursource.scoreline.client.ColumnHeaderStyle;
 import io.github.foursource.scoreline.client.TimeFormat;
 import io.github.foursource.scoreline.server.ServerSettings;
 import io.github.foursource.scoreline.settings.Setting;
 
 /**
- * The pending values, Save, Reset and the search of the settings screen, over entries whose values live in the test, so every call of an entry's {@code change} is seen.
+ * The pending values, Save, Reset and the search of the settings screen, over entries whose values live in the test, so every save of a tab's file is seen.
  */
 public class SettingsScreenStateTest {
     /**
@@ -36,8 +38,13 @@ public class SettingsScreenStateTest {
     /** Translates a key to its English text; a key without one stays as it is, as Minecraft's language does. */
     private static final Function<String, String> TRANSLATE = key -> ENGLISH.getOrDefault(key, key);
 
-    /** Every call of an entry's {@code change}, as {@code key=value}, in order. */
-    private final List<String> saved = new ArrayList<>();
+    /** Every save of a file, in order. */
+    private final List<Save> saves = new ArrayList<>();
+
+    /** The client's file, which every client tab saves to. */
+    private FakeFile clientFile;
+    /** The hosted server's file. */
+    private FakeFile serverFile;
 
     private FakeValue<TimeFormat> timeFormat;
     private FakeValue<Integer> refresh;
@@ -49,12 +56,14 @@ public class SettingsScreenStateTest {
     /** Builds a General tab with the time format and a Server tab with the refresh interval and the burst, each at its default, and the state over them. */
     @BeforeEach
     void buildState() {
-        timeFormat = new FakeValue<>(ClientSettings.TIME_FORMAT, TimeFormat.LABELED);
-        refresh = new FakeValue<>(ServerSettings.REFRESH_INTERVAL, 1000);
-        burst = new FakeValue<>(ServerSettings.BUDGET_CAPACITY, 5);
-        general = new SettingsCategory("scoreline.settings.category.general", "players/configuration", List.of(timeFormat.entry));
-        server = new SettingsCategory("scoreline.settings.category.server", "admins/configuration", List.of(refresh.entry, burst.entry));
-        state = new SettingsScreenState(new SettingsScreenContent(List.of(general, server)), TRANSLATE);
+        clientFile = new FakeFile("client");
+        serverFile = new FakeFile("server");
+        timeFormat = new FakeValue<>(clientFile, ClientSettings.TIME_FORMAT, TimeFormat.LABELED);
+        refresh = new FakeValue<>(serverFile, ServerSettings.REFRESH_INTERVAL, 1000);
+        burst = new FakeValue<>(serverFile, ServerSettings.BUDGET_CAPACITY, 5);
+        general = new SettingsCategory("scoreline.settings.category.general", "players/configuration", List.of(timeFormat.entry), clientFile);
+        server = new SettingsCategory("scoreline.settings.category.server", "admins/configuration", List.of(refresh.entry, burst.entry), serverFile);
+        state = new SettingsScreenState(List.of(general, server), TRANSLATE);
     }
 
     /**
@@ -78,7 +87,7 @@ public class SettingsScreenStateTest {
 
         assertEquals(TimeFormat.DIGITAL, state.value(timeFormat.entry));
         assertEquals(1, state.changeCount());
-        assertEquals(List.of(), saved);
+        assertEquals(List.of(), saves);
         assertEquals(TimeFormat.LABELED, timeFormat.value);
     }
 
@@ -107,20 +116,27 @@ public class SettingsScreenStateTest {
     }
 
     /**
-     * Bug: a setting saved twice, an untouched one saved, or the server change before the client's
+     * Bug: a file written once per setting; an untouched setting saved; the server change before the client's
      */
     @Test
-    void t468_saveAppliesPendingValuesInTabOrder() {
-        // Changed in the opposite order of the tabs, so saving in the order of the changes fails
-        state.change(refresh.entry, 2000);
-        state.change(timeFormat.entry, TimeFormat.DIGITAL);
+    void t468_saveWritesEachFileOnceInTabOrder() {
+        // A second client tab on the same file, so the state must group the tabs by their file, not save each tab
+        FakeValue<ColumnHeaderStyle> headerStyle = new FakeValue<>(clientFile, ClientSettings.HEADER_STYLE, ColumnHeaderStyle.ICON_NAME_AND_TYPE);
+        SettingsCategory looks = new SettingsCategory("scoreline.settings.category.looks", "players/configuration", List.of(headerStyle.entry), clientFile);
+        SettingsScreenState twoClientTabs = new SettingsScreenState(List.of(general, server, looks), TRANSLATE);
+        // Changed in the opposite order of the files, so saving in the order of the changes fails
+        twoClientTabs.change(refresh.entry, 2000);
+        twoClientTabs.change(headerStyle.entry, ColumnHeaderStyle.NAME_AND_TYPE);
+        twoClientTabs.change(timeFormat.entry, TimeFormat.DIGITAL);
 
-        state.save();
+        twoClientTabs.save();
 
-        assertEquals(List.of("timeFormat=DIGITAL", "refreshIntervalMillis=2000"), saved);
-        assertEquals(0, state.changeCount());
-        assertEquals(TimeFormat.DIGITAL, state.value(timeFormat.entry));
-        assertEquals(2000, state.value(refresh.entry));
+        assertEquals(List.of(new Save("client", Map.of(ClientSettings.TIME_FORMAT, TimeFormat.DIGITAL, ClientSettings.HEADER_STYLE, ColumnHeaderStyle.NAME_AND_TYPE)),
+                new Save("server", Map.of(ServerSettings.REFRESH_INTERVAL, 2000))), saves);
+        assertEquals(0, twoClientTabs.changeCount());
+        assertEquals(TimeFormat.DIGITAL, twoClientTabs.value(timeFormat.entry));
+        assertEquals(ColumnHeaderStyle.NAME_AND_TYPE, twoClientTabs.value(headerStyle.entry));
+        assertEquals(2000, twoClientTabs.value(refresh.entry));
     }
 
     /**
@@ -136,7 +152,7 @@ public class SettingsScreenStateTest {
         assertEquals(ClientSettings.TIME_FORMAT.defaultValue(), state.value(timeFormat.entry));
         assertTrue(state.isDefault(timeFormat.entry));
         assertEquals(1, state.changeCount(), "the reset waits for Save");
-        assertEquals(List.of(), saved);
+        assertEquals(List.of(), saves);
     }
 
     /**
@@ -144,11 +160,10 @@ public class SettingsScreenStateTest {
      */
     @Test
     void t470_searchFindsSettingsOfEveryTab() {
-        List<SearchHit> hits = state.search("refr");
-
-        assertEquals(new SearchHit(server, refresh.entry), hits.get(0));
-        assertEquals(List.of(), state.search(""));
-        assertEquals(List.of(), state.search("  "));
+        assertEquals(refresh.entry, state.shownEntries("refr", server).get(0));
+        assertEquals(OptionalInt.of(0), state.hitCount("refr", general));
+        assertEquals(OptionalInt.empty(), state.hitCount("", server));
+        assertEquals(OptionalInt.empty(), state.hitCount("  ", server));
     }
 
     /**
@@ -156,14 +171,15 @@ public class SettingsScreenStateTest {
      */
     @Test
     void t471_searchFindsWordsOfTheDescription() {
-        assertEquals(List.of(new SearchHit(server, burst.entry)), state.search("zebra"));
+        assertEquals(List.of(burst.entry), state.shownEntries("zebra", server));
+        assertEquals(OptionalInt.of(1), state.hitCount("zebra", server));
     }
 
     /**
      * Bug: the tab bar built from no tabs or other ones
      */
     @Test
-    void t539_categoriesAreTheContentsTabs() {
+    void t539_categoriesAreTheGivenTabs() {
         assertEquals(List.of(general, server), state.categories());
     }
 
@@ -261,14 +277,54 @@ public class SettingsScreenStateTest {
     @Test
     void t549_nameRanksAboveADescriptionThatMentionsIt() {
         // Burst first, so equal scores would keep it first; its description mentions the refresh interval
-        SettingsCategory burstFirst = new SettingsCategory("scoreline.settings.category.server", "admins/configuration", List.of(burst.entry, refresh.entry));
-        SettingsScreenState burstFirstState = new SettingsScreenState(new SettingsScreenContent(List.of(general, burstFirst)), TRANSLATE);
+        SettingsCategory burstFirst = new SettingsCategory("scoreline.settings.category.server", "admins/configuration", List.of(burst.entry, refresh.entry), serverFile);
+        SettingsScreenState burstFirstState = new SettingsScreenState(List.of(general, burstFirst), TRANSLATE);
 
         assertEquals(List.of(refresh.entry, burst.entry), burstFirstState.shownEntries("refresh interval", burstFirst));
     }
 
     /**
-     * A setting's value held by the test, with the entry that reads and changes it.
+     * One save of a file: its name and the changes handed over, as the state handed them.
+     *
+     * @param file the file's name in the test
+     * @param changes the changes of that save
+     */
+    private record Save(String file, Map<Setting<?>, Object> changes) {}
+
+    /**
+     * A config file held by the test: the {@code save} of its tabs, which records each save and writes the changes into its values.
+     */
+    private final class FakeFile implements Consumer<Map<Setting<?>, Object>> {
+        /** The file's name in {@link #saves}. */
+        private final String name;
+        /** The values this file holds. */
+        private final List<FakeValue<?>> values = new ArrayList<>();
+
+        /**
+         * Creates an empty file.
+         *
+         * @param name the file's name in {@link #saves}
+         */
+        FakeFile(String name) {
+            this.name = name;
+        }
+
+        /**
+         * Records the save, keeping the state's map itself, so a map the state changes after handing it over shows here; then writes each change into its value.
+         *
+         * @param changes the changes of one save
+         */
+        @Override
+        public void accept(Map<Setting<?>, Object> changes) {
+            saves.add(new Save(name, changes));
+            for (FakeValue<?> value : values) {
+                value.takeFrom(changes);
+            }
+        }
+    }
+
+    /**
+     * A setting's value held by the test, with the entry that reads it.
      *
      * @param <T> the setting's value type
      */
@@ -276,21 +332,33 @@ public class SettingsScreenStateTest {
         /** The current value, as the entry's {@code current} reads it. */
         T value;
 
-        /** The entry bound to {@link #value}; its {@code change} also records the call in {@link #saved}. */
+        /** The entry bound to {@link #value}. */
         final SettingEntry<T> entry;
 
         /**
-         * Binds a setting to a value held here.
+         * Binds a setting to a value held here, in the given file.
          *
+         * @param file the file that holds the value and saves it
          * @param setting the setting's definition
          * @param initial the current value at the start
          */
-        FakeValue(Setting<T> setting, T initial) {
+        FakeValue(FakeFile file, Setting<T> setting, T initial) {
             value = initial;
-            entry = new SettingEntry<>(setting, () -> value, newValue -> {
-                saved.add(setting.key() + "=" + newValue);
-                value = newValue;
-            });
+            entry = new SettingEntry<>(setting, () -> value);
+            file.values.add(this);
+        }
+
+        /**
+         * Takes this setting's new value from a save, if the save holds one.
+         *
+         * @param changes the changes of one save
+         */
+        @SuppressWarnings("unchecked")
+        void takeFrom(Map<Setting<?>, Object> changes) {
+            if (changes.containsKey(entry.setting())) {
+                // Safe: the state hands each setting a value of its own type
+                value = (T) changes.get(entry.setting());
+            }
         }
     }
 }

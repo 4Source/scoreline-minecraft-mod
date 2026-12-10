@@ -1,7 +1,5 @@
 package io.github.foursource.scoreline.client.ui.tabview;
 
-import static io.github.foursource.scoreline.net.Protocol.DEATHS;
-import static io.github.foursource.scoreline.net.Protocol.PLAY_TIME;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,6 +49,9 @@ public class TabListStateTest {
     private static final String PLAY_TIME_KEY = "stat.minecraft.play_time";
     private static final String DEATHS_KEY = "stat.minecraft.deaths";
 
+    private static final String DEATHS = "minecraft.custom:minecraft.deaths";
+    private static final String PLAY_TIME = "minecraft.custom:minecraft.play_time";
+
     @TempDir
     Path dir;
 
@@ -61,10 +62,10 @@ public class TabListStateTest {
     /** A client without a hello yet, default settings, and a state with vanilla's order and the fixed columns. */
     @BeforeEach
     void setUp() {
-        client = new ScorelineClient(new FakeServerConnection(), StatColumn.FIXED_STAT_IDS);
         settings = ClientSettings.load(dir, dir.resolve("defaultconfigs"), warning -> {
             throw new AssertionError("unexpected settings warning: " + warning);
         });
+        client = new ScorelineClient(new FakeServerConnection(), settings);
         state = newState();
     }
 

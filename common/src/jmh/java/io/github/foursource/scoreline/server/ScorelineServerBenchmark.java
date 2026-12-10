@@ -48,7 +48,7 @@ public class ScorelineServerBenchmark {
         public void setUp() {
             server = joinedServer(players);
             requester = new UUID(0, 0);
-            requested = List.of(Protocol.PLAY_TIME, Protocol.DEATHS);
+            requested = List.of("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths");
             checkAnswered(server.onStatsRequest(requester, requested, now), 2, players);
         }
     }
@@ -67,7 +67,30 @@ public class ScorelineServerBenchmark {
             server = joinedServer(MOST_PLAYERS);
             requester = new UUID(0, 0);
             requested = largestRequestIds();
-            checkAnswered(server.onStatsRequest(requester, requested, now), 2, MOST_PLAYERS);
+            checkAnswered(server.onStatsRequest(requester, requested, now), Protocol.MAX_STAT_IDS, MOST_PLAYERS);
+        }
+    }
+
+    /** The most IDs a request may carry, each of the longest valid form, none naming a stat, from a requester with budget left, so every ID is checked and looked up. */
+    @State(Scope.Thread)
+    public static class UnknownRequest {
+        ScorelineServer<UUID> server;
+        UUID requester;
+        List<String> requested;
+        /** Advances by one refresh interval per call, longer than the refill, so the budget never runs out. */
+        long now;
+
+        @Setup
+        public void setUp() {
+            server = joinedServer(MOST_PLAYERS);
+            requester = new UUID(0, 0);
+            requested = unknownRequestIds();
+            if (server.onStatsRequest(requester, requested, now).isPresent()) {
+                throw new IllegalStateException("a request of unknown stats should be answered with nothing");
+            }
+            // Answered at the next interval, so the empty answer above came from the IDs and not from the budget
+            now += ServerSettings.REFRESH_INTERVAL.defaultValue();
+            checkAnswered(server.onStatsRequest(requester, List.of("minecraft.custom:minecraft.deaths"), now), 1, MOST_PLAYERS);
         }
     }
 
@@ -94,7 +117,7 @@ public class ScorelineServerBenchmark {
             // Use up the budget at the flood's time; nothing refills, since the time never moves on. Each of these is answered, so the refusal below comes from the budget and not from an
             // earlier branch
             for (int i = 0; i < ServerSettings.BUDGET_CAPACITY.defaultValue(); i++) {
-                checkAnswered(server.onStatsRequest(requester, requested, now), 2, MOST_PLAYERS);
+                checkAnswered(server.onStatsRequest(requester, requested, now), Protocol.MAX_STAT_IDS, MOST_PLAYERS);
             }
             if (server.onStatsRequest(requester, requested, now).isPresent()) {
                 throw new IllegalStateException("a request after the budget is used up should be refused");
@@ -138,15 +161,40 @@ public class ScorelineServerBenchmark {
     }
 
     /**
-     * The largest request the decoder accepts: 14 unknown IDs of 256 CJK characters, then playtime and deaths. Decoded from its bytes, so the server gets the strings a client's request gives it.
+     * The largest request the decoder accepts that the server answers in full: 16 known stats, the blocks mined of 16 blocks. Decoded from its bytes, so the server gets the strings a client's request
+     * gives it.
      */
     private static List<String> largestRequestIds() {
+        List<String> blocks = List.of("stone", "granite", "diorite", "andesite", "dirt", "grass_block", "cobblestone", "oak_planks", "sand", "gravel", "gold_ore", "iron_ore", "coal_ore", "oak_log",
+                "glass", "deepslate");
         List<String> ids = new ArrayList<>(Protocol.MAX_STAT_IDS);
-        for (int i = 0; i < Protocol.MAX_STAT_IDS - 2; i++) {
-            ids.add(String.valueOf((char) (0x4E00 + i)).repeat(Protocol.MAX_STAT_ID_LENGTH));
+        for (String block : blocks) {
+            ids.add("minecraft.mined:minecraft." + block);
         }
-        ids.add(Protocol.PLAY_TIME);
-        ids.add(Protocol.DEATHS);
+        return decoded(ids);
+    }
+
+    /**
+     * The most IDs a request may carry, each of the valid form and the longest length, none naming a stat: {@code minecraft.custom:minecraft.}, a two-digit number that keeps them apart, then
+     * {@code a} up to 256 characters. Decoded from its bytes, so the server gets the strings a client's request gives it.
+     */
+    private static List<String> unknownRequestIds() {
+        String prefix = "minecraft.custom:minecraft.";
+        List<String> ids = new ArrayList<>(Protocol.MAX_STAT_IDS);
+        for (int i = 0; i < Protocol.MAX_STAT_IDS; i++) {
+            String start = prefix + String.format("%02d", i);
+            ids.add(start + "a".repeat(Protocol.MAX_STAT_ID_LENGTH - start.length()));
+        }
+        return decoded(ids);
+    }
+
+    /**
+     * The IDs as a client's request delivers them: encoded and decoded again, so each is a new string, as in the game.
+     *
+     * @param ids the IDs to send
+     * @return the decoded IDs, in the same order
+     */
+    private static List<String> decoded(List<String> ids) {
         ByteBuf buffer = Unpooled.buffer();
         StatsRequestPayload.STREAM_CODEC.encode(buffer, new StatsRequestPayload(ids));
         return StatsRequestPayload.STREAM_CODEC.decode(buffer).statIds();
@@ -166,7 +214,7 @@ public class ScorelineServerBenchmark {
         return input.server.onStatsRequest(input.requester, input.requested, input.now);
     }
 
-    // B-24: unknown IDs looked up in the registry (ObjectiveCriteria.byName per requested ID), or stats resolved before the gate filters the IDs
+    // B-24: a stat looked up again per player, or a lookup creating objects once its stat exists (an Identifier parsed although the criteria cache holds it)
     @Benchmark
     public Optional<StatsResponsePayload> b24_answerLargestRequest(LargestRequest input) {
         input.now += ServerSettings.REFRESH_INTERVAL.defaultValue();
@@ -176,6 +224,13 @@ public class ScorelineServerBenchmark {
     // B-25: work before the budget check (IDs filtered, stats read), which a flooding client would get for free
     @Benchmark
     public Optional<StatsResponsePayload> b25_refuseFlood(RequestFlood input) {
+        return input.server.onStatsRequest(input.requester, input.requested, input.now);
+    }
+
+    // B-40: the ID pattern compiled per call, or a miss cached, so a client grows the server's memory with made-up IDs
+    @Benchmark
+    public Optional<StatsResponsePayload> b40_answerUnknownStats(UnknownRequest input) {
+        input.now += ServerSettings.REFRESH_INTERVAL.defaultValue();
         return input.server.onStatsRequest(input.requester, input.requested, input.now);
     }
 }

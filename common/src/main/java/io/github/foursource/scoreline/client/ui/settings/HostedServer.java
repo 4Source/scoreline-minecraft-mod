@@ -1,5 +1,7 @@
 package io.github.foursource.scoreline.client.ui.settings;
 
+import java.util.Map;
+
 import io.github.foursource.scoreline.settings.Setting;
 
 /**
@@ -19,12 +21,9 @@ public interface HostedServer {
     <T> T get(Setting<T> setting);
 
     /**
-     * Changes a server setting on the server thread and returns once the change has run, so it has taken effect when this returns. Gives up with a warning when the server does not get to it in time,
-     * such as a server that is stopping. Never throws.
+     * Changes several server settings on the server thread and saves the server's file once; waits for it.
      *
-     * @param setting one of the server's settings
-     * @param value the new value; corrected to the nearest allowed one
-     * @param <T> the setting's value type
+     * @param changes each setting with its new value, which must be of the setting's type
      */
-    <T> void set(Setting<T> setting, T value);
+    void set(Map<Setting<?>, Object> changes);
 }

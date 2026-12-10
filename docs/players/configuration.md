@@ -34,6 +34,26 @@ The settings screen shows each choice with its example for one hour and thirty m
 
 <!-- /generated -->
 
+## Column headers { #headerStyle }
+
+<!-- generated headerStyle -->
+
+| Name | Key | Default | Allowed values | Since |
+| --- | --- | --- | --- | --- |
+| Column headers | `headerStyle` | `icon_name_and_type` (Icon, name and type) | `icon_name_and_type` (Icon, name and type), `name_and_type` (Name and type), `icon_and_type` (Icon and type) | v0.5 |
+
+<!-- /generated -->
+
+## Stat columns { #statColumns }
+
+<!-- generated statColumns -->
+
+| Name | Key | Default | Allowed values | Since |
+| --- | --- | --- | --- | --- |
+| Stat columns | `statColumns` | `["minecraft.custom:minecraft.play_time","minecraft.custom:minecraft.deaths","","","",""]` | a list of 6 stat IDs such as `minecraft.custom:minecraft.play_time`, each at most once; an empty ID leaves its column empty | v0.5 |
+
+<!-- /generated -->
+
 ## Hosting a world: the Server tab
 
 In singleplayer, and while you host a LAN world, your game runs its own server. The settings screen then also shows the **Server** tab with that server's settings. A change there takes effect at once and reaches your LAN guests too. The [server configuration](../admins/configuration.md) explains each of them.

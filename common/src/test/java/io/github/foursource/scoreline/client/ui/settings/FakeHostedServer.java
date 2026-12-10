@@ -2,21 +2,24 @@ package io.github.foursource.scoreline.client.ui.settings;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import io.github.foursource.scoreline.server.ServerSettings;
 import io.github.foursource.scoreline.settings.Setting;
 
 /**
- * A hosted server for tests: reads and changes a {@link ServerSettings} at once, on the calling thread, and records which setting each {@link #set} changed.
+ * A hosted server for tests: reads and changes a {@link ServerSettings} at once, on the calling thread, and records the changes of every {@link #set} call.
  */
 public class FakeHostedServer implements HostedServer {
     /** The server's settings, as the screen reads and changes them. */
     private final ServerSettings settings;
 
-    /** The setting of every {@link #set} call, in order. */
-    final List<Setting<?>> changed = new ArrayList<>();
+    /** The changes of every {@link #set} call, in order. */
+    final List<Map<Setting<?>, Object>> changed = new ArrayList<>();
 
     /**
+     * Creates a hosted server over the given settings.
+     *
      * @param settings the server's settings
      */
     FakeHostedServer(ServerSettings settings) {
@@ -29,8 +32,9 @@ public class FakeHostedServer implements HostedServer {
     }
 
     @Override
-    public <T> void set(Setting<T> setting, T value) {
-        changed.add(setting);
-        settings.set(setting, value);
+    public void set(Map<Setting<?>, Object> changes) {
+        changed.add(Map.copyOf(changes));
+        settings.set(changes);
     }
+
 }

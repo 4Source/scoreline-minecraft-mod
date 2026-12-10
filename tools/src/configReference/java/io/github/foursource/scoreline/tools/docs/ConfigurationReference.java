@@ -16,6 +16,7 @@ import io.github.foursource.scoreline.settings.Setting;
 import io.github.foursource.scoreline.settings.Setting.BooleanSetting;
 import io.github.foursource.scoreline.settings.Setting.EnumSetting;
 import io.github.foursource.scoreline.settings.Setting.IntegerSetting;
+import io.github.foursource.scoreline.settings.Setting.UniqueStatListSetting;
 import io.github.foursource.scoreline.settings.SettingList;
 
 /**
@@ -60,6 +61,13 @@ public final class ConfigurationReference {
         case EnumSetting<?> choices -> {
             defaultValue = defaultChoice(choices, translate);
             allowedValues = allowedChoices(choices, translate);
+        }
+        case UniqueStatListSetting stats -> {
+            // As the file writes it, so the reader can copy it
+            defaultValue = "`" + stats.write(stats.defaultValue()) + "`";
+            // The example is the default's first stat, so it is always a valid ID
+            String example = stats.defaultValue().stream().filter(id -> !id.isEmpty()).findFirst().map(id -> " such as `" + id + "`").orElse("");
+            allowedValues = "a list of " + stats.maxEntries() + " stat IDs" + example + ", each at most once; an empty ID leaves its column empty";
         }
         }
         return "\n| Name | Key | Default | Allowed values | Since |\n| --- | --- | --- | --- | --- |\n| " + text(translate, setting.nameKey()) + " | `" + setting.key() + "` | " + defaultValue + " | "

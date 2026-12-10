@@ -1,12 +1,15 @@
 package io.github.foursource.scoreline.client.ui.settings;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
@@ -31,8 +34,8 @@ public final class SettingsScreenState {
     private static final int VERSION_WEIGHT = 2;
 
     /** The tabs and their settings. */
-    private final SettingsScreenContent content;
-    /** The values changed in the screen and not yet saved; an entry without a pending value shows its current one. Keyed by identity, as an entry is one object of the content. */
+    private final List<SettingsCategory> categories;
+    /** The values changed in the screen and not yet saved; an entry without a pending value shows its current one. Keyed by identity, as an entry is one object of a tab. */
     private final Map<SettingEntry<?>, Object> pendingChanges;
     /** Every setting of every tab with its folded texts, in tab order, so equal search scores keep that order. */
     private final List<Searchable> searchables;
@@ -42,21 +45,21 @@ public final class SettingsScreenState {
     /**
      * Creates the state and folds each setting's translated name and description for the search, once: the language cannot change while the screen is open.
      *
-     * @param content the tabs and their settings
+     * @param categories the tabs and their settings
      * @param translate turns a translation key into the text of the game's language
      */
-    public SettingsScreenState(SettingsScreenContent content, Function<String, String> translate) {
-        this.content = content;
+    public SettingsScreenState(List<SettingsCategory> categories, Function<String, String> translate) {
+        this.categories = categories;
         pendingChanges = new IdentityHashMap<>();
         searchables = new ArrayList<>();
-        for (SettingsCategory category : content.categories()) {
+        for (SettingsCategory category : categories) {
             for (SettingEntry<?> entry : category.entries()) {
                 Setting<?> setting = entry.setting();
                 // Separate fields, never one joined text, so a word cannot match across the end of one into the next. The key finds a setting by the name the configuration reference
                 // gives, in any language; the version finds the settings of one release. Name and key weigh most, so a description that mentions another setting ranks below that setting
                 SearchFields fields = SearchFields.of(List.of(setting.key(), translate.apply(setting.nameKey()), translate.apply(setting.descriptionKey()), setting.since()),
                         List.of(KEY_WEIGHT, NAME_WEIGHT, DESCRIPTION_WEIGHT, VERSION_WEIGHT));
-                searchables.add(new Searchable(new SearchHit(category, entry), fields));
+                searchables.add(new Searchable(category, entry, fields));
             }
         }
     }
@@ -64,10 +67,10 @@ public final class SettingsScreenState {
     /**
      * The screen's tabs.
      *
-     * @return the content's categories, in the order they are shown
+     * @return the tabs, in the order they are shown
      */
     public List<SettingsCategory> categories() {
-        return content.categories();
+        return categories;
     }
 
     /**
@@ -152,17 +155,20 @@ public final class SettingsScreenState {
     }
 
     /**
-     * Applies every pending value through its entry, then forgets them. Applied in tab order, not in the order of the changes, so the client's settings are saved before a server change that may wait
-     * for the server thread.
+     * Saves every pending value, then forgets them. Each file's changes go to its tabs' shared {@code save} in one map, so each file is written once; the files follow the order of their first tab, so
+     * the client's settings are saved before a server change that may wait for the server thread. Each map is new and never touched again, as the server's may be read on the server thread after the
+     * wait timed out.
      */
     public void save() {
-        for (SettingsCategory category : content.categories()) {
+        Map<Consumer<Map<Setting<?>, Object>>, Map<Setting<?>, Object>> byFile = new LinkedHashMap<>();
+        for (SettingsCategory category : categories) {
             for (SettingEntry<?> entry : category.entries()) {
                 if (pendingChanges.containsKey(entry)) {
-                    apply(entry);
+                    byFile.computeIfAbsent(category.save(), file -> new HashMap<>()).put(entry.setting(), pendingChanges.get(entry));
                 }
             }
         }
+        byFile.forEach(Consumer::accept);
         pendingChanges.clear();
     }
 
@@ -172,12 +178,12 @@ public final class SettingsScreenState {
      * @param query the text of the search field
      * @return the matching settings, best first, equal scores in tab order; empty for a query without words
      */
-    public List<SearchHit> search(String query) {
+    private List<Searchable> search(String query) {
         FuzzyQuery fuzzyQuery = FuzzyQuery.of(query);
         if (fuzzyQuery.isEmpty()) {
             return List.of();
         }
-        return FuzzyQuery.rank(searchables, fuzzyQuery, Searchable::fields).stream().map(Searchable::hit).toList();
+        return FuzzyQuery.rank(searchables, fuzzyQuery, Searchable::fields);
     }
 
     /**
@@ -191,7 +197,7 @@ public final class SettingsScreenState {
         if (FuzzyQuery.of(query).isEmpty()) {
             return selected.entries();
         }
-        return search(query).stream().filter(hit -> hit.category().equals(selected)).<SettingEntry<?>>map(SearchHit::entry).toList();
+        return search(query).stream().filter(hit -> hit.category().equals(selected)).<SettingEntry<?>>map(Searchable::entry).toList();
     }
 
     /**
@@ -249,20 +255,11 @@ public final class SettingsScreenState {
     }
 
     /**
-     * Saves an entry's pending value through its change function.
-     *
-     * @param entry the setting, which has a pending value
-     * @param <T> the setting's value type
-     */
-    private <T> void apply(SettingEntry<T> entry) {
-        entry.change().accept(pending(entry));
-    }
-
-    /**
      * One setting as the search sees it.
      *
-     * @param hit what the search returns for it
+     * @param category the tab the setting belongs to
+     * @param entry the setting
      * @param fields its folded key, name, description and version, with their weights
      */
-    private record Searchable(SearchHit hit, SearchFields fields) {}
+    private record Searchable(SettingsCategory category, SettingEntry<?> entry, SearchFields fields) {}
 }

@@ -1,7 +1,5 @@
 package io.github.foursource.scoreline.client;
 
-import static io.github.foursource.scoreline.net.Protocol.DEATHS;
-import static io.github.foursource.scoreline.net.Protocol.PLAY_TIME;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
@@ -14,6 +12,9 @@ import io.github.foursource.scoreline.net.payload.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 
 public class ClientStatsTest {
+    private static final String DEATHS = "minecraft.custom:minecraft.deaths";
+    private static final String PLAY_TIME = "minecraft.custom:minecraft.play_time";
+
     private static final UUID A = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID B = UUID.fromString("00000000-0000-0000-0000-00000000000b");
     private static final UUID C = UUID.fromString("00000000-0000-0000-0000-00000000000c");

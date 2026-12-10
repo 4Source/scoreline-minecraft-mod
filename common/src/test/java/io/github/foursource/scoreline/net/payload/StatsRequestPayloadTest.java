@@ -25,12 +25,15 @@ public class StatsRequestPayloadTest {
     /** Minecraft accepts at most this many bytes per payload sent to the server (the type's identifier included). */
     private static final int MAX_SERVERBOUND_BYTES = 32_767;
 
+    private static final String DEATHS = "minecraft.custom:minecraft.deaths";
+    private static final String PLAY_TIME = "minecraft.custom:minecraft.play_time";
+
     /**
      * Bug: IDs lost or reordered; a type ID that matches neither the handler nor the golden file's name
      */
     @Test
     void t29_requestMatchesGoldenV1() throws IOException {
-        StatsRequestPayload request = new StatsRequestPayload(List.of(Protocol.PLAY_TIME, Protocol.DEATHS));
+        StatsRequestPayload request = new StatsRequestPayload(List.of(PLAY_TIME, DEATHS));
         byte[] golden = PayloadBytes.readGolden(1, "stats_request");
 
         assertArrayEquals(golden, PayloadBytes.encode(StatsRequestPayload.STREAM_CODEC, request));
@@ -73,13 +76,13 @@ public class StatsRequestPayloadTest {
      */
     @Test
     void t57_requestCopiesStatIds() {
-        List<String> statIds = new ArrayList<>(List.of(Protocol.PLAY_TIME, Protocol.DEATHS));
+        List<String> statIds = new ArrayList<>(List.of(PLAY_TIME, DEATHS));
         StatsRequestPayload request = new StatsRequestPayload(statIds);
 
         statIds.set(0, "questmod:quests_completed");
-        statIds.add(Protocol.PLAY_TIME);
+        statIds.add(PLAY_TIME);
 
-        assertEquals(List.of(Protocol.PLAY_TIME, Protocol.DEATHS), request.statIds());
+        assertEquals(List.of(PLAY_TIME, DEATHS), request.statIds());
     }
 
     /**
@@ -87,13 +90,13 @@ public class StatsRequestPayloadTest {
      */
     @Test
     void t63_requestRejectsDuplicateIds() {
-        List<String> duplicates = List.of(Protocol.DEATHS, Protocol.DEATHS);
+        List<String> duplicates = List.of(DEATHS, DEATHS);
 
-        ExceptionAssertions.assertThrowsWithMessage(IllegalArgumentException.class, Protocol.DEATHS, () -> new StatsRequestPayload(duplicates));
+        ExceptionAssertions.assertThrowsWithMessage(IllegalArgumentException.class, DEATHS, () -> new StatsRequestPayload(duplicates));
 
         // The decoder builds the payload through the constructor, so duplicates on the wire fail too
         byte[] onTheWire = PayloadBytes.encode(UNLIMITED, duplicates);
-        ExceptionAssertions.assertThrowsWithMessage(IllegalArgumentException.class, Protocol.DEATHS, () -> PayloadBytes.decode(StatsRequestPayload.STREAM_CODEC, onTheWire));
+        ExceptionAssertions.assertThrowsWithMessage(IllegalArgumentException.class, DEATHS, () -> PayloadBytes.decode(StatsRequestPayload.STREAM_CODEC, onTheWire));
     }
 
     /**

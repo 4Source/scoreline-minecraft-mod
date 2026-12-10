@@ -30,7 +30,7 @@ public class StatsResponsePayloadTest {
     private static final UUID B = new UUID(0xB123456789ABCDEFL, 0xBEDCBA9876543210L);
 
     /** The two IDs most tests use; each entry needs exactly two values. */
-    private static final List<String> TWO_IDS = List.of(Protocol.PLAY_TIME, Protocol.DEATHS);
+    private static final List<String> TWO_IDS = List.of("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths");
 
     /**
      * Bug: values written as int (the second row's playtime exceeds Integer.MAX_VALUE); rows reordered; UUID halves swapped; a type ID that matches neither the handler nor the golden file's name
@@ -133,7 +133,8 @@ public class StatsResponsePayloadTest {
      */
     @Test
     void t64_responseRejectsDuplicateIds() {
-        ExceptionAssertions.assertThrowsWithMessage(IllegalArgumentException.class, Protocol.DEATHS, () -> new StatsResponsePayload(List.of(Protocol.DEATHS, Protocol.DEATHS), List.of()));
+        ExceptionAssertions.assertThrowsWithMessage(IllegalArgumentException.class, "minecraft.custom:minecraft.deaths",
+                () -> new StatsResponsePayload(List.of("minecraft.custom:minecraft.deaths", "minecraft.custom:minecraft.deaths"), List.of()));
     }
 
     /**

@@ -11,7 +11,6 @@ import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.infra.Blackhole;
 
-import io.github.foursource.scoreline.client.ui.tabview.StatColumn;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
@@ -19,8 +18,8 @@ import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import io.github.foursource.scoreline.server.ServerSettings;
 
 /**
- * The client's side of the protocol: the tick with the list shown, hidden and sending on every call, one connection, and a typical and the largest response. The network log lines are DEBUG, below the
- * benchmark's log level, so they are not written.
+ * The client's side of the protocol: the tick with the list shown, hidden and sending on every call, one connection, and a typical and the largest response. Every client requests six chosen columns,
+ * the most a player can choose. The network log lines are DEBUG, below the benchmark's log level, so they are not written.
  * <p>
  * Each tick scenario has its own client and connection, so one scenario's sends never count towards another's setup check.
  */
@@ -49,17 +48,17 @@ public class ScorelineClientBenchmark {
 
         @Setup
         public void setUp() {
-            client = new ScorelineClient(new BenchmarkServerConnection(), StatColumn.FIXED_STAT_IDS);
+            client = new ScorelineClient(new BenchmarkServerConnection(), BenchmarkClientSettings.sixColumns());
             // Without a hello the client drops every response, and the benchmark would measure nothing
             client.onHello(new HelloPayload(Protocol.VERSION, REFRESH_MILLIS));
             List<PlayerStats> rows = new ArrayList<>(players);
             for (int i = 0; i < players; i++) {
                 rows.add(new PlayerStats(new UUID(0, i), List.of(72_000L + i, (long) i)));
             }
-            response = new StatsResponsePayload(List.of(Protocol.PLAY_TIME, Protocol.DEATHS), rows);
+            response = new StatsResponsePayload(List.of("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths"), rows);
 
             client.onStatsResponse(response);
-            if (client.getStats().value(new UUID(0, 0), Protocol.DEATHS).isEmpty()) {
+            if (client.getStats().value(new UUID(0, 0), "minecraft.custom:minecraft.deaths").isEmpty()) {
                 throw new IllegalStateException("the response should be kept, not dropped");
             }
         }
@@ -78,13 +77,13 @@ public class ScorelineClientBenchmark {
 
         @Setup
         public void setUp() {
-            client = new ScorelineClient(new BenchmarkServerConnection(), StatColumn.FIXED_STAT_IDS);
+            client = new ScorelineClient(new BenchmarkServerConnection(), BenchmarkClientSettings.sixColumns());
             client.onHello(new HelloPayload(Protocol.VERSION, REFRESH_MILLIS));
 
             // Playtime and deaths, and 14 IDs of 256 CJK characters the client does not show
             List<String> statIds = new ArrayList<>(Protocol.MAX_STAT_IDS);
-            statIds.add(Protocol.PLAY_TIME);
-            statIds.add(Protocol.DEATHS);
+            statIds.add("minecraft.custom:minecraft.play_time");
+            statIds.add("minecraft.custom:minecraft.deaths");
             for (int i = 0; i < Protocol.MAX_STAT_IDS - 2; i++) {
                 statIds.add(String.valueOf((char) (0x4E00 + i)).repeat(Protocol.MAX_STAT_ID_LENGTH));
             }
@@ -93,7 +92,8 @@ public class ScorelineClientBenchmark {
 
             client.onStatsResponse(first);
             client.onStatsResponse(second);
-            if (client.getStats().value(new UUID(0, LARGEST_RESPONSE_PLAYERS), Protocol.DEATHS).isEmpty() || client.getStats().value(new UUID(0, 0), Protocol.DEATHS).isPresent()) {
+            if (client.getStats().value(new UUID(0, LARGEST_RESPONSE_PLAYERS), "minecraft.custom:minecraft.deaths").isEmpty()
+                    || client.getStats().value(new UUID(0, 0), "minecraft.custom:minecraft.deaths").isPresent()) {
                 throw new IllegalStateException("the second response should replace every row of the first");
             }
             isFirstNext = true;
@@ -131,7 +131,7 @@ public class ScorelineClientBenchmark {
         hello = new HelloPayload(Protocol.VERSION, REFRESH_MILLIS);
 
         BenchmarkServerConnection shownConnection = new BenchmarkServerConnection();
-        shownClient = new ScorelineClient(shownConnection, StatColumn.FIXED_STAT_IDS);
+        shownClient = new ScorelineClient(shownConnection, BenchmarkClientSettings.sixColumns());
         shownClient.onHello(hello);
         for (int i = 0; i < SETUP_CALLS; i++) {
             b26_tickShown();
@@ -139,7 +139,7 @@ public class ScorelineClientBenchmark {
         checkSent(shownConnection, 1, "the shown list should ask once in " + SETUP_CALLS + " ticks");
 
         BenchmarkServerConnection hiddenConnection = new BenchmarkServerConnection();
-        hiddenClient = new ScorelineClient(hiddenConnection, StatColumn.FIXED_STAT_IDS);
+        hiddenClient = new ScorelineClient(hiddenConnection, BenchmarkClientSettings.sixColumns());
         hiddenClient.onHello(hello);
         for (int i = 0; i < SETUP_CALLS; i++) {
             b27_tickHidden();
@@ -151,14 +151,14 @@ public class ScorelineClientBenchmark {
         checkSent(hiddenConnection, 0, "the hidden list should never ask");
 
         BenchmarkServerConnection sendingConnection = new BenchmarkServerConnection();
-        sendingClient = new ScorelineClient(sendingConnection, StatColumn.FIXED_STAT_IDS);
+        sendingClient = new ScorelineClient(sendingConnection, BenchmarkClientSettings.sixColumns());
         sendingClient.onHello(hello);
         for (int i = 0; i < SETUP_CALLS; i++) {
             b28_tickSending();
         }
         checkSent(sendingConnection, SETUP_CALLS, "the shown list should ask on every tick a refresh interval apart");
 
-        connectionClient = new ScorelineClient(new BenchmarkServerConnection(), StatColumn.FIXED_STAT_IDS);
+        connectionClient = new ScorelineClient(new BenchmarkServerConnection(), BenchmarkClientSettings.sixColumns());
     }
 
     /** Throws unless the connection was given exactly {@code expected} payloads, so a code change cannot quietly turn one scenario into another. */
@@ -168,7 +168,7 @@ public class ScorelineClientBenchmark {
         }
     }
 
-    // B-26: an allocation per tick when no request is due
+    // B-26: an allocation per tick when no request is due, for example the request IDs rebuilt from the columns on every tick
     @Benchmark
     public boolean b26_tickShown() {
         // The frame first, so the list counts as shown on this call's tick, as in the game. Its result is returned, so the JIT cannot drop the check the view uses

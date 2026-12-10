@@ -47,7 +47,7 @@ public class ProtocolBenchmark {
 
     @Setup
     public void setUp() {
-        request = new StatsRequestPayload(List.of(Protocol.PLAY_TIME, Protocol.DEATHS));
+        request = new StatsRequestPayload(List.of("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths"));
         requestOut = ByteBufAllocator.DEFAULT.buffer();
         requestEncoded = encoded(StatsRequestPayload.STREAM_CODEC, request);
 
@@ -117,7 +117,7 @@ public class ProtocolBenchmark {
                 // Fixed UUIDs and values: the same input in every run and in both versions of a comparison
                 rows.add(new PlayerStats(new UUID(0, i), List.of(72_000L + i, (long) i)));
             }
-            payload = new StatsResponsePayload(List.of(Protocol.PLAY_TIME, Protocol.DEATHS), rows);
+            payload = new StatsResponsePayload(List.of("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths"), rows);
             out = ByteBufAllocator.DEFAULT.buffer();
             encoded = encoded(StatsResponsePayload.STREAM_CODEC, payload);
         }

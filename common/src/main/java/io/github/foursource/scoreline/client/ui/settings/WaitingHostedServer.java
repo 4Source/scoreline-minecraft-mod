@@ -1,5 +1,6 @@
 package io.github.foursource.scoreline.client.ui.settings;
 
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -59,14 +60,9 @@ public final class WaitingHostedServer implements HostedServer {
         return settings.get(setting);
     }
 
-    /**
-     * {@inheritDoc}
-     * <p>
-     * An interrupt while waiting returns at once and sets the thread's interrupt flag again, so the caller still sees it.
-     */
     @Override
-    public <T> void set(Setting<T> setting, T value) {
-        runOnServerThread(() -> settings.set(setting, value));
+    public void set(Map<Setting<?>, Object> changes) {
+        runOnServerThread(() -> settings.set(changes));
     }
 
     /**

@@ -56,7 +56,7 @@ public final class JoinTests {
 
     // Bug: the logout listener is missing or not wired, so the gate keeps the drained budget (onJoin keeps an existing one) and its map grows with every player who ever joined
     private static void t152_logoutForgetsThePlayer(GameTestHelper helper) {
-        List<String> stats = List.of(Protocol.PLAY_TIME, Protocol.DEATHS);
+        List<String> stats = List.of("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths");
         MockClient client = MockClient.connect(helper, MockClient.Kind.MODDED);
         for (int round = 0; round <= T152_REJOINS; round++) {
             // The whole budget, in one tick: all answered only if this login started with a full one

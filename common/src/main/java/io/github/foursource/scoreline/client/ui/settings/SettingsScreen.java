@@ -14,6 +14,7 @@ import io.github.foursource.scoreline.settings.Setting;
 import io.github.foursource.scoreline.settings.Setting.BooleanSetting;
 import io.github.foursource.scoreline.settings.Setting.EnumSetting;
 import io.github.foursource.scoreline.settings.Setting.IntegerSetting;
+import io.github.foursource.scoreline.settings.Setting.UniqueStatListSetting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSelectionList;
@@ -461,6 +462,7 @@ public final class SettingsScreen extends Screen {
         case BooleanSetting _ -> booleanRow((SettingEntry<Boolean>) entry);
         case EnumSetting<?> setting -> enumRow((EnumSetting) setting, (SettingEntry) entry);
         case IntegerSetting setting -> integerRow(setting, (SettingEntry<Integer>) entry);
+        case UniqueStatListSetting setting -> throw new IllegalStateException("not on a tab: " + setting.key());
         };
     }
 
@@ -527,6 +529,7 @@ public final class SettingsScreen extends Screen {
         // The raw type lets the enum's default pass as the type SettingValueTexts asks for, which Java cannot see through the wildcard
         case EnumSetting enumSetting -> SettingValueTexts.of(enumSetting, enumSetting.defaultValue());
         case IntegerSetting integerSetting -> SettingValueTexts.of(integerSetting, integerSetting.defaultValue());
+        case UniqueStatListSetting statSetting -> throw new IllegalStateException("not on a tab: " + statSetting.key());
         };
     }
 

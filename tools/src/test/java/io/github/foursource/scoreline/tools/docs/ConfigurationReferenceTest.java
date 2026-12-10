@@ -24,6 +24,7 @@ import io.github.foursource.scoreline.settings.Setting;
 import io.github.foursource.scoreline.settings.Setting.BooleanSetting;
 import io.github.foursource.scoreline.settings.Setting.EnumSetting;
 import io.github.foursource.scoreline.settings.Setting.IntegerSetting;
+import io.github.foursource.scoreline.settings.Setting.UniqueStatListSetting;
 import io.github.foursource.scoreline.settings.SettingList;
 
 public class ConfigurationReferenceTest {
@@ -130,6 +131,24 @@ public class ConfigurationReferenceTest {
 
         assertEquals("`first` (First)", cells.get(2));
         assertEquals("`first` (First), `second_one` (Second one)", cells.get(3));
+    }
+
+    /**
+     * Bug: the reference showing an empty default cell or no count; an empty ID given as the example, or "such as" with none
+     */
+    @Test
+    void t484_writesStatColumnsAsAList() {
+        List<String> cells = rowCells(ConfigurationReference.renderFacts(ClientSettings.STAT_COLUMNS, KEYS));
+
+        assertEquals("`[\"minecraft.custom:minecraft.play_time\",\"minecraft.custom:minecraft.deaths\",\"\",\"\",\"\",\"\"]`", cells.get(2));
+        assertEquals("a list of 6 stat IDs such as `minecraft.custom:minecraft.play_time`, each at most once; an empty ID leaves its column empty", cells.get(3));
+
+        UniqueStatListSetting emptyFirst = new UniqueStatListSetting("statColumns", List.of("", "minecraft.custom:minecraft.deaths"), "v0.5");
+        assertEquals("a list of 2 stat IDs such as `minecraft.custom:minecraft.deaths`, each at most once; an empty ID leaves its column empty",
+                rowCells(ConfigurationReference.renderFacts(emptyFirst, KEYS)).get(3), "the example skips an empty first column");
+
+        UniqueStatListSetting allEmpty = new UniqueStatListSetting("statColumns", List.of("", ""), "v0.5");
+        assertEquals("a list of 2 stat IDs, each at most once; an empty ID leaves its column empty", rowCells(ConfigurationReference.renderFacts(allEmpty, KEYS)).get(3), "no example without a stat");
     }
 
     /**

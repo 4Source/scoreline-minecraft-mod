@@ -1,18 +1,16 @@
 package io.github.foursource.scoreline.net;
 
-import static io.github.foursource.scoreline.net.Protocol.DEATHS;
-import static io.github.foursource.scoreline.net.Protocol.PLAY_TIME;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -35,15 +33,17 @@ public class RequestGateTest {
     private static final UUID Q = UUID.fromString("00000000-0000-0000-0000-00000000000b");
 
     private static final String UNKNOWN = "questmod:quests_completed";
+    private static final String DEATHS = "minecraft.custom:minecraft.deaths";
+    private static final String PLAY_TIME = "minecraft.custom:minecraft.play_time";
 
     /** A gate that knows playtime and deaths, with no player joined. */
     private static RequestGate newGate() {
         return gate(Set.of(PLAY_TIME, DEATHS), INTERVAL);
     }
 
-    /** A gate with {@link #CAP} and the server's headroom: 1 %, at least 1 ms. */
+    /** A gate with {@link #CAP} and the server's headroom: 1 %, at least 1 ms, that knows exactly the given IDs. */
     private static RequestGate gate(Set<String> knownStatIds, int refreshIntervalMillis) {
-        return new RequestGate(knownStatIds, CAP, refreshIntervalMillis, 1, 1);
+        return new RequestGate(knownStatIds::contains, CAP, refreshIntervalMillis, 1, 1);
     }
 
     /** A gate that knows playtime and deaths, with {@code P} joined. */
@@ -165,7 +165,7 @@ public class RequestGateTest {
     }
 
     /**
-     * Bug: the gate filters against Protocol's IDs instead of its knownStatIds
+     * Bug: the gate filters against Protocol's IDs instead of the check it was given
      */
     @Test
     void t66_filtersAgainstGivenKnownSet() {
@@ -196,24 +196,10 @@ public class RequestGateTest {
             "3, 0, refreshIntervalMillis" // interval 0
     })
     void t69_constructorRejectsInvalidBudget(int capacity, int interval, String named) {
-        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, () -> new RequestGate(Set.of(PLAY_TIME, DEATHS), capacity, interval, 1, 1));
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, () -> new RequestGate(Set.of(PLAY_TIME, DEATHS)::contains, capacity, interval, 1, 1));
 
         // Both checks throw the same type, so the message must name the parameter that broke the rule
         assertTrue(thrown.getMessage() != null && thrown.getMessage().contains(named), () -> "expected a message naming \"" + named + "\" but was: " + thrown.getMessage());
-    }
-
-    /**
-     * Bug: Set.copyOf dropped, so the filter changes when the caller's set changes
-     */
-    @Test
-    void t70_gateCopiesKnownSet() {
-        Set<String> known = new HashSet<>(Set.of(PLAY_TIME, DEATHS));
-        RequestGate gate = gate(known, INTERVAL);
-        gate.onJoin(P);
-
-        known.remove(DEATHS);
-
-        assertEquals(Optional.of(List.of(DEATHS)), gate.admit(P, List.of(DEATHS), 0));
     }
 
     /**
@@ -319,7 +305,7 @@ public class RequestGateTest {
      */
     @Test
     void t423_headroomAndMinimumRefillChecked() {
-        Set<String> known = Set.of(PLAY_TIME, DEATHS);
+        Predicate<String> known = Set.of(PLAY_TIME, DEATHS)::contains;
         assertAll(() -> assertThrows(IllegalArgumentException.class, () -> new RequestGate(known, CAP, INTERVAL, -1, 1)),
                 () -> assertThrows(IllegalArgumentException.class, () -> new RequestGate(known, CAP, INTERVAL, 100, 1)),
                 () -> assertThrows(IllegalArgumentException.class, () -> new RequestGate(known, CAP, INTERVAL, 1, 0)), () -> assertDoesNotThrow(() -> new RequestGate(known, CAP, INTERVAL, 0, 1)),
@@ -337,7 +323,7 @@ public class RequestGateTest {
             "1, 1, 1, 1" // a headroom as long as the interval, too
     })
     void t423_refillFollowsHeadroomAndMinimum(int interval, int headroomPercent, int minHeadroomMillis, long expectedRefillMillis) {
-        RequestGate gate = new RequestGate(Set.of(PLAY_TIME, DEATHS), CAP, interval, headroomPercent, minHeadroomMillis);
+        RequestGate gate = new RequestGate(Set.of(PLAY_TIME, DEATHS)::contains, CAP, interval, headroomPercent, minHeadroomMillis);
         gate.onJoin(P);
         drain(gate, P);
 

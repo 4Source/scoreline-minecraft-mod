@@ -51,7 +51,7 @@ public final class ScorelineNeoForgeClient {
     public ScorelineNeoForgeClient(IEventBus modBus, ModContainer container) {
         settings = ClientSettings.load(FMLPaths.CONFIGDIR.get(), FMLPaths.GAMEDIR.get().resolve(FMLConfig.defaultConfigPath()), ScorelineCommon.LOG::warn);
 
-        client = new ScorelineClient(new NeoForgeServerConnection(), StatColumn.FIXED_STAT_IDS);
+        client = new ScorelineClient(new NeoForgeServerConnection(), settings);
 
         NeoForgeConfigScreenRegistration.register(container, settings);
 

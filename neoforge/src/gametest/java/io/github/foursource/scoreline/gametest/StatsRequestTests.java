@@ -21,7 +21,7 @@ import net.minecraft.stats.Stats;
  */
 public final class StatsRequestTests {
     /** The stats every test asks for, in this order; the values in a row follow it. */
-    private static final List<String> STATS = List.of(Protocol.PLAY_TIME, Protocol.DEATHS);
+    private static final List<String> STATS = List.of("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths");
 
     private StatsRequestTests() {}
 

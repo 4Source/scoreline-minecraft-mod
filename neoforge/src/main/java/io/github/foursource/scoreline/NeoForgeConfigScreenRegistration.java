@@ -5,8 +5,8 @@ import java.util.Optional;
 import io.github.foursource.scoreline.client.ClientSettings;
 import io.github.foursource.scoreline.client.ui.settings.DocsLinks;
 import io.github.foursource.scoreline.client.ui.settings.HostedServer;
+import io.github.foursource.scoreline.client.ui.settings.SettingsCategory;
 import io.github.foursource.scoreline.client.ui.settings.SettingsScreen;
-import io.github.foursource.scoreline.client.ui.settings.SettingsScreenContent;
 import io.github.foursource.scoreline.client.ui.settings.SettingsScreenState;
 import io.github.foursource.scoreline.client.ui.settings.WaitingHostedServer;
 import net.minecraft.client.Minecraft;
@@ -33,7 +33,7 @@ public final class NeoForgeConfigScreenRegistration {
     public static void register(ModContainer container, ClientSettings settings) {
         // Built on each open, so the Server tab follows whether a world runs in this game at that moment
         container.registerExtensionPoint(IConfigScreenFactory.class, (modContainer, parent) -> new SettingsScreen(parent,
-                new SettingsScreenState(SettingsScreenContent.of(settings, hostedServer()), I18n::get), DocsLinks.versionBase(modContainer.getModInfo().getVersion().toString())));
+                new SettingsScreenState(SettingsCategory.all(settings, hostedServer()), I18n::get), DocsLinks.versionBase(modContainer.getModInfo().getVersion().toString())));
     }
 
     /**

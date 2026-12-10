@@ -1,7 +1,5 @@
 package io.github.foursource.scoreline.client.ui.tabview;
 
-import static io.github.foursource.scoreline.net.Protocol.DEATHS;
-import static io.github.foursource.scoreline.net.Protocol.PLAY_TIME;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -14,6 +12,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.github.foursource.scoreline.client.ui.text.StatValueKind;
 
 public class StatColumnTest {
+    private static final String DEATHS = "minecraft.custom:minecraft.deaths";
+    private static final String PLAY_TIME = "minecraft.custom:minecraft.play_time";
+
     /**
      * Bug: colon or dots replaced wrongly
      */
@@ -37,15 +38,5 @@ public class StatColumnTest {
     @Test
     void t232_fixedColumns() {
         assertEquals(List.of(new StatColumn(PLAY_TIME, "stat.minecraft.play_time", StatValueKind.TIME), new StatColumn(DEATHS, "stat.minecraft.deaths", StatValueKind.COUNT)), StatColumn.FIXED);
-    }
-
-    /**
-     * Bug: the IDs listed by hand in another order than the columns, so values land in the wrong column
-     */
-    @Test
-    void t349_fixedStatIdsFollowTheColumns() {
-        assertEquals(List.of(StatColumn.FIXED.get(0).statId(), StatColumn.FIXED.get(1).statId()), StatColumn.FIXED_STAT_IDS);
-        // Written out, so the columns and the IDs cannot both change the same wrong way
-        assertEquals(List.of(PLAY_TIME, DEATHS), StatColumn.FIXED_STAT_IDS);
     }
 }

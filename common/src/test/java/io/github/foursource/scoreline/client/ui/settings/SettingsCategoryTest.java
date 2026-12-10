@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -26,7 +27,7 @@ import io.github.foursource.scoreline.server.ServerSettings;
 import io.github.foursource.scoreline.settings.Setting;
 import io.github.foursource.scoreline.settings.Setting.IntegerSetting;
 
-public class SettingsScreenContentTest {
+public class SettingsCategoryTest {
     private static final String GENERAL = "scoreline.settings.category.general";
     private static final String SERVER = "scoreline.settings.category.server";
 
@@ -68,8 +69,8 @@ public class SettingsScreenContentTest {
     }
 
     /** The tab with this translation key. */
-    private static SettingsCategory category(SettingsScreenContent content, String nameKey) {
-        return content.categories().stream().filter(category -> category.nameKey().equals(nameKey)).findFirst().orElseThrow(() -> new AssertionError("no tab " + nameKey));
+    private static SettingsCategory category(List<SettingsCategory> categories, String nameKey) {
+        return categories.stream().filter(category -> category.nameKey().equals(nameKey)).findFirst().orElseThrow(() -> new AssertionError("no tab " + nameKey));
     }
 
     /** Each server setting with a value other than its default. */
@@ -82,10 +83,19 @@ public class SettingsScreenContentTest {
      */
     @Test
     void t380_withoutHostedServerOnlyGeneral() {
-        List<SettingsCategory> categories = SettingsScreenContent.of(client, Optional.empty()).categories();
+        List<SettingsCategory> categories = SettingsCategory.all(client, Optional.empty());
 
         assertEquals(List.of(GENERAL), nameKeys(categories));
-        assertEquals(List.of(ClientSettings.TIME_FORMAT), settingsOf(categories.get(0)));
+    }
+
+    /**
+     * Bug: the header style missing from the screen
+     */
+    @Test
+    void t485_generalHoldsTimeFormatThenHeaderStyle() {
+        List<SettingsCategory> categories = SettingsCategory.all(client, Optional.empty());
+
+        assertEquals(List.of(ClientSettings.TIME_FORMAT, ClientSettings.HEADER_STYLE), settingsOf(categories.get(0)));
     }
 
     /**
@@ -93,10 +103,10 @@ public class SettingsScreenContentTest {
      */
     @Test
     void t381_withHostedServerGeneralThenServer() {
-        List<SettingsCategory> categories = SettingsScreenContent.of(client, Optional.of(new FakeHostedServer(server))).categories();
+        List<SettingsCategory> categories = SettingsCategory.all(client, Optional.of(new FakeHostedServer(server)));
 
         assertEquals(List.of(GENERAL, SERVER), nameKeys(categories));
-        assertEquals(List.of(ClientSettings.TIME_FORMAT), settingsOf(categories.get(0)));
+        assertEquals(List.of(ClientSettings.TIME_FORMAT, ClientSettings.HEADER_STYLE), settingsOf(categories.get(0)));
         assertEquals(List.of(ServerSettings.REFRESH_INTERVAL, ServerSettings.BUDGET_CAPACITY), settingsOf(categories.get(1)));
     }
 
@@ -105,20 +115,20 @@ public class SettingsScreenContentTest {
      */
     @Test
     void t551_eachTabNamesItsDocsPage() {
-        List<SettingsCategory> categories = SettingsScreenContent.of(client, Optional.of(new FakeHostedServer(server))).categories();
+        List<SettingsCategory> categories = SettingsCategory.all(client, Optional.of(new FakeHostedServer(server)));
 
         assertEquals("players/configuration", categories.get(0).docsPage());
         assertEquals("admins/configuration", categories.get(1).docsPage());
     }
 
     /**
-     * Bug: an entry bound to another setting, or a change kept in memory only
+     * Bug: a tab saving into another file, or a change kept in memory only
      */
     @Test
     void t382_clientChangeIsSaved() throws IOException {
-        SettingsScreenContent content = SettingsScreenContent.of(client, Optional.empty());
+        List<SettingsCategory> categories = SettingsCategory.all(client, Optional.empty());
 
-        entry(category(content, GENERAL), ClientSettings.TIME_FORMAT).change().accept(TimeFormat.DECIMAL);
+        category(categories, GENERAL).save().accept(Map.of(ClientSettings.TIME_FORMAT, TimeFormat.DECIMAL));
 
         assertEquals(TimeFormat.DECIMAL, client.get(ClientSettings.TIME_FORMAT));
         assertEquals("decimal", file(ClientSettings.FILE_NAME).get(ClientSettings.TIME_FORMAT.key()).getAsString());
@@ -132,11 +142,12 @@ public class SettingsScreenContentTest {
     @MethodSource("serverChanges")
     void t383_serverChangeGoesThroughHostedServer(IntegerSetting setting, int value) throws IOException {
         FakeHostedServer hosted = new FakeHostedServer(server);
-        SettingEntry<Integer> entry = entry(category(SettingsScreenContent.of(client, Optional.of(hosted)), SERVER), setting);
+        SettingsCategory serverTab = category(SettingsCategory.all(client, Optional.of(hosted)), SERVER);
+        SettingEntry<Integer> entry = entry(serverTab, setting);
 
-        entry.change().accept(value);
+        serverTab.save().accept(Map.of(setting, value));
 
-        assertEquals(List.of(setting), hosted.changed, "set calls");
+        assertEquals(List.of(Map.of(setting, value)), hosted.changed, "set calls");
         assertEquals(value, entry.current().get());
         assertEquals(value, file(ServerSettings.FILE_NAME).get(setting.key()).getAsInt());
         assertEquals(List.of(), warnings);
@@ -147,10 +158,10 @@ public class SettingsScreenContentTest {
      */
     @Test
     void t384_currentReadsTheLiveValue() {
-        SettingsScreenContent content = SettingsScreenContent.of(client, Optional.of(new FakeHostedServer(server)));
-        SettingEntry<TimeFormat> timeFormat = entry(category(content, GENERAL), ClientSettings.TIME_FORMAT);
-        SettingEntry<Integer> refreshInterval = entry(category(content, SERVER), ServerSettings.REFRESH_INTERVAL);
-        SettingEntry<Integer> budgetCapacity = entry(category(content, SERVER), ServerSettings.BUDGET_CAPACITY);
+        List<SettingsCategory> categories = SettingsCategory.all(client, Optional.of(new FakeHostedServer(server)));
+        SettingEntry<TimeFormat> timeFormat = entry(category(categories, GENERAL), ClientSettings.TIME_FORMAT);
+        SettingEntry<Integer> refreshInterval = entry(category(categories, SERVER), ServerSettings.REFRESH_INTERVAL);
+        SettingEntry<Integer> budgetCapacity = entry(category(categories, SERVER), ServerSettings.BUDGET_CAPACITY);
 
         client.set(ClientSettings.TIME_FORMAT, TimeFormat.DIGITAL);
         server.set(ServerSettings.REFRESH_INTERVAL, 5000);

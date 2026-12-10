@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Decides on the server which stats request is answered, and with which stats.
@@ -19,8 +20,8 @@ import java.util.UUID;
  * requests it gains.
  */
 public class RequestGate {
-    /** The stat IDs the server can answer; requested IDs outside this set are dropped. */
-    private final Set<String> statIds;
+    /** Whether the server can answer a stat ID; requested IDs it refuses are dropped. */
+    private final Predicate<String> isKnownStat;
 
     /** The burst size of each player's budget. */
     private int capacity;
@@ -44,14 +45,14 @@ public class RequestGate {
      * asks at most once per interval, so a refill slightly faster than that gives back the burst while TAB stays held. A headroom as long as the interval or longer leaves a refill of 1 ms, the
      * shortest the budget takes.
      *
-     * @param knownStatIds the stat IDs the server can answer; copied, so later changes to the caller's set do not change the gate
+     * @param isKnownStat whether the server can answer a stat ID; asked for each requested ID
      * @param capacity the most requests a player may send in a burst; at least 1
      * @param refreshIntervalMillis the interval the server announces in the hello; at least 1
      * @param headroomPercent how much faster than the interval a request returns, in percent; from 0 to 99
      * @param minHeadroomMillis the smallest headroom; at least 1
      * @throws IllegalArgumentException if a value is outside its range
      */
-    public RequestGate(Set<String> knownStatIds, int capacity, long refreshIntervalMillis, long headroomPercent, long minHeadroomMillis) {
+    public RequestGate(Predicate<String> isKnownStat, int capacity, long refreshIntervalMillis, long headroomPercent, long minHeadroomMillis) {
         // Checked here, not at the first join, so a wrong value fails where the gate is built and not inside the join event
         if (capacity <= 0) {
             throw new IllegalArgumentException("capacity must be at least 1, was " + capacity);
@@ -66,7 +67,7 @@ public class RequestGate {
             throw new IllegalArgumentException("headroomPercent must be in the range of [0, 100), was " + headroomPercent);
         }
 
-        this.statIds = Set.copyOf(knownStatIds);
+        this.isKnownStat = isKnownStat;
         this.capacity = capacity;
         this.refillIntervalMillis = computeRefillIntervalMillis(refreshIntervalMillis, headroomPercent, minHeadroomMillis);
         this.headroomPercent = headroomPercent;
@@ -124,7 +125,7 @@ public class RequestGate {
         List<String> admitted = new ArrayList<>();
         for (String id : requested) {
             // contains first, so only known IDs are remembered; seen.add is false for a repeat, so the first occurrence keeps its place
-            if (statIds.contains(id) && seen.add(id)) {
+            if (isKnownStat.test(id) && seen.add(id)) {
                 admitted.add(id);
             }
         }

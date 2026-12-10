@@ -1,16 +1,24 @@
 package io.github.foursource.scoreline.settings;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
+
+import io.github.foursource.scoreline.net.Protocol;
 
 /**
  * The definition of one setting: its key in the file, its default, its allowed values, the version it arrived in and its translation keys.
@@ -361,6 +369,159 @@ public sealed interface Setting<T> {
          */
         private String allowedValues() {
             return Arrays.stream(type.getEnumConstants()).map(c -> "'" + fileValue(c) + "'").collect(Collectors.joining(", "));
+        }
+    }
+
+    /**
+     * A fixed number of stat IDs, each at most once, such as the stat columns. Each entry is a stat ID or {@code ""} for an empty entry; the entries keep their places, so clearing the second does not
+     * move the third. The number of entries is the default's length. In the file it is a JSON array of strings.
+     *
+     * @param key the key in the config file, in lowerCamelCase
+     * @param defaultValue the mod's default, one entry per place; copied
+     * @param since the version the setting arrived in
+     */
+    public record UniqueStatListSetting(String key, List<String> defaultValue, String since) implements Setting<List<String>> {
+        /** {@code <type>:<namespace>.<path>}, each part from Minecraft's resource location characters, the path also with {@code /}. */
+        private static final Pattern STAT_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_.-]+\\.[a-z0-9_./-]+");
+
+        /**
+         * Defines a stat list setting.
+         *
+         * @param key the key in the config file, in lowerCamelCase
+         * @param defaultValue the mod's default, one entry per place; copied
+         * @param since the version the setting arrived in
+         * @throws IllegalArgumentException if the default holds an ID that is not valid by {@link #isValidStatId} or names one ID twice
+         */
+        public UniqueStatListSetting {
+            Set<String> unique = new HashSet<>();
+            for (String entry : defaultValue) {
+                if (entry.isEmpty()) {
+                    continue;
+                }
+                if (!isValidStatId(entry)) {
+                    throw new IllegalArgumentException("default of '" + key + "' holds an invalid stat ID: '" + entry + "'");
+                }
+                if (!unique.add(entry)) {
+                    throw new IllegalArgumentException("default of '" + key + "' holds '" + entry + "' twice");
+                }
+            }
+            defaultValue = List.copyOf(defaultValue);
+        }
+
+        /**
+         * The number of entries every value has.
+         *
+         * @return the default's length
+         */
+        public int maxEntries() {
+            return defaultValue().size();
+        }
+
+        /**
+         * {@inheritDoc}
+         * <p>
+         * Takes a JSON array of strings. An entry that is no string, or not valid by {@link #isValidStatId}, becomes {@code ""}, and so does an ID an earlier entry already has; each with a warning
+         * naming the entry, counted from 0 ({@code entry 1} is the second). A shorter array is filled with {@code ""}, with one warning naming how many were added; a longer one is cut to
+         * {@link #maxEntries}, with a warning. A value that is no array gives the default.
+         */
+        @Override
+        public List<String> read(JsonElement element, Consumer<String> warn) {
+            if (element instanceof JsonArray array) {
+                List<String> statIds = new ArrayList<>(maxEntries());
+                int i = 0;
+                for (; i < array.size(); i++) {
+                    if (i >= maxEntries()) {
+                        warn.accept("Error too many values for key '" + key + "' has " + i + " entries, keeping the first " + maxEntries() + "!");
+                        break;
+                    }
+                    if (array.get(i) instanceof JsonPrimitive primitive && primitive.isString()) {
+                        String value = primitive.getAsString();
+                        if (value.isEmpty()) {
+                            statIds.add(value);
+                        }
+                        else if (isValidStatId(value)) {
+                            int first = statIds.indexOf(value);
+                            if (first == -1) {
+                                statIds.add(value);
+                            }
+                            else {
+                                warn.accept("Error duplicate value '" + value + "' for key '" + key + "' entry " + i + " repeats entry " + first + ". Using None ('\"\"') value instead!");
+                                statIds.add("");
+                            }
+                        }
+                        else {
+                            warn.accept("Error in value '" + value + "' for key '" + key + "' entry " + i + " is no valid stat id or \"\" using None ('\"\"') value instead!");
+                            statIds.add("");
+                        }
+                    }
+                    else {
+                        warn.accept("Error in value '" + array.get(i).toString() + "' for key '" + key + "' entry " + i + " is no valid stat id or \"\" using None ('\"\"') value instead!");
+                        statIds.add("");
+                    }
+                }
+                if (i < maxEntries()) {
+                    warn.accept("Error filling missing values for key '" + key + "' adding " + (maxEntries() - i) + " missing None ('\"\"') entries!");
+                    for (; i < maxEntries(); i++) {
+                        statIds.add("");
+                    }
+                }
+                return statIds;
+            }
+            warn.accept("Error in value '" + element.toString() + "' for key '" + key + "' expected JSON Array but is not. using default value '" + defaultValue + "' instead!");
+            return defaultValue;
+        }
+
+        /**
+         * {@inheritDoc}
+         * <p>
+         * A JSON array of the IDs, in order, {@code ""} for an empty entry.
+         */
+        @Override
+        public JsonElement write(List<String> value) {
+            JsonArray array = new JsonArray(maxEntries());
+            for (int i = 0; i < maxEntries(); i++) {
+                array.add(new JsonPrimitive(value.get(i)));
+            }
+            return array;
+        }
+
+        /**
+         * {@inheritDoc}
+         * <p>
+         * The rules of {@link #read} without warnings: an invalid ID and a repeated one become {@code ""}, and the list is filled with {@code ""} or cut to {@link #maxEntries}.
+         */
+        @Override
+        public List<String> normalize(List<String> value) {
+            Set<String> unique = new HashSet<>();
+            List<String> normalized = new ArrayList<>(maxEntries());
+            for (int i = 0; i < maxEntries(); i++) {
+                if (value.size() <= i) {
+                    normalized.add("");
+                    continue;
+                }
+                String entry = value.get(i);
+                if (entry.isEmpty() || (isValidStatId(entry) && unique.add(entry))) {
+                    normalized.add(entry);
+                }
+                else {
+                    normalized.add("");
+                }
+            }
+            return normalized;
+        }
+
+        /**
+         * Whether an ID has the form of a stat ID, {@code <type>:<namespace>.<path>}, and fits a request. Does not check that the stat exists: the registries of mods differ between games. The server
+         * also checks requests with it, so {@code ObjectiveCriteria.byName}, which throws for other characters, never sees a malformed ID.
+         *
+         * @param id the ID to check
+         * @return whether it matches the form and has at most {@link Protocol#MAX_STAT_ID_LENGTH} characters
+         */
+        public static boolean isValidStatId(String id) {
+            if (id.length() > Protocol.MAX_STAT_ID_LENGTH) {
+                return false;
+            }
+            return STAT_ID.matcher(id).matches();
         }
     }
 }
