@@ -116,10 +116,9 @@ public class TabListReader implements TabListTexts<FormattedCharSequence> {
                 }
             }
 
-            players.add(new PlayerEntry<>(
-                    new ListedPlayer(playerInfo.getProfile().id(), playerInfo.getTabListOrder(), playerInfo.getGameMode() == GameType.SPECTATOR,
-                            playerInfo.getTeam() == null ? "" : playerInfo.getTeam().getName(), playerInfo.getProfile().name()),
-                    new MeasuredText<>(text, font.width(text)), playerInfo.getLatency(), health, number));
+            players.add(new PlayerEntry<>(playerInfo.getProfile().id(), playerInfo.getTabListOrder(), playerInfo.getGameMode() == GameType.SPECTATOR,
+                    playerInfo.getTeam() == null ? "" : playerInfo.getTeam().getName(), playerInfo.getProfile().name(), new MeasuredText<>(text, font.width(text)), playerInfo.getLatency(), health,
+                    number));
         }
 
         // The server's header and footer, wrapped to the list's available width as in vanilla

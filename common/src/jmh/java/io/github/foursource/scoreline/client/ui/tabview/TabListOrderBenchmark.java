@@ -12,42 +12,51 @@ import org.openjdk.jmh.annotations.State;
  * measured here.
  */
 @State(Scope.Thread)
-public class VanillaTabListOrderBenchmark {
-    private VanillaTabListOrder order;
-
+public class TabListOrderBenchmark {
     /** Players of a plain server: order 0, no team, not spectators; the names differ in the first character. */
-    private ListedPlayer typicalA;
-    private ListedPlayer typicalB;
+    private PlayerEntry<String> typicalA;
+    private PlayerEntry<String> typicalB;
 
     /** Same order, mode and 16-character team; 16-character names equal except the last character, and in a different case, so every rule ties until there. */
-    private ListedPlayer tiedA;
-    private ListedPlayer tiedB;
+    private PlayerEntry<String> tiedA;
+    private PlayerEntry<String> tiedB;
 
     @Setup
     public void setUp() {
-        order = new VanillaTabListOrder();
-        typicalA = new ListedPlayer(new UUID(0, 1), 0, false, "", "Alex_1234");
-        typicalB = new ListedPlayer(new UUID(0, 2), 0, false, "", "Steve_99");
+        typicalA = entry(1, "", "Alex_1234");
+        typicalB = entry(2, "", "Steve_99");
 
         String team = "builders_of_mars";
-        tiedA = new ListedPlayer(new UUID(0, 3), 0, false, team, "MinecraftPlayerA");
-        tiedB = new ListedPlayer(new UUID(0, 4), 0, false, team, "minecraftplayerB");
+        tiedA = entry(3, team, "MinecraftPlayerA");
+        tiedB = entry(4, team, "minecraftplayerB");
         // With the last characters equal the pair must compare 0, so the comparison really runs to the names' end
-        ListedPlayer tiedSameEnd = new ListedPlayer(new UUID(0, 5), 0, false, team, "minecraftplayerA");
-        if (order.compare(tiedA, tiedSameEnd) != 0 || order.compare(tiedA, tiedB) == 0) {
+        PlayerEntry<String> tiedSameEnd = entry(5, team, "minecraftplayerA");
+        if (TabListOrder.compareVanilla(tiedA, tiedSameEnd) != 0 || TabListOrder.compareVanilla(tiedA, tiedB) == 0) {
             throw new IllegalStateException("the worst pair should differ only in the last character of the name");
         }
+    }
+
+    /**
+     * The entry of a player with tab-list order 0, not a spectator, with the profile name as display name.
+     *
+     * @param id the low bits of the player's UUID
+     * @param teamName the team's name, or {@code ""} without a team
+     * @param profileName the profile name
+     * @return the entry, with latency 0, health 0 and no number
+     */
+    private static PlayerEntry<String> entry(long id, String teamName, String profileName) {
+        return new PlayerEntry<>(new UUID(0, id), 0, false, teamName, profileName, new MeasuredText<>(profileName, profileName.length()), 0, 0, null);
     }
 
     // B-07: a rule that allocates per comparison (a key copied with toLowerCase, the order boxed), paid n log n times per frame
     @Benchmark
     public int b07_compareTypical() {
-        return order.compare(typicalA, typicalB);
+        return TabListOrder.compareVanilla(typicalA, typicalB);
     }
 
     // B-08: names or team names compared through a lowercase copy, or with more than one pass over the characters
     @Benchmark
     public int b08_compareAllTied() {
-        return order.compare(tiedA, tiedB);
+        return TabListOrder.compareVanilla(tiedA, tiedB);
     }
 }

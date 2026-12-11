@@ -58,8 +58,8 @@ public class TabViewFrameBenchmark {
     private static final List<MeasuredText<String>> SERVER_HEADER = List.of(text("Welcome to the server"), text("play.example.net"));
     private static final List<MeasuredText<String>> SERVER_FOOTER = List.of(text("Have fun"));
 
-    /** One listed player and what the game supplies for it each frame. */
-    private record Row(ListedPlayer player, String name, int nameWidth, int latencyMillis) {}
+    /** One listed player and what the game supplies for it each frame; the profile name is also the display name. */
+    private record Row(UUID id, int tabListOrder, boolean isSpectator, String teamName, String profileName, int nameWidth, int latencyMillis) {}
 
     /** What one frame reads, and the state that the game and the view keep between frames. */
     abstract static class Frame {
@@ -99,7 +99,7 @@ public class TabViewFrameBenchmark {
             client.onHello(new HelloPayload(Protocol.VERSION, ServerSettings.REFRESH_INTERVAL.defaultValue()));
             // The decimal format, vanilla's, so the frames stay those measured before the setting existed and still pair up with older versions
             settings.set(ClientSettings.TIME_FORMAT, TimeFormat.DECIMAL);
-            state = new TabListState(client, new StatFormatters(settings), new VanillaTabListOrder(), StatColumn.FIXED);
+            state = new TabListState(client, new StatFormatters(settings), TabListOrder.VANILLA, StatColumn.FIXED);
 
             rows = new ArrayList<>(players);
             scoreTexts = new String[players];
@@ -108,14 +108,14 @@ public class TabViewFrameBenchmark {
             for (int i = 0; i < players; i++) {
                 // Names count down and teams alternate, so the sort has real work to do
                 String team = i % 3 == 0 ? "" : "team" + i % 3;
-                ListedPlayer player = new ListedPlayer(new UUID(0, i), 0, i % 10 == 9, team, "player" + (players - i));
+                UUID id = new UUID(0, i);
                 // Latencies across every ping sprite
-                rows.add(new Row(player, player.profileName(), nameWidth - i % 10, i * 97 % 1_200));
+                rows.add(new Row(id, 0, i % 10 == 9, team, "player" + (players - i), nameWidth - i % 10, i * 97 % 1_200));
                 scoreTexts[i] = objectiveKind == ObjectiveKind.INTEGER ? Integer.toString(1_000 + 37 * i) : null;
                 health[i] = FULL_HEALTH;
                 if (hasEveryValue || i % 2 == 0) {
                     // About an hour of playtime, which formats as "1.00 h", and a few deaths
-                    stats.add(new PlayerStats(player.id(), List.of(72_000L + i, (long) i)));
+                    stats.add(new PlayerStats(id, List.of(72_000L + i, (long) i)));
                 }
             }
             client.onStatsResponse(new StatsResponsePayload(List.of("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths"), stats));
@@ -175,7 +175,7 @@ public class TabViewFrameBenchmark {
             // Over the next blink cycle and a drop, every player whose health drops shows blinking hearts in some frame
             Set<UUID> dropping = new HashSet<>();
             for (int i = 0; i < rows.size(); i += 2) {
-                dropping.add(rows.get(i).player().id());
+                dropping.add(rows.get(i).id());
             }
             Set<UUID> blinked = new HashSet<>();
             long endMillis = nowMillis + 2 * DROP_EVERY_TICKS * TICK_MILLIS;
@@ -239,7 +239,8 @@ public class TabViewFrameBenchmark {
             Row row = frame.rows.get(i);
             String score = frame.scoreTexts[i];
             MeasuredText<String> number = score == null ? null : text(score);
-            players.add(new PlayerEntry<>(row.player(), new MeasuredText<>(row.name(), row.nameWidth()), row.latencyMillis(), frame.health[i], number));
+            players.add(new PlayerEntry<>(row.id(), row.tabListOrder(), row.isSpectator(), row.teamName(), row.profileName(), new MeasuredText<>(row.profileName(), row.nameWidth()),
+                    row.latencyMillis(), frame.health[i], number));
         }
         FrameInput<String> input = new FrameInput<>(frame.screenWidth, SCREEN_HEIGHT, SERVER_HEADER, SERVER_FOOTER, true, frame.objectiveKind, objectiveHeader, players, frame.texts, METRICS,
                 SPACE_WIDTH, frame.nowMillis, tick);

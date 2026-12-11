@@ -1,6 +1,7 @@
 package io.github.foursource.scoreline.client.ui.tabview;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -30,7 +31,7 @@ public class TabListState {
     /** Picks each stat column's formatter from the player's settings, once per frame. */
     private final StatFormatters formatters;
     /** The order the rows are listed in. */
-    private final TabListOrder order;
+    private final Comparator<PlayerEntry<?>> order;
     /** The stat columns shown after a valid hello, in their order. */
     private final List<StatColumn> statColumns;
     /** The first player shown, as the last frame's layout clamped it; scrolling (v0.5) will change it. */
@@ -44,7 +45,7 @@ public class TabListState {
      * @param order the order the rows are listed in
      * @param statColumns the stat columns to show once the server has sent a valid hello, in their order
      */
-    public TabListState(ScorelineClient client, StatFormatters formatters, TabListOrder order, List<StatColumn> statColumns) {
+    public TabListState(ScorelineClient client, StatFormatters formatters, Comparator<PlayerEntry<?>> order, List<StatColumn> statColumns) {
         this.client = client;
         this.formatters = formatters;
         this.order = order;
@@ -82,7 +83,7 @@ public class TabListState {
 
         // A copy, so the caller's list keeps its order
         List<PlayerEntry<T>> players = new ArrayList<>(input.players());
-        players.sort((a, b) -> order.compare(a.player(), b.player()));
+        players.sort(order);
 
         long tick = input.tick();
         int widestName = 0;
@@ -92,7 +93,7 @@ public class TabListState {
         Set<UUID> listed = new HashSet<>(players.size());
         List<RowWidths> rowsWidths = new ArrayList<>(players.size());
         for (PlayerEntry<T> playerEntry : players) {
-            UUID id = playerEntry.player().id();
+            UUID id = playerEntry.id();
             List<MeasuredText<T>> stats = new ArrayList<>(shown.size());
             List<Integer> statsWidths = new ArrayList<>(shown.size());
             widestName = Math.max(widestName, playerEntry.name().width());
@@ -108,7 +109,7 @@ public class TabListState {
 
             ObjectiveCell<T> objective = ObjectiveCell.empty();
             // Spectators get no objective, as in vanilla's list
-            if (!playerEntry.player().isSpectator()) {
+            if (!playerEntry.isSpectator()) {
                 switch (input.objectiveKind()) {
                 case HEARTS:
                     // A player new to the list starts without blinking; one already in it blinks when the health changes
@@ -141,7 +142,7 @@ public class TabListState {
 
             RowWidths rowWidths = new RowWidths(playerEntry.name().width(), objective.width(), statsWidths);
             rowsWidths.add(rowWidths);
-            frameRows.add(new FrameRow<>(id, playerEntry.name(), playerEntry.player().isSpectator(), objective, stats, pingSprite));
+            frameRows.add(new FrameRow<>(id, playerEntry.name(), playerEntry.isSpectator(), objective, stats, pingSprite));
         }
         // Drop the hearts of players no longer listed with hearts, as vanilla does, so a rejoin starts afresh
         blinks.keySet().retainAll(listed);

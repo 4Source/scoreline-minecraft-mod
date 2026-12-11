@@ -39,9 +39,9 @@ public class TabListStateTest {
     /** The hello a server with default settings sends. */
     private static final HelloPayload HELLO = new HelloPayload(Protocol.VERSION, REFRESH_MILLIS);
 
-    private static final ListedPlayer A = player(1, "a");
-    private static final ListedPlayer B = player(2, "b");
-    private static final ListedPlayer C = player(3, "c");
+    private static final PlayerEntry<String> A = player(1, "a");
+    private static final PlayerEntry<String> B = player(2, "b");
+    private static final PlayerEntry<String> C = player(3, "c");
 
     /** Written out rather than read from the class, so a wrong constant shows up here. */
     private static final String MISSING = "–";
@@ -71,7 +71,7 @@ public class TabListStateTest {
 
     /** A fresh state on the shared client and settings, with vanilla's order and the fixed columns. */
     private TabListState newState() {
-        return new TabListState(client, new StatFormatters(settings), new VanillaTabListOrder(), StatColumn.FIXED);
+        return new TabListState(client, new StatFormatters(settings), TabListOrder.VANILLA, StatColumn.FIXED);
     }
 
     /** The texts of a frame's stat headers. */
@@ -98,28 +98,71 @@ public class TabListStateTest {
         }
     }
 
-    private static ListedPlayer player(long id, String name) {
-        return new ListedPlayer(new UUID(0, id), 0, false, "", name);
+    /**
+     * A player with tab-list order 0, no team, not a spectator, with its profile name as display name, 1 px per character, latency 0, health 0 and no number.
+     *
+     * @param id the low bits of the player's UUID
+     * @param name the profile name
+     * @return the player's entry
+     */
+    private static PlayerEntry<String> player(long id, String name) {
+        return new PlayerEntry<>(new UUID(0, id), 0, false, "", name, new MeasuredText<>(name, name.length()), 0, 0, null);
     }
 
-    private static ListedPlayer spectator(ListedPlayer player) {
-        return new ListedPlayer(player.id(), player.tabListOrder(), true, player.teamName(), player.profileName());
+    /**
+     * The same player in spectator mode, its other fields unchanged.
+     *
+     * @param player the player
+     * @return the player's entry as a spectator
+     */
+    private static PlayerEntry<String> spectator(PlayerEntry<String> player) {
+        return new PlayerEntry<>(player.id(), player.tabListOrder(), true, player.teamName(), player.profileName(), player.name(), player.latencyMillis(), player.health(), player.number());
     }
 
-    /** The player's entry with its profile name as display name, 1 px per character, latency 0, health 0 and no number. */
-    private static PlayerEntry<String> entry(ListedPlayer player) {
+    /**
+     * The player's entry with its profile name as display name, 1 px per character, latency 0, health 0 and no number.
+     *
+     * @param player the player
+     * @return the entry
+     */
+    private static PlayerEntry<String> entry(PlayerEntry<String> player) {
         return entry(player, player.profileName().length(), 0, null);
     }
 
-    private static PlayerEntry<String> entry(ListedPlayer player, int nameWidth, int health, @Nullable MeasuredText<String> number) {
-        return new PlayerEntry<>(player, new MeasuredText<>(player.profileName(), nameWidth), 0, health, number);
+    /**
+     * The player with its profile name as display name, latency 0 and the given width, health and number.
+     *
+     * @param player the player
+     * @param nameWidth the display name's width in pixels
+     * @param health the score of a health objective
+     * @param number the score of a number objective, or {@code null} without one
+     * @return the entry
+     */
+    private static PlayerEntry<String> entry(PlayerEntry<String> player, int nameWidth, int health, @Nullable MeasuredText<String> number) {
+        return new PlayerEntry<>(player.id(), player.tabListOrder(), player.isSpectator(), player.teamName(), player.profileName(), new MeasuredText<>(player.profileName(), nameWidth), 0, health,
+                number);
     }
 
-    private static PlayerEntry<String> withLatency(ListedPlayer player, int latencyMillis) {
-        return new PlayerEntry<>(player, new MeasuredText<>(player.profileName(), player.profileName().length()), latencyMillis, 0, null);
+    /**
+     * The player's entry with its profile name as display name, 1 px per character, the given latency, health 0 and no number.
+     *
+     * @param player the player
+     * @param latencyMillis the ping in milliseconds
+     * @return the entry
+     */
+    private static PlayerEntry<String> withLatency(PlayerEntry<String> player, int latencyMillis) {
+        return new PlayerEntry<>(player.id(), player.tabListOrder(), player.isSpectator(), player.teamName(), player.profileName(),
+                new MeasuredText<>(player.profileName(), player.profileName().length()), latencyMillis, 0, null);
     }
 
-    private static PlayerEntry<String> withHealth(ListedPlayer player, int health) {
+    /**
+     * The player's entry with its profile name as display name, 1 px per character, latency 0, the given health and no number.
+     *
+     * @param player the player
+     * @param health the score of a health objective
+     * @return the entry
+     */
+    private static PlayerEntry<String> withHealth(PlayerEntry<String> player, int health) {
         return entry(player, player.profileName().length(), health, null);
     }
 
@@ -199,7 +242,7 @@ public class TabListStateTest {
         TabListFrame<String> frame = state.decideFrame(input.build());
 
         assertEquals(List.of("a", "b", "c"), profileNames(frame.rows()));
-        assertEquals(List.of("c", "a", "b"), input.players.stream().map(e -> e.player().profileName()).toList());
+        assertEquals(List.of("c", "a", "b"), input.players.stream().map(PlayerEntry::profileName).toList());
     }
 
     /**
@@ -240,7 +283,7 @@ public class TabListStateTest {
     @Test
     void t350_showsTheColumnsPassedIn() {
         List<StatColumn> columns = new ArrayList<>(List.of(StatColumn.custom(DEATHS, StatValueKind.COUNT)));
-        TabListState own = new TabListState(client, new StatFormatters(settings), new VanillaTabListOrder(), columns);
+        TabListState own = new TabListState(client, new StatFormatters(settings), TabListOrder.VANILLA, columns);
         client.onHello(HELLO);
 
         TabListFrame<String> before = own.decideFrame(new Input().build());
@@ -374,7 +417,7 @@ public class TabListStateTest {
         wide.screenWidth = 320;
         wide.players = manyPlayers(25, 10);
         PlayerEntry<String> last = wide.players.getLast();
-        wide.players.set(24, entry(last.player(), 300, 0, null));
+        wide.players.set(24, entry(last, 300, 0, null));
         wide.nowMillis = 12_345;
         TabListFrame<String> wideFrame = state.decideFrame(wide.build());
         assertAll(() -> assertFalse(profileNames(wideFrame.shownRows()).contains("p24"), "p24 not shown"),
