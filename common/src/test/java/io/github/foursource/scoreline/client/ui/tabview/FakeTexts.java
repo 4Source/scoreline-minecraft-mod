@@ -50,6 +50,21 @@ public final class FakeTexts implements TabListTexts<String> {
         return measure(format == null ? key : String.format(Locale.ROOT, format, args));
     }
 
+    @Override
+    public MeasuredText<String> translatableOfKeys(String key, String nameKey, String typeKey) {
+        return translatable(key, translate(nameKey), translate(typeKey));
+    }
+
+    /**
+     * The text a key becomes on its own: its registered format, or the bare key.
+     *
+     * @param key the translation key
+     * @return the translated text, unmeasured
+     */
+    private String translate(String key) {
+        return formats.getOrDefault(key, key);
+    }
+
     /** The text with its width: the one the test set, or its length. */
     private MeasuredText<String> measure(String text) {
         return new MeasuredText<>(text, widths.getOrDefault(text, text.length()));

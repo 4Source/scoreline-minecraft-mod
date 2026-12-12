@@ -11,7 +11,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -21,9 +24,11 @@ import org.junit.jupiter.api.io.TempDir;
 
 import io.github.foursource.scoreline.client.FakeServerConnection;
 import io.github.foursource.scoreline.client.ClientSettings;
+import io.github.foursource.scoreline.client.ColumnHeaderStyle;
 import io.github.foursource.scoreline.client.CountFormat;
 import io.github.foursource.scoreline.client.ScorelineClient;
 import io.github.foursource.scoreline.client.TimeFormat;
+import io.github.foursource.scoreline.client.ui.text.StatColumn;
 import io.github.foursource.scoreline.client.ui.text.StatFormatters;
 import io.github.foursource.scoreline.client.ui.text.StatValueKind;
 import io.github.foursource.scoreline.net.Protocol;
@@ -48,9 +53,19 @@ public class TabListStateTest {
     /** The stat columns' translation keys, which the fake returns as the headers' texts. */
     private static final String PLAY_TIME_KEY = "stat.minecraft.play_time";
     private static final String DEATHS_KEY = "stat.minecraft.deaths";
+    private static final String JUMPS_KEY = "stat.minecraft.jump";
 
     private static final String DEATHS = "minecraft.custom:minecraft.deaths";
     private static final String PLAY_TIME = "minecraft.custom:minecraft.play_time";
+    private static final String JUMPS = "minecraft.custom:minecraft.jump";
+    private static final String DIAMOND_ORE_MINED = "minecraft.mined:minecraft.diamond_ore";
+    /** A stat of a block no mod registered, which the catalog does not know. */
+    private static final String UNKNOWN = "minecraft.mined:somemod.ore";
+
+    /** The columns the fake catalog knows, as {@code StatCatalog} would give them; {@link #UNKNOWN} is not among them. */
+    private static final Map<String, StatColumn> KNOWN_COLUMNS = Map.of(PLAY_TIME, new StatColumn(PLAY_TIME, PLAY_TIME_KEY, null, null, StatValueKind.TIME), DEATHS,
+            new StatColumn(DEATHS, DEATHS_KEY, null, null, StatValueKind.COUNT), JUMPS, new StatColumn(JUMPS, JUMPS_KEY, null, null, StatValueKind.COUNT), DIAMOND_ORE_MINED,
+            new StatColumn(DIAMOND_ORE_MINED, "block.minecraft.diamond_ore", "stat_type.minecraft.mined", "minecraft:diamond_ore", StatValueKind.COUNT));
 
     @TempDir
     Path dir;
@@ -58,8 +73,10 @@ public class TabListStateTest {
     private ScorelineClient client;
     private ClientSettings settings;
     private TabListState state;
+    /** How often the fake catalog was asked for each ID, over every state of the test. */
+    private final Map<String, Integer> lookUps = new HashMap<>();
 
-    /** A client without a hello yet, default settings, and a state with vanilla's order and the fixed columns. */
+    /** A client without a hello yet, default settings (play time and deaths), and a state with vanilla's order. */
     @BeforeEach
     void setUp() {
         settings = ClientSettings.load(dir, dir.resolve("defaultconfigs"), warning -> {
@@ -69,9 +86,20 @@ public class TabListStateTest {
         state = newState();
     }
 
-    /** A fresh state on the shared client and settings, with vanilla's order and the fixed columns. */
+    /** A fresh state on the shared client and settings, with the fake catalog and vanilla's order. */
     private TabListState newState() {
-        return new TabListState(client, new StatFormatters(settings), TabListOrder.VANILLA, StatColumn.FIXED);
+        return new TabListState(client, settings, this::lookUp, new StatFormatters(settings), TabListOrder.VANILLA);
+    }
+
+    /**
+     * The fake catalog: counts the lookup and gives the column of a known ID.
+     *
+     * @param statId the stat's ID
+     * @return the column from {@link #KNOWN_COLUMNS}, or empty for any other ID
+     */
+    private Optional<StatColumn> lookUp(String statId) {
+        lookUps.merge(statId, 1, Integer::sum);
+        return Optional.ofNullable(KNOWN_COLUMNS.get(statId));
     }
 
     /** The texts of a frame's stat headers. */
@@ -275,23 +303,6 @@ public class TabListStateTest {
         TabListFrame<String> frame = state.decideFrame(new Input().build());
 
         assertAll(() -> assertEquals(List.of(), headerTexts(frame), "headers"), () -> assertEquals(List.of(), frame.rows().getFirst().stats(), "stats"));
-    }
-
-    /**
-     * Bug: the state still showing the fixed columns instead of those passed in, or keeping the caller's list by reference
-     */
-    @Test
-    void t350_showsTheColumnsPassedIn() {
-        List<StatColumn> columns = new ArrayList<>(List.of(StatColumn.custom(DEATHS, StatValueKind.COUNT)));
-        TabListState own = new TabListState(client, new StatFormatters(settings), TabListOrder.VANILLA, columns);
-        client.onHello(HELLO);
-
-        TabListFrame<String> before = own.decideFrame(new Input().build());
-        columns.add(StatColumn.custom(PLAY_TIME, StatValueKind.TIME));
-        TabListFrame<String> after = own.decideFrame(new Input().build());
-
-        assertAll(() -> assertEquals(List.of(DEATHS_KEY), headerTexts(before), "headers"), () -> assertEquals(List.of(DEATHS_KEY), headerTexts(after), "headers after the caller's change"),
-                () -> assertEquals(1, after.rows().getFirst().stats().size(), "stats after the caller's change"));
     }
 
     /**
@@ -575,5 +586,69 @@ public class TabListStateTest {
         List<String> labeled = state.decideFrame(input.build()).rows().getFirst().stats().stream().map(MeasuredText::text).toList();
 
         assertAll(() -> assertEquals(List.of("1.50 h", "12"), decimal, "DECIMAL"), () -> assertEquals(List.of("01 h 30 m 00 s", "12"), labeled, "LABELED"));
+    }
+
+    /**
+     * Bug: a left-out column shifting the values of the next one
+     */
+    @Test
+    void t498_unknownColumnLeftOut() {
+        settings.set(ClientSettings.STAT_COLUMNS, List.of(JUMPS, UNKNOWN, DEATHS, "", "", ""));
+        client.onHello(HELLO);
+        // The server knows the stat the client does not, so its value must not land in the next column
+        client.onStatsResponse(new StatsResponsePayload(List.of(JUMPS, UNKNOWN, DEATHS), List.of(new PlayerStats(A.id(), List.of(42L, 99L, 3L)))));
+        Input input = new Input();
+        input.players = List.of(entry(A));
+
+        TabListFrame<String> frame = state.decideFrame(input.build());
+
+        assertAll(() -> assertEquals(List.of(JUMPS_KEY, DEATHS_KEY), headerTexts(frame), "headers"),
+                () -> assertEquals(List.of("42", "3"), frame.rows().getFirst().stats().stream().map(MeasuredText::text).toList(), "values"),
+                () -> assertEquals(List.of("", ""), frame.headerIcons(), "headerIcons"));
+    }
+
+    /**
+     * Bug: an icon without room; a style change not shown until the columns change
+     */
+    @Test
+    void t499_iconWidthFollowsTheStyle() {
+        settings.set(ClientSettings.HEADER_STYLE, ColumnHeaderStyle.ICON_NAME_AND_TYPE);
+        settings.set(ClientSettings.STAT_COLUMNS, List.of(DIAMOND_ORE_MINED, "", "", "", "", ""));
+        client.onHello(HELLO);
+        String headerText = "block.minecraft.diamond_ore: stat_type.minecraft.mined";
+        Input input = new Input();
+        input.texts.withFormat(StatColumn.NAME_AND_TYPE_KEY, "%s: %s").withWidth(headerText, 50);
+
+        TabListFrame<String> withIcon = state.decideFrame(input.build());
+        settings.set(ClientSettings.HEADER_STYLE, ColumnHeaderStyle.NAME_AND_TYPE);
+        TabListFrame<String> withoutIcon = state.decideFrame(input.build());
+
+        // The icon's 9 px written out, so a wrong HEADER_ICON_WIDTH shows up here
+        assertAll(() -> assertEquals(List.of(headerText), headerTexts(withIcon), "with icon: headers"),
+                () -> assertEquals(List.of("minecraft:diamond_ore"), withIcon.headerIcons(), "with icon: headerIcons"),
+                () -> assertEquals(List.of(50 + 9), withIcon.layout().statWidths(), "with icon: column width"),
+                () -> assertEquals(List.of(headerText), headerTexts(withoutIcon), "without icon: headers"), () -> assertEquals(List.of(""), withoutIcon.headerIcons(), "without icon: headerIcons"),
+                () -> assertEquals(List.of(50), withoutIcon.layout().statWidths(), "without icon: column width"));
+    }
+
+    /**
+     * Bug: columns looked up every frame, or a change not shown
+     */
+    @Test
+    void t500_columnsLookedUpOnlyWhenTheyChange() {
+        client.onHello(HELLO);
+
+        state.decideFrame(new Input().build());
+        state.decideFrame(new Input().build());
+        Map<String, Integer> afterTwoFrames = Map.copyOf(lookUps);
+
+        settings.set(ClientSettings.STAT_COLUMNS, List.of(PLAY_TIME, DEATHS, JUMPS, "", "", ""));
+        TabListFrame<String> changed = state.decideFrame(new Input().build());
+        Map<String, Integer> afterChange = Map.copyOf(lookUps);
+        state.decideFrame(new Input().build());
+
+        assertAll(() -> assertEquals(Map.of(PLAY_TIME, 1, DEATHS, 1), afterTwoFrames, "two frames, the default columns"),
+                () -> assertEquals(List.of(PLAY_TIME_KEY, DEATHS_KEY, JUMPS_KEY), headerTexts(changed), "the frame after the change"),
+                () -> assertEquals(1, afterChange.get(JUMPS), "the new ID looked up once"), () -> assertEquals(afterChange, lookUps, "no lookup in the frame after"));
     }
 }

@@ -3,6 +3,7 @@ package io.github.foursource.scoreline.client.ui.tabview;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -14,6 +15,7 @@ import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * The game's side of {@link TabListCanvas}: each call goes to vanilla's {@link GuiGraphicsExtractor}, with the game's font, its GUI atlas and the players' skins.
@@ -23,6 +25,9 @@ import net.minecraft.world.entity.player.Player;
 public class GuiCanvas implements TabListCanvas<FormattedCharSequence> {
     private final GuiGraphicsExtractor graphics;
     private final Minecraft minecraft;
+    /** Finds the stack to draw for an item ID. */
+    /** Gives the stack to draw for an item ID; kept by the reader, as a canvas lives for one frame only. */
+    private final Function<String, ItemStack> itemStacks;
     /** The game's identifier of each sprite, made the first time the sprite is drawn and kept for every later frame and canvas. */
     private static final Map<ListSprite, Identifier> sprites = new EnumMap<>(ListSprite.class);
 
@@ -31,10 +36,12 @@ public class GuiCanvas implements TabListCanvas<FormattedCharSequence> {
      *
      * @param graphics where the frame's texts, fills and sprites go
      * @param minecraft the running client, for its font, connection and level
+     * @param itemStacks gives the stack to draw for an item ID
      */
-    public GuiCanvas(GuiGraphicsExtractor graphics, Minecraft minecraft) {
+    public GuiCanvas(GuiGraphicsExtractor graphics, Minecraft minecraft, Function<String, ItemStack> itemStacks) {
         this.graphics = graphics;
         this.minecraft = minecraft;
+        this.itemStacks = itemStacks;
     }
 
     @Override
@@ -72,6 +79,16 @@ public class GuiCanvas implements TabListCanvas<FormattedCharSequence> {
     }
 
     @Override
+    public void drawItem(String itemId, int x, int y) {
+        // The game draws items 16 x 16. Moved before scaling, so the position itself is not halved
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(x, y);
+        graphics.pose().scale(0.5f, 0.5f);
+        graphics.item(itemStacks.apply(itemId), 0, 0);
+        graphics.pose().popMatrix();
+    }
+
+    @Override
     public void enableScissor(int left, int top, int right, int bottom) {
         graphics.enableScissor(left, top, right, bottom);
     }
@@ -80,5 +97,4 @@ public class GuiCanvas implements TabListCanvas<FormattedCharSequence> {
     public void disableScissor() {
         graphics.disableScissor();
     }
-
 }

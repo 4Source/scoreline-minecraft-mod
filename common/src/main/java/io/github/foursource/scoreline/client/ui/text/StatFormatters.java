@@ -2,6 +2,7 @@ package io.github.foursource.scoreline.client.ui.text;
 
 import io.github.foursource.scoreline.client.ClientSettings;
 import io.github.foursource.scoreline.client.CountFormat;
+import io.github.foursource.scoreline.client.DistanceFormat;
 import io.github.foursource.scoreline.client.StatValueFormatter;
 
 /**
@@ -33,6 +34,8 @@ public class StatFormatters {
         return switch (kind) {
         case COUNT -> CountFormat.GROUPED;
         case TIME -> settings.get(ClientSettings.TIME_FORMAT);
+        case DISTANCE -> DistanceFormat.METRIC;
+        case TENTHS -> CountFormat.TENTHS;
         };
     }
 }

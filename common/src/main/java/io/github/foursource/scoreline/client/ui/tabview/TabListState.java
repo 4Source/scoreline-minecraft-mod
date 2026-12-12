@@ -6,12 +6,18 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 
+import io.github.foursource.scoreline.client.ClientSettings;
+import io.github.foursource.scoreline.client.ColumnHeaderStyle;
 import io.github.foursource.scoreline.client.ScorelineClient;
 import io.github.foursource.scoreline.client.StatValueFormatter;
+import io.github.foursource.scoreline.client.ui.text.StatColumn;
 import io.github.foursource.scoreline.client.ui.text.StatFormatters;
 
 /**
@@ -32,25 +38,33 @@ public class TabListState {
     private final StatFormatters formatters;
     /** The order the rows are listed in. */
     private final Comparator<PlayerEntry<?>> order;
-    /** The stat columns shown after a valid hello, in their order. */
-    private final List<StatColumn> statColumns;
+    /** The player's chosen columns and header style, read each frame. */
+    private final ClientSettings settings;
+    /** Finds a stat's column by its ID; empty for a stat the game does not know. */
+    private final Function<String, Optional<StatColumn>> lookUp;
     /** The first player shown, as the last frame's layout clamped it; scrolling (v0.5) will change it. */
     private int firstPlayer;
+    /** The known columns among {@link #statColumnsCachedSource}, in their order. */
+    private List<StatColumn> statColumnsCached;
+    /** The chosen stat IDs {@link #statColumnsCached} was made from; null until the first frame that shows columns. */
+    private List<String> statColumnsCachedSource;
 
     /**
      * Creates the state with no hearts kept and the list scrolled to the top.
      *
      * @param client the client side of the protocol, which knows whether the server has Scoreline and the stat values
+     * @param settings the client's settings, for the chosen columns and the header style
+     * @param lookUp finds a stat's column by its ID; empty for a stat the game does not know, whose column is left out
      * @param formatters picks the formatter for each stat column's kind of value
      * @param order the order the rows are listed in
-     * @param statColumns the stat columns to show once the server has sent a valid hello, in their order
      */
-    public TabListState(ScorelineClient client, StatFormatters formatters, Comparator<PlayerEntry<?>> order, List<StatColumn> statColumns) {
+    public TabListState(ScorelineClient client, ClientSettings settings, Function<String, Optional<StatColumn>> lookUp, StatFormatters formatters, Comparator<PlayerEntry<?>> order) {
         this.client = client;
         this.formatters = formatters;
         this.order = order;
         this.blinks = new HashMap<>();
-        this.statColumns = List.copyOf(statColumns);
+        this.settings = settings;
+        this.lookUp = lookUp;
     }
 
     /**
@@ -63,6 +77,12 @@ public class TabListState {
     public <T> TabListFrame<T> decideFrame(FrameInput<T> input) {
         // One text for every cell without a value, so a missing value costs no new text
         MeasuredText<T> missingText = input.texts().literal(MISSING);
+        // Read each frame, so a style change shows in the next one
+        ColumnHeaderStyle headerStyle = settings.get(ClientSettings.HEADER_STYLE);
+        TabListTexts<T> texts = input.texts();
+        // Made once per frame, not per column: they need this frame's texts
+        Function<String, MeasuredText<T>> translate = texts::translatable;
+        BiFunction<String, String, MeasuredText<T>> nameAndType = (nameKey, typeKey) -> texts.translatableOfKeys(StatColumn.NAME_AND_TYPE_KEY, nameKey, typeKey);
 
         // A frame that opens the list starts the hearts afresh, as vanilla does, so a change made while it was closed does not blink
         if (client.onTabViewDrawn()) {
@@ -70,14 +90,18 @@ public class TabListState {
         }
 
         // No columns without a hello; each header in the player's language
-        List<StatColumn> shown = client.hasServerHello() ? statColumns : List.of();
+        List<StatColumn> shown = client.hasServerHello() ? getOrComputeStatColumns() : List.of();
         List<MeasuredText<T>> statHeaders = new ArrayList<>(shown.size());
         List<Integer> statHeaderWidths = new ArrayList<>(shown.size());
         List<StatValueFormatter> statValueFormatters = new ArrayList<>(shown.size());
+        List<String> headerIcons = new ArrayList<>(shown.size());
         for (StatColumn statColumn : shown) {
-            MeasuredText<T> header = input.texts().translatable(statColumn.translationKey());
+            MeasuredText<T> header = statColumn.header(headerStyle, translate, nameAndType);
+            boolean showsIcon = statColumn.shouldShowIcon(headerStyle);
             statHeaders.add(header);
-            statHeaderWidths.add(header.width());
+            headerIcons.add(showsIcon ? statColumn.iconItemId() : "");
+            // The icon stands before the text, so the column needs room for both
+            statHeaderWidths.add(header.width() + (showsIcon ? TabListLayout.HEADER_ICON_WIDTH : 0));
             statValueFormatters.add(formatters.formatterFor(statColumn.kind()));
         }
 
@@ -166,6 +190,28 @@ public class TabListState {
 
         TextScroll scroll = new TextScroll(maxOverflow, input.nowMillis());
 
-        return new TabListFrame<>(input.screenWidth(), layout, scroll, frameRows, statHeaders, input.objectiveHeader(), input.serverHeader(), input.serverFooter());
+        return new TabListFrame<>(input.screenWidth(), layout, scroll, frameRows, statHeaders, headerIcons, input.objectiveHeader(), input.serverHeader(), input.serverFooter());
+    }
+
+    /**
+     * The stat columns to show. Looked up again only when the chosen IDs changed, so a frame normally does no lookup.
+     *
+     * @return the known columns in the chosen order; an unknown stat is left out
+     */
+    private List<StatColumn> getOrComputeStatColumns() {
+        // By identity: the settings return the same list until the columns change
+        if (statColumnsCachedSource != settings.statColumnIds()) {
+            statColumnsCachedSource = settings.statColumnIds();
+            statColumnsCached = new ArrayList<>(statColumnsCachedSource.size());
+
+            for (String statId : statColumnsCachedSource) {
+                Optional<StatColumn> statColumn = lookUp.apply(statId);
+                if (statColumn.isPresent()) {
+                    statColumnsCached.add(statColumn.get());
+                }
+            }
+        }
+
+        return statColumnsCached;
     }
 }

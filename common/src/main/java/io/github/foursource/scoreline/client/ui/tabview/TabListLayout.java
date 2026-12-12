@@ -47,6 +47,9 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
     /** Width of a player's head and the space after it: 8 + 1, as in vanilla. */
     public static final int HEAD_WIDTH = 9;
 
+    /** Width of a stat header's icon and the space after it: 8 + 1. */
+    public static final int HEADER_ICON_WIDTH = 9;
+
     /** Width at a slot's right end for the ping icon and the space before it, as in vanilla. */
     public static final int PING_WIDTH = 13;
 

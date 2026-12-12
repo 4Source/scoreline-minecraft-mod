@@ -26,4 +26,14 @@ public interface TabListTexts<T> {
      * @return the translated text, measured
      */
     MeasuredText<T> translatable(String key, Object... args);
+
+    /**
+     * A translated text whose two arguments are translated too, such as a header "Diamond Ore: Times Mined". Takes exactly two, so a call makes no array.
+     *
+     * @param key the translation key of the text around the arguments
+     * @param nameKey the translation key of the first argument
+     * @param typeKey the translation key of the second argument
+     * @return the translated text, measured
+     */
+    MeasuredText<T> translatableOfKeys(String key, String nameKey, String typeKey);
 }

@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import io.github.foursource.scoreline.CapturedLog;
-import io.github.foursource.scoreline.client.ui.tabview.StatColumn;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
@@ -226,8 +225,8 @@ public class ScorelineClientTest {
 
         drawAndTick(0);
 
-        List<String> columnIds = StatColumn.FIXED.stream().map(StatColumn::statId).toList();
-        assertEquals(List.of(new StatsRequestPayload(columnIds)), connection.sent);
+        // The default columns
+        assertEquals(List.of(new StatsRequestPayload(List.of(PLAY_TIME, DEATHS))), connection.sent);
     }
 
     /**

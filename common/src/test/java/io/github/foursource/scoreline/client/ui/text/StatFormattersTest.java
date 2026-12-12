@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import io.github.foursource.scoreline.client.ClientSettings;
 import io.github.foursource.scoreline.client.CountFormat;
+import io.github.foursource.scoreline.client.DistanceFormat;
 import io.github.foursource.scoreline.client.TimeFormat;
 
 public class StatFormattersTest {
@@ -16,7 +17,7 @@ public class StatFormattersTest {
     Path dir;
 
     /**
-     * Bug: a count column formatted as time, or the time format read once when StatFormatters was built, so a change in the screen never shows
+     * Bug: a count column formatted as time, a distance or tenths column formatted as a count, or the time format read once when StatFormatters was built, so a change in the screen never shows
      */
     @Test
     void t399_formatterPerKindFollowsTheSetting() {
@@ -27,6 +28,8 @@ public class StatFormattersTest {
 
         assertSame(CountFormat.GROUPED, formatters.formatterFor(StatValueKind.COUNT));
         assertSame(TimeFormat.LABELED, formatters.formatterFor(StatValueKind.TIME));
+        assertSame(DistanceFormat.METRIC, formatters.formatterFor(StatValueKind.DISTANCE));
+        assertSame(CountFormat.TENTHS, formatters.formatterFor(StatValueKind.TENTHS));
         // Changed after construction, as the screen does
         for (TimeFormat timeFormat : new TimeFormat[] { TimeFormat.DECIMAL, TimeFormat.DIGITAL }) {
             settings.set(ClientSettings.TIME_FORMAT, timeFormat);

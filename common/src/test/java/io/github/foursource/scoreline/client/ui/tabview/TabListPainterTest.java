@@ -39,6 +39,8 @@ public class TabListPainterTest {
 
     record Head(UUID player, int x, int y) {}
 
+    record Item(String itemId, int x, int y) {}
+
     record Scissor(int left, int top, int right, int bottom) {}
 
     record NoScissor() {}
@@ -70,6 +72,11 @@ public class TabListPainterTest {
         @Override
         public void drawHead(UUID player, int x, int y) {
             calls.add(new Head(player, x, y));
+        }
+
+        @Override
+        public void drawItem(String itemId, int x, int y) {
+            calls.add(new Item(itemId, x, y));
         }
 
         @Override
@@ -109,6 +116,8 @@ public class TabListPainterTest {
         long nowMillis = 0;
         List<FrameRow<String>> rows = List.of(row(false, text("alex"), ObjectiveCell.empty()));
         List<MeasuredText<String>> headers = List.of(text("Play Time"), text("Deaths"));
+        /** One per header: the item ID of its icon, or {@code ""} without one. */
+        List<String> headerIcons = List.of("", "");
         MeasuredText<String> objectiveHeader = null;
         List<MeasuredText<String>> serverHeader = List.of();
         List<MeasuredText<String>> serverFooter = List.of();
@@ -116,7 +125,8 @@ public class TabListPainterTest {
 
         List<Object> paint() {
             RecordingCanvas canvas = new RecordingCanvas();
-            TabListPainter.paint(new TabListFrame<>(SCREEN_WIDTH, layout, new TextScroll(maxOverflow, nowMillis), rows, headers, objectiveHeader, serverHeader, serverFooter), colors, TEXTS, canvas);
+            TabListPainter.paint(new TabListFrame<>(SCREEN_WIDTH, layout, new TextScroll(maxOverflow, nowMillis), rows, headers, headerIcons, objectiveHeader, serverHeader, serverFooter), colors,
+                    TEXTS, canvas);
             return canvas.calls;
         }
     }
@@ -559,5 +569,54 @@ public class TabListPainterTest {
 
         assertAll(() -> assertTrue(moving.paint().contains(new Text("o".repeat(50), left + 1 - TextScroll.PIXELS_PER_SECOND, 11, GREY)), "moving left"),
                 () -> assertTrue(atEnd.paint().contains(new Text("o".repeat(50), left + 1 - 30, 11, GREY)), "at its end"));
+    }
+
+    /**
+     * Bug: icon drawn over the text, or on a header without one
+     */
+    @Test
+    void t501_headerIconBeforeItsText() {
+        Frame frame = new Frame();
+        frame.headerIcons = List.of("minecraft:diamond_ore", "");
+        TabListLayout layout = frame.layout;
+        int left = layout.statLeft(0);
+
+        List<Object> calls = frame.paint();
+
+        Item icon = new Item("minecraft:diamond_ore", left, 11);
+        int iconIndex = calls.indexOf(icon);
+        int scissorIndex = calls.indexOf(new Scissor(left, 11, left + 30, 20));
+        // The icon's 9 px written out, so a wrong HEADER_ICON_WIDTH shows up here
+        assertAll(() -> assertEquals(List.of(icon), callsOf(calls, Item.class), "one icon, at the first header's left"),
+                () -> assertTrue(calls.contains(new Text("Play Time", left + 9, 11, GREY)), "the text after the icon"),
+                () -> assertTrue(calls.contains(new Text("Deaths", layout.statLeft(1), 11, GREY)), "a header without icon at its column's left"),
+                () -> assertTrue(0 <= scissorIndex && scissorIndex < iconIndex, "the icon clipped to its column"),
+                () -> assertEquals(List.of(), callsOf(calls.subList(scissorIndex + 1, iconIndex), NoScissor.class), "the column's clip still on at the icon"));
+
+        Frame withoutIcons = new Frame();
+        assertEquals(List.of(), callsOf(withoutIcons.paint(), Item.class), "no icon without one");
+    }
+
+    /**
+     * Bug: a scrolling header scrolling its text but not its icon, or the icon's width left out of the overflow
+     */
+    @Test
+    void t501_headerIconScrollsWithItsText() {
+        // 80 px of text and the 9 px icon in a 30 px column overflow by 59; at HOLD_MILLIS + 3000 the scroll has passed that
+        for (long nowMillis : new long[] { 0, TextScroll.HOLD_MILLIS + 1000, TextScroll.HOLD_MILLIS + 3000 }) {
+            int offset = (int) Math.max(0, (nowMillis - TextScroll.HOLD_MILLIS) * TextScroll.PIXELS_PER_SECOND / 1000);
+            int headerOffset = Math.min(offset, 80 + 9 - 30);
+            Frame frame = new Frame();
+            frame.maxOverflow = 100;
+            frame.nowMillis = nowMillis;
+            frame.headers = List.of(wide('h', 80), text("Deaths"));
+            frame.headerIcons = List.of("minecraft:diamond_ore", "");
+            int left = frame.layout.statLeft(0);
+
+            List<Object> calls = frame.paint();
+
+            assertAll(() -> assertTrue(calls.contains(new Item("minecraft:diamond_ore", left - headerOffset, 11)), "icon at " + nowMillis),
+                    () -> assertTrue(calls.contains(new Text("h".repeat(80), left + 9 - headerOffset, 11, GREY)), "text at " + nowMillis));
+        }
     }
 }

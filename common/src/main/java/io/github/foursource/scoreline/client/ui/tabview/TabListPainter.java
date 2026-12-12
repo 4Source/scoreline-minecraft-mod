@@ -51,7 +51,7 @@ public final class TabListPainter {
             int listTop = layout.hasHeaderRow() ? layout.headerRowTop() : layout.top();
             canvas.fill(backgroundLeft, listTop - TabListLayout.BACKGROUND_BORDER, backgroundRight, layout.top() + layout.rowCount() * TabListLayout.ROW_HEIGHT, colors.listBackground());
 
-            drawHeaderRow(canvas, layout, frame.scroll(), frame.headers(), frame.objectiveHeader(), colors.secondary());
+            drawHeaderRow(canvas, layout, frame.scroll(), frame.headers(), frame.headerIcons(), frame.objectiveHeader(), colors.secondary());
             List<FrameRow<T>> shownRows = frame.shownRows();
             for (int r = 0; r < shownRows.size(); r++) {
                 drawRow(canvas, layout, layout.rowTop(r), frame.scroll(), shownRows.get(r), texts, colors);
@@ -90,13 +90,16 @@ public final class TabListPainter {
     }
 
     /**
-     * The headings above their columns: the objective's first, after its gap, when the layout shows it, then the stat headers. Each heading is clipped to its column and scrolls when it is wider.
-     * Nothing without a header row.
+     * The headings above their columns: the objective's first, after its gap, when the layout shows it, then the stat headers, each with its icon before the text when it has one. Each heading is
+     * clipped to its column and scrolls when it is wider, the icon with its text. Nothing without a header row.
      *
+     * @param headers one header per stat column
+     * @param headerIcons one item ID per header; empty text for a header without an icon
      * @param objectiveHeader the objective's heading; only read when the layout {@link TabListLayout#hasObjectiveHeader() has one}, which it never has without one
      * @param color the colour of the headings
      */
-    private static <T> void drawHeaderRow(TabListCanvas<T> canvas, TabListLayout layout, TextScroll scroll, List<MeasuredText<T>> headers, @Nullable MeasuredText<T> objectiveHeader, int color) {
+    private static <T> void drawHeaderRow(TabListCanvas<T> canvas, TabListLayout layout, TextScroll scroll, List<MeasuredText<T>> headers, List<String> headerIcons,
+            @Nullable MeasuredText<T> objectiveHeader, int color) {
         if (layout.hasObjectiveHeader()) {
             int objectiveLeft = layout.objectiveLeft() + ObjectiveCell.GAP;
             int objectiveWidth = layout.objectiveWidth();
@@ -109,8 +112,14 @@ public final class TabListPainter {
                 int statLeft = layout.statLeft(c);
                 int statWidth = layout.statWidths().get(c);
                 MeasuredText<T> header = headers.get(c);
+                String iconId = headerIcons.get(c);
+                int iconWidth = iconId.isEmpty() ? 0 : TabListLayout.HEADER_ICON_WIDTH;
+                int left = statLeft - scroll.offset(iconWidth + header.width() - statWidth);
                 canvas.enableScissor(statLeft, layout.headerRowTop(), statLeft + statWidth, layout.top());
-                canvas.text(header.text(), statLeft - scroll.offset(header.width() - statWidth), layout.headerRowTop(), color);
+                if (!iconId.isEmpty()) {
+                    canvas.drawItem(iconId, left, layout.headerRowTop());
+                }
+                canvas.text(header.text(), left + iconWidth, layout.headerRowTop(), color);
                 canvas.disableScissor();
             }
         }
