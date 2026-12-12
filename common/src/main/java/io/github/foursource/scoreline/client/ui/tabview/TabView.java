@@ -54,4 +54,14 @@ public class TabView {
     public void onResourcesReloaded() {
         reader.forget();
     }
+
+    /**
+     * Hands the mouse wheel to the list. Called through {@link TabViewHook#onScroll} when the wheel turns while no screen is open.
+     *
+     * @param wheel the wheel's steps; positive for up
+     * @return {@code true} if the list is shown and took the wheel, so the game must not use it too
+     */
+    public boolean onScroll(int wheel) {
+        return state.onScroll(wheel);
+    }
 }

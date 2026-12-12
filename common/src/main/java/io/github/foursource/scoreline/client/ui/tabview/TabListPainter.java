@@ -12,12 +12,11 @@ import org.jspecify.annotations.Nullable;
 public final class TabListPainter {
     /** Vanilla's translation key for a health objective's value as text. */
     public static final String HEALTH_KEY = "multiplayer.player.list.hp";
-    /** Scoreline's translation key for the row that counts the players without a row. */
-    public static final String MORE_PLAYERS_KEY = "scoreline.tablist.more_players";
 
     /** The widest room for the objective in which vanilla still draws nothing. */
     private static final int MAX_HIDDEN_OBJECTIVE_ROOM = 5;
 
+    /** Not created: the painter has only static methods. */
     private TabListPainter() {}
 
     /**
@@ -26,30 +25,21 @@ public final class TabListPainter {
      * @param <T> the type of the texts the game draws
      * @param frame what to draw and where
      * @param colors the colours to draw in
-     * @param texts makes the texts the painter adds: the health and "+N more"
+     * @param texts makes the one text the painter adds: the health
      * @param canvas what to draw on
      */
     public static <T> void paint(TabListFrame<T> frame, TabListColors colors, TabListTexts<T> texts, TabListCanvas<T> canvas) {
         TabListLayout layout = frame.layout();
 
-        // One background width for header, list and footer: the widest of them, centred as in vanilla
-        int contentWidth = layout.slotWidth();
-        for (MeasuredText<T> line : frame.serverHeader()) {
-            contentWidth = Math.max(contentWidth, line.width());
-        }
-        for (MeasuredText<T> line : frame.serverFooter()) {
-            contentWidth = Math.max(contentWidth, line.width());
-        }
-
-        int backgroundLeft = frame.screenWidth() / 2 - contentWidth / 2 - TabListLayout.BACKGROUND_BORDER;
-        int backgroundRight = frame.screenWidth() / 2 + contentWidth / 2 + TabListLayout.BACKGROUND_BORDER;
+        int backgroundLeft = frame.backgroundLeft();
+        int backgroundRight = frame.backgroundRight();
 
         drawCenteredLines(canvas, backgroundLeft, backgroundRight, frame.screenWidth(), layout.headerTop(), frame.serverHeader(), colors);
 
-        // Without rows only the server's header and footer are drawn; with rows the list is drawn even when no player fits, for "+N more"
+        // Without rows only the server's header and footer are drawn
         if (layout.rowCount() > 0) {
             int listTop = layout.hasHeaderRow() ? layout.headerRowTop() : layout.top();
-            canvas.fill(backgroundLeft, listTop - TabListLayout.BACKGROUND_BORDER, backgroundRight, layout.top() + layout.rowCount() * TabListLayout.ROW_HEIGHT, colors.listBackground());
+            canvas.fill(backgroundLeft, listTop - TabListLayout.BACKGROUND_BORDER, backgroundRight, layout.top() + layout.rowsHeight(), colors.listBackground());
 
             drawHeaderRow(canvas, layout, frame.scroll(), frame.headers(), frame.headerIcons(), frame.objectiveHeader(), colors.secondary());
             List<FrameRow<T>> shownRows = frame.shownRows();
@@ -57,12 +47,10 @@ public final class TabListPainter {
                 drawRow(canvas, layout, layout.rowTop(r), frame.scroll(), shownRows.get(r), texts, colors);
             }
 
-            if (layout.morePlayers() > 0) {
-                // In the row below the last shown player, centred in the slot
-                int y = layout.rowTop(layout.shownPlayers());
-                drawRowBackground(canvas, layout, y, colors.rowBackground());
-                MeasuredText<T> moreText = texts.translatable(MORE_PLAYERS_KEY, layout.morePlayers());
-                canvas.text(moreText.text(), layout.left() + (layout.slotWidth() - moreText.width()) / 2, y, colors.secondary());
+            // The track first, so the handle lies on top of it
+            if (layout.hasScrollBar()) {
+                canvas.drawSprite(ListSprite.SCROLLER_BACKGROUND, frame.scrollBarLeft(), layout.top(), TabListLayout.SCROLL_BAR_WIDTH, layout.rowsHeight());
+                canvas.drawSprite(ListSprite.SCROLLER, frame.scrollBarLeft(), layout.scrollerTop(), TabListLayout.SCROLL_BAR_WIDTH, layout.scrollerHeight());
             }
         }
 

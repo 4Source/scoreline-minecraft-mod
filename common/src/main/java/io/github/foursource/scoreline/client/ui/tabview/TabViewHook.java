@@ -7,8 +7,8 @@ import org.jspecify.annotations.Nullable;
 import io.github.foursource.scoreline.ScorelineCommon;
 
 /**
- * Hands the {@link TabView} from the loader to the mixin that draws it. Other code cannot reference a mixin class, and the mixin cannot be given objects, so this one static holder connects them.
- * Until a view is installed, the mixin draws vanilla's list.
+ * Hands the {@link TabView} from the loader to the mixins that draw it and pass it the mouse wheel. Other code cannot reference a mixin class, and a mixin cannot be given objects, so this one static
+ * holder connects them. Until a view is installed, the game draws vanilla's list and keeps the wheel.
  */
 public class TabViewHook {
     private static @Nullable TabView view;
@@ -36,5 +36,18 @@ public class TabViewHook {
      */
     public static Optional<TabView> installed() {
         return Optional.ofNullable(view);
+    }
+
+    /**
+     * Hands the mouse wheel from the mixin to the installed view.
+     *
+     * @param wheel the wheel's steps; positive for up
+     * @return {@code true} if the view took the wheel; {@code false} when the list is not shown or no view is installed, so the game uses the wheel as usual
+     */
+    public static boolean onScroll(int wheel) {
+        if (view != null) {
+            return view.onScroll(wheel);
+        }
+        return false;
     }
 }

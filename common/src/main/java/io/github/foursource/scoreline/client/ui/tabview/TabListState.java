@@ -42,7 +42,7 @@ public class TabListState {
     private final ClientSettings settings;
     /** Finds a stat's column by its ID; empty for a stat the game does not know. */
     private final Function<String, Optional<StatColumn>> lookUp;
-    /** The first player shown, as the last frame's layout clamped it; scrolling (v0.5) will change it. */
+    /** The first player shown: the last frame's layout clamped it, and {@link #onScroll} moves it, possibly past an end until the next frame clamps it again. */
     private int firstPlayer;
     /** The known columns among {@link #statColumnsCachedSource}, in their order. */
     private List<StatColumn> statColumnsCached;
@@ -84,9 +84,10 @@ public class TabListState {
         Function<String, MeasuredText<T>> translate = texts::translatable;
         BiFunction<String, String, MeasuredText<T>> nameAndType = (nameKey, typeKey) -> texts.translatableOfKeys(StatColumn.NAME_AND_TYPE_KEY, nameKey, typeKey);
 
-        // A frame that opens the list starts the hearts afresh, as vanilla does, so a change made while it was closed does not blink
+        // A frame that opens the list starts the hearts afresh, as vanilla does, so a change made while it was closed does not blink, and starts at the top
         if (client.onTabViewDrawn()) {
             blinks.clear();
+            firstPlayer = 0;
         }
 
         // No columns without a hello; each header in the player's language
@@ -191,6 +192,20 @@ public class TabListState {
         TextScroll scroll = new TextScroll(maxOverflow, input.nowMillis());
 
         return new TabListFrame<>(input.screenWidth(), layout, scroll, frameRows, statHeaders, headerIcons, input.objectiveHeader(), input.serverHeader(), input.serverFooter());
+    }
+
+    /**
+     * Moves the shown list with the mouse wheel, one row per step. The next frame's layout keeps it within bounds, so scrolling past either end does nothing.
+     *
+     * @param wheel the wheel's steps; positive for up, which moves toward the first player
+     * @return {@code true} if the list is shown and took the wheel, also when it cannot move further; {@code false} leaves the wheel to the game
+     */
+    public boolean onScroll(int wheel) {
+        if (client.isTabViewShown()) {
+            firstPlayer -= wheel;
+            return true;
+        }
+        return false;
     }
 
     /**

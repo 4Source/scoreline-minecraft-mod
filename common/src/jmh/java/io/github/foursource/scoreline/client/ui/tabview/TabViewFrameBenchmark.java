@@ -180,17 +180,27 @@ public class TabViewFrameBenchmark {
     }
 
     /**
-     * B-04: the narrowest GUI, long names, every tenth player a spectator, hearts that drop and blink for every second player, a heading above the hearts and a stat header that are both wider than
-     * their columns, and every second player without values.
+     * B-04: the narrowest GUI, 50 players scrolled halfway, so the scroll bar is drawn, long names, every tenth player a spectator, hearts that drop and blink for every second player, a heading above
+     * the hearts and a stat header that are both wider than their columns, and every second player without values.
      */
     @State(Scope.Thread)
     public static class Worst extends Frame {
+        /** Halfway down: 20 of the 50 players fit, so the list scrolls up to row 30. */
+        private static final int SCROLLED_TO = 15;
+
         @Setup
         public void setUp() {
             setUp(50, 320, 200, ObjectiveKind.HEARTS, "Health of every player", List.of(120, 36, 90, 30, 144, 84), false);
-            // The first frame opens the list and creates the hearts without blinking; from then on every drop blinks
-            TabListFrame<String> first = frame(this);
-            TabListLayout layout = first.layout();
+            // The first frame opens the list at the top and creates the hearts without blinking; from then on it can scroll and every drop blinks
+            frame(this);
+            if (!state.onScroll(-SCROLLED_TO)) {
+                throw new IllegalStateException("the open list should take the wheel");
+            }
+            TabListFrame<String> scrolled = frame(this);
+            TabListLayout layout = scrolled.layout();
+            if (!layout.hasScrollBar() || layout.firstPlayer() != SCROLLED_TO) {
+                throw new IllegalStateException("the list should be scrolled to row " + SCROLLED_TO + ": " + layout);
+            }
             if (layout.nameWidth() >= 200) {
                 throw new IllegalStateException("the names should shrink");
             }
@@ -200,7 +210,7 @@ public class TabViewFrameBenchmark {
             if (layout.statWidths().size() >= SIX_STAT_IDS.size()) {
                 throw new IllegalStateException("the narrowest GUI should leave a column out: " + layout.statWidths());
             }
-            if (!layout.hasObjectiveHeader() || ObjectiveCell.GAP + first.objectiveHeader().width() <= layout.objectiveWidth()) {
+            if (!layout.hasObjectiveHeader() || ObjectiveCell.GAP + scrolled.objectiveHeader().width() <= layout.objectiveWidth()) {
                 throw new IllegalStateException("the hearts' heading should be shown and wider than its column, so it scrolls");
             }
             // Over the next blink cycle and a drop, every player whose health drops shows blinking hearts in some frame
@@ -231,7 +241,7 @@ public class TabViewFrameBenchmark {
     }
 
     // B-04: blinking or scroll state recomputed from scratch per player, a new "–" string per missing cell, an object per player for dropping the hearts of players who left, an object per heart,
-    // or the columns left out recomputed per row
+    // the columns left out recomputed per row, or the shown rows copied instead of viewed while scrolled
     @Benchmark
     public TabListFrame<String> b04_worstFrame(Worst frame, Blackhole blackhole) {
         frame.canvas.blackhole = blackhole;

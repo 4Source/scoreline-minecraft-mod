@@ -4,7 +4,7 @@
 #   vanilla      joins a vanilla server: the list without stat columns, and no stats_request sent
 #   modded       joins a server with Scoreline and 1 mock player: the list with stat columns
 #   modded-objective  joins a server with Scoreline, 4 mock players, a number objective "Kills" and 1 spectator
-#   modded-many  joins a server with Scoreline and 45 mock players: 19 players, "+26 more", a scrolling header
+#   modded-many  joins a server with Scoreline and 45 mock players: 20 of them, the scroll bar, a scrolling header
 #   settings     opens a singleplayer world and the settings screen: settings-1.png (General), settings-2.png (Server),
 #                then 30 made-up settings: settings-3.png (top), settings-4.png (scrolled), settings-5.png (scrolled,
 #                in a narrower window, no description panel)

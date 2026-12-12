@@ -66,7 +66,7 @@ public class TabListLayoutTest {
     void t247_onePlayer() {
         TabListLayout layout = new Input().compute();
 
-        assertAll(() -> assertEquals(1, layout.rowCount(), "rowCount"), () -> assertEquals(1, layout.shownPlayers(), "shownPlayers"), () -> assertEquals(0, layout.morePlayers(), "morePlayers"),
+        assertAll(() -> assertEquals(1, layout.rowCount(), "rowCount"), () -> assertEquals(1, layout.playerCount(), "playerCount"), () -> assertFalse(layout.hasScrollBar(), "hasScrollBar"),
                 () -> assertTrue(layout.showsHeads(), "showsHeads"), () -> assertEquals(9, layout.headWidth(), "headWidth"),
                 () -> assertEquals(9 + 40 + 0 + 2 * (8 + 48) + 13, layout.slotWidth(), "slotWidth"), () -> assertEquals(10, layout.headerRowTop(), "headerRowTop"),
                 () -> assertEquals(10 + 9, layout.top(), "top"));
@@ -82,17 +82,6 @@ public class TabListLayoutTest {
     }
 
     /**
-     * Bug: the "+N more" row counted as a player
-     */
-    @Test
-    void t250_morePlayersThanFit() {
-        TabListLayout layout = players(50);
-
-        assertAll(() -> assertEquals(20, layout.rowCount(), "rowCount"), () -> assertEquals(19, layout.shownPlayers(), "shownPlayers"),
-                () -> assertEquals(50 - 19, layout.morePlayers(), "morePlayers"));
-    }
-
-    /**
      * Bug: rows ignore the screen height
      */
     @Test
@@ -102,9 +91,8 @@ public class TabListLayoutTest {
         input.players = 15;
         TabListLayout layout = input.compute();
 
-        // Most rows: (120 - 10 - 9) / 9 = 11, so 10 players and "+5 more".
-        assertAll(() -> assertEquals(11, layout.rowCount(), "rowCount"), () -> assertEquals(10, layout.shownPlayers(), "shownPlayers"),
-                () -> assertEquals(15 - 10, layout.morePlayers(), "morePlayers"));
+        // Most rows: (120 - 10 - 9) / 9 = 11 of the 15 players
+        assertAll(() -> assertEquals(11, layout.rowCount(), "rowCount"), () -> assertEquals(15, layout.playerCount(), "playerCount"), () -> assertTrue(layout.hasScrollBar(), "hasScrollBar"));
     }
 
     /**
@@ -124,9 +112,8 @@ public class TabListLayoutTest {
         twenty.players = 20;
         TabListLayout two = twenty.compute();
 
-        assertAll(() -> assertEquals(19, one.rowCount(), "19 players: rowCount"), () -> assertEquals(19, one.shownPlayers(), "19 players: shownPlayers"),
-                () -> assertEquals(19, two.rowCount(), "20 players: rowCount"), () -> assertEquals(18, two.shownPlayers(), "20 players: shownPlayers"),
-                () -> assertEquals(20 - 18, two.morePlayers(), "20 players: morePlayers"));
+        assertAll(() -> assertEquals(19, one.rowCount(), "19 players: rowCount"), () -> assertFalse(one.hasScrollBar(), "19 players: hasScrollBar"),
+                () -> assertEquals(19, two.rowCount(), "20 players: rowCount"), () -> assertTrue(two.hasScrollBar(), "20 players: hasScrollBar"));
     }
 
     /** The narrowest screen with two rows: one with a 40 px name and one with the given longest name, as in T-253. */
@@ -188,7 +175,7 @@ public class TabListLayoutTest {
         TabListLayout short12 = input.compute();
 
         assertAll(() -> assertEquals(-1, layout.headerRowTop(), "headerRowTop"), () -> assertEquals(10, layout.top(), "top"), () -> assertEquals(List.of(), layout.statWidths(), "statWidths"),
-                () -> assertEquals((118 - 10) / 9, short12.rowCount(), "height 118, 12 players: rowCount"), () -> assertEquals(12, short12.shownPlayers(), "height 118, 12 players: shownPlayers"));
+                () -> assertEquals((118 - 10) / 9, short12.rowCount(), "height 118, 12 players: rowCount"), () -> assertFalse(short12.hasScrollBar(), "height 118, 12 players: hasScrollBar"));
     }
 
     /**
@@ -198,7 +185,7 @@ public class TabListLayoutTest {
     void t257_noPlayers() {
         TabListLayout layout = players(0);
 
-        assertAll(() -> assertEquals(0, layout.shownPlayers(), "shownPlayers"), () -> assertEquals(0, layout.morePlayers(), "morePlayers"));
+        assertAll(() -> assertEquals(0, layout.rowCount(), "rowCount"), () -> assertEquals(0, layout.playerCount(), "playerCount"), () -> assertFalse(layout.hasScrollBar(), "hasScrollBar"));
     }
 
     /**
@@ -211,34 +198,24 @@ public class TabListLayoutTest {
         input.players = 30;
         TabListLayout layout = input.compute();
 
-        // Room: 240 - 10 - (215 + 1) - 9 = 5 px, less than one row; still 1 row, which shows "+30 more".
-        assertAll(() -> assertEquals(1, layout.rowCount(), "rowCount"), () -> assertEquals(0, layout.shownPlayers(), "shownPlayers"), () -> assertEquals(30, layout.morePlayers(), "morePlayers"));
+        // Room: 240 - 10 - (215 + 1) - 9 = 5 px, less than one row; still 1 row, with the first of the 30 players
+        assertAll(() -> assertEquals(1, layout.rowCount(), "rowCount"), () -> assertEquals(30, layout.playerCount(), "playerCount"), () -> assertTrue(layout.hasScrollBar(), "hasScrollBar"));
     }
 
     /**
-     * Bug: first player ignored, so later scrolling needs a redesign; or the players before it counted as "more"
+     * Bug: first player ignored, or the list not kept full at its end
      */
     @Test
     void t259_startsAtFirstPlayer() {
-        Input thirty = new Input();
-        thirty.players = 30;
-        thirty.firstPlayer = 10;
-        TabListLayout fits = thirty.compute();
-        Input twentyFive = new Input();
-        twentyFive.players = 25;
-        twentyFive.firstPlayer = 10;
-        TabListLayout fewer = twentyFive.compute();
-        Input hundred = new Input();
-        hundred.players = 100;
-        hundred.firstPlayer = 10;
-        TabListLayout overflows = hundred.compute();
+        TabListLayout thirty = scrolledTo(30, 10);
+        TabListLayout twentyFive = scrolledTo(25, 10);
+        TabListLayout hundred = scrolledTo(100, 10);
 
-        // Room for 20: the 20 players from the 11th on all fit; with 25, the first player moves back to 25 - 20 = 5 so the list stays full; of 90 from the 11th on, 19 are shown.
-        assertAll(() -> assertEquals(20, fits.shownPlayers(), "30 players: shownPlayers"), () -> assertEquals(0, fits.morePlayers(), "30 players: morePlayers"),
-                () -> assertEquals(10, fits.firstPlayer(), "30 players: firstPlayer"), () -> assertEquals(25 - 20, fewer.firstPlayer(), "25 players: firstPlayer"),
-                () -> assertEquals(20, fewer.rowCount(), "25 players: rowCount"), () -> assertEquals(20, fewer.shownPlayers(), "25 players: shownPlayers"),
-                () -> assertEquals(0, fewer.morePlayers(), "25 players: morePlayers"), () -> assertEquals(19, overflows.shownPlayers(), "100 players: shownPlayers"),
-                () -> assertEquals(100 - 10 - 19, overflows.morePlayers(), "100 players: morePlayers"));
+        // Room for 20: the last 20 of 30 from the 11th on; with 25, the first player moves back to 25 - 20 = 5 so the list stays full.
+        assertAll(() -> assertEquals(10, thirty.firstPlayer(), "30 players: firstPlayer"), () -> assertEquals(20, thirty.rowCount(), "30 players: rowCount"),
+                () -> assertEquals(25 - 20, twentyFive.firstPlayer(), "25 players: firstPlayer"), () -> assertEquals(20, twentyFive.rowCount(), "25 players: rowCount"),
+                () -> assertEquals(10, hundred.firstPlayer(), "100 players: firstPlayer"), () -> assertEquals(20, hundred.rowCount(), "100 players: rowCount"),
+                () -> assertEquals(100, hundred.playerCount(), "100 players: playerCount"));
     }
 
     /**
@@ -289,21 +266,8 @@ public class TabListLayoutTest {
         TabListLayout eleven = elevenRows.compute();
         TabListLayout ten = tenRows.compute();
 
-        assertAll(() -> assertEquals(11, eleven.rowCount(), "height 118: rowCount"), () -> assertEquals(11, eleven.shownPlayers(), "height 118: shownPlayers"),
-                () -> assertEquals(10, ten.rowCount(), "height 117: rowCount"), () -> assertEquals(9, ten.shownPlayers(), "height 117: shownPlayers"),
-                () -> assertEquals(11 - 9, ten.morePlayers(), "height 117: morePlayers"));
-    }
-
-    /**
-     * Bug: "+N more" shown when everyone fits, or it replaces a player who would fit
-     */
-    @Test
-    void t287_moreOnlyWhenPlayersOverflow() {
-        TabListLayout twenty = players(20);
-        TabListLayout twentyOne = players(21);
-
-        assertAll(() -> assertEquals(20, twenty.shownPlayers(), "20 players: shownPlayers"), () -> assertEquals(0, twenty.morePlayers(), "20 players: morePlayers"),
-                () -> assertEquals(19, twentyOne.shownPlayers(), "21 players: shownPlayers"), () -> assertEquals(21 - 19, twentyOne.morePlayers(), "21 players: morePlayers"));
+        assertAll(() -> assertEquals(11, eleven.rowCount(), "height 118: rowCount"), () -> assertFalse(eleven.hasScrollBar(), "height 118: hasScrollBar"),
+                () -> assertEquals(10, ten.rowCount(), "height 117: rowCount"), () -> assertTrue(ten.hasScrollBar(), "height 117: hasScrollBar"));
     }
 
     /**
@@ -436,8 +400,8 @@ public class TabListLayoutTest {
     void t299_rowAndFooterPositions() {
         TabListLayout layout = players(21);
 
-        // 20 rows below the header row, so top is 10 + 9 = 19; the last row is "+2 more", in row shownPlayers = 19.
-        assertAll(() -> assertEquals(19, layout.rowTop(0), "rowTop(0)"), () -> assertEquals(19 + 19 * 9, layout.rowTop(layout.shownPlayers()), "rowTop(19)"),
+        // 20 rows below the header row, so top is 10 + 9 = 19; the last row is row 19.
+        assertAll(() -> assertEquals(19, layout.rowTop(0), "rowTop(0)"), () -> assertEquals(19 + 19 * 9, layout.rowTop(19), "rowTop(19)"),
                 () -> assertEquals(19 + 20 * 9 + 1, layout.footerTop(), "footerTop"), () -> assertThrows(IndexOutOfBoundsException.class, () -> layout.rowTop(-1), "rowTop(-1)"),
                 () -> assertThrows(IndexOutOfBoundsException.class, () -> layout.rowTop(20), "rowTop(20)"));
     }
@@ -567,5 +531,62 @@ public class TabListLayoutTest {
         // Names shrink to 48, columns are left out until 9 + 48 + 20 + 108 + 13 = 198 fits; the 72 px left go to the names.
         assertAll(() -> assertEquals(List.of(100), layout.statWidths(), "statWidths"), () -> assertEquals(48 + (270 - 198), layout.nameWidth(), "nameWidth"),
                 () -> assertEquals(20, layout.objectiveWidth(), "objectiveWidth"));
+    }
+
+    /**
+     * Bug: a row kept for "+N more", or a bar shown when everyone fits
+     */
+    @Test
+    void t502_scrollBarOnlyWhenPlayersOverflow() {
+        TabListLayout twenty = players(20);
+        TabListLayout twentyOne = players(21);
+
+        assertAll(() -> assertEquals(20, twenty.rowCount(), "20 players: rowCount"), () -> assertEquals(20, twenty.playerCount(), "20 players: playerCount"),
+                () -> assertFalse(twenty.hasScrollBar(), "20 players: hasScrollBar"), () -> assertEquals(20, twentyOne.rowCount(), "21 players: rowCount"),
+                () -> assertEquals(21, twentyOne.playerCount(), "21 players: playerCount"), () -> assertTrue(twentyOne.hasScrollBar(), "21 players: hasScrollBar"));
+    }
+
+    /**
+     * Bug: scrolling past the last player, which leaves empty rows
+     */
+    @Test
+    void t503_scrollingStopsAtBothEnds() {
+        assertAll(() -> assertEquals(30, scrolledTo(50, 30).firstPlayer(), "first 30"), () -> assertEquals(30, scrolledTo(50, 31).firstPlayer(), "first 31"),
+                () -> assertEquals(0, scrolledTo(50, -1).firstPlayer(), "first -1"), () -> assertEquals(20, scrolledTo(50, 31).rowCount(), "first 31: rowCount"));
+    }
+
+    /**
+     * Bug: the handle off the track's end at the bottom, or not moving in step with the list
+     */
+    @Test
+    void t504_scrollerFollowsFirstPlayer() {
+        TabListLayout start = scrolledTo(50, 0);
+        TabListLayout end = scrolledTo(50, 30);
+
+        // The track is 20 × 9 = 180 px high, so the handle has 180 - 72 = 108 px to move over 30 steps.
+        assertAll(() -> assertEquals(180 * 20 / 50, start.scrollerHeight(), "height at the start"), () -> assertEquals(72, end.scrollerHeight(), "height at the end"),
+                () -> assertEquals(start.top(), start.scrollerTop(), "top at 0"), () -> assertEquals(end.top() + 180 - 72, end.scrollerTop(), "top at 30"),
+                () -> assertEquals(start.top() + 54, scrolledTo(50, 15).scrollerTop(), "top at 15, halfway"),
+                // 108 / 30 = 3.6
+                () -> assertEquals(start.top() + 3, scrolledTo(50, 1).scrollerTop(), "top at 1, rounded down"));
+    }
+
+    /**
+     * Bug: a handle too small to see, or taller than its track
+     */
+    @Test
+    void t505_scrollerHeightHasAMinimum() {
+        TabListLayout thousand = scrolledTo(1_000, 980);
+        // Room for a single row, as in T-258
+        Input oneRow = new Input();
+        oneRow.headerHeight = 215;
+        oneRow.players = 2;
+        oneRow.firstPlayer = 1;
+        TabListLayout two = oneRow.compute();
+
+        // 180 × 20 / 1000 = 3 and 9 × 1 / 2 = 4, both below the minimum of 8
+        assertAll(() -> assertEquals(8, thousand.scrollerHeight(), "1000 players: height"), () -> assertEquals(thousand.top() + 180 - 8, thousand.scrollerTop(), "1000 players: top at the end"),
+                () -> assertEquals(1, two.rowCount(), "2 players: rowCount"), () -> assertEquals(8, two.scrollerHeight(), "2 players: height"),
+                () -> assertEquals(two.top() + 9 - 8, two.scrollerTop(), "2 players: top at the end"));
     }
 }

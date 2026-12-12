@@ -133,10 +133,20 @@ public class ScorelineClient {
      */
     public boolean onTabViewDrawn() {
         // Decided before the flag is set, or every frame would look like a continued showing
-        boolean result = !drawnDuringPreviousTick && !drawnSinceLastTick;
+        boolean result = !isTabViewShown();
         drawnSinceLastTick = true;
 
         return result;
+    }
+
+    /**
+     * Whether the TAB view is shown: it drew a frame since the last tick or during the previous one. Looking back one tick keeps it shown right after a tick, before the next frame is drawn; after the
+     * list closes, it counts as shown until a whole tick passed without a frame.
+     *
+     * @return {@code true} while the list is shown, so the mouse wheel belongs to it
+     */
+    public boolean isTabViewShown() {
+        return drawnSinceLastTick || drawnDuringPreviousTick;
     }
 
     /**

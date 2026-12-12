@@ -111,6 +111,7 @@ def coverageExcludes = [
     'io/github/foursource/scoreline/client/ui/tabview/GuiCanvas',
     // Mixins are applied into Minecraft's classes and cannot be loaded on their own
     'io/github/foursource/scoreline/mixin/HudMixin',
+    'io/github/foursource/scoreline/mixin/MouseHandlerMixin',
     'io/github/foursource/scoreline/mixin/PlayerTabOverlayAccessor',
 ]
 

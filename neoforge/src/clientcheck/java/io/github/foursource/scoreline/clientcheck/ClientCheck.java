@@ -96,7 +96,7 @@ public final class ClientCheck {
         MODDED("modded", 2),
         /** A server with Scoreline, 4 mock players, a number objective with a heading and 1 spectator: the objective column beside the stat columns. */
         MODDED_OBJECTIVE("modded-objective", 5),
-        /** A server with Scoreline and 45 mock players: 19 players, "+26 more" and a scrolling header. */
+        /** A server with Scoreline and 45 mock players: 20 of them, the scroll bar and a scrolling header. */
         MODDED_MANY("modded-many", 46),
         /** A singleplayer world: the settings screen, one screenshot per tab ({@code settings-<n>.png}, from 1). */
         SETTINGS("settings", 1);

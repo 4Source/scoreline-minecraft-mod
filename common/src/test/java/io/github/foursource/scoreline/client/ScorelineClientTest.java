@@ -385,4 +385,21 @@ public class ScorelineClientTest {
 
         assertEquals(List.of(new StatsRequestPayload(List.of(PLAY_TIME, DEATHS))), connection.sent);
     }
+
+    /**
+     * Bug: the wheel stolen from the hotbar after TAB is released, or given to the hotbar between two frames of a shown list
+     */
+    @Test
+    void t510_tabViewShownUntilATickWithoutAFrame() {
+        assertFalse(client.isTabViewShown(), "before any frame");
+
+        client.onTabViewDrawn();
+        assertTrue(client.isTabViewShown(), "after a frame");
+
+        client.onTick(0);
+        assertTrue(client.isTabViewShown(), "one tick after the frame");
+
+        client.onTick(50);
+        assertFalse(client.isTabViewShown(), "two ticks without a frame");
+    }
 }

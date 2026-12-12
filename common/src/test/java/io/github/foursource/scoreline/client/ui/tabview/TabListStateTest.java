@@ -423,7 +423,7 @@ public class TabListStateTest {
      */
     @Test
     void t313_scrollFromLargestOverflow() {
-        // The last of 25 in sorted order is 300 px wide but below "+N more"
+        // The last of 25 in sorted order is 300 px wide but below the last row
         Input wide = new Input();
         wide.screenWidth = 320;
         wide.players = manyPlayers(25, 10);
@@ -507,14 +507,14 @@ public class TabListStateTest {
     }
 
     /**
-     * Bug: all players drawn over "+N more", an off-by-one in the shown rows, or a crash on an empty list
+     * Bug: a row lost to "+N more", an off-by-one in the shown rows, or a crash on an empty list
      */
     @Test
     void t315_shownRowsAndEmptyList() {
         Input many = new Input();
         many.players = manyPlayers(21, 3);
         TabListFrame<String> frame = state.decideFrame(many.build());
-        assertAll(() -> assertEquals(21, frame.rows().size(), "rows"), () -> assertEquals(frame.rows().subList(0, 19), frame.shownRows(), "shownRows"));
+        assertAll(() -> assertEquals(21, frame.rows().size(), "rows"), () -> assertEquals(frame.rows().subList(0, 20), frame.shownRows(), "shownRows"));
 
         Input none = new Input();
         none.players = List.of();
@@ -650,5 +650,82 @@ public class TabListStateTest {
         assertAll(() -> assertEquals(Map.of(PLAY_TIME, 1, DEATHS, 1), afterTwoFrames, "two frames, the default columns"),
                 () -> assertEquals(List.of(PLAY_TIME_KEY, DEATHS_KEY, JUMPS_KEY), headerTexts(changed), "the frame after the change"),
                 () -> assertEquals(1, afterChange.get(JUMPS), "the new ID looked up once"), () -> assertEquals(afterChange, lookUps, "no lookup in the frame after"));
+    }
+
+    /**
+     * The frame of 50 players "p00" to "p49" on the shared state; the screen has room for 20 of them.
+     *
+     * @return the decided frame
+     */
+    private TabListFrame<String> fiftyPlayersFrame() {
+        Input input = new Input();
+        input.players = manyPlayers(50, 10);
+        return state.decideFrame(input.build());
+    }
+
+    /** Lets two ticks pass without a frame, after which the list counts as closed. */
+    private void closeList() {
+        client.onTick(0);
+        client.onTick(50);
+    }
+
+    /**
+     * Bug: the direction reversed, a scroll past an end kept, or the wheel taken while the list is closed
+     */
+    @Test
+    void t508_wheelMovesTheShownList() {
+        fiftyPlayersFrame();
+        assertTrue(state.onScroll(-3), "shown: wheel down taken");
+        assertEquals(3, fiftyPlayersFrame().layout().firstPlayer(), "3 rows down");
+
+        assertTrue(state.onScroll(10), "shown: wheel up taken");
+        assertEquals(0, fiftyPlayersFrame().layout().firstPlayer(), "stops at the top");
+        assertTrue(state.onScroll(-1), "shown: wheel down at the top taken");
+        assertEquals(1, fiftyPlayersFrame().layout().firstPlayer(), "the steps past the top are forgotten");
+
+        closeList();
+        assertFalse(state.onScroll(-3), "closed: wheel left to the game");
+        // The client hears of the opening frame here, so the state's next frame continues the showing and keeps its position
+        client.onTabViewDrawn();
+        assertEquals(1, fiftyPlayersFrame().layout().firstPlayer(), "nothing moved while closed");
+    }
+
+    /**
+     * Bug: the list reopening scrolled, so the top players seem gone
+     */
+    @Test
+    void t509_reopenedListStartsAtTheTop() {
+        fiftyPlayersFrame();
+        state.onScroll(-5);
+        assertEquals(5, fiftyPlayersFrame().layout().firstPlayer(), "scrolled to 5");
+        assertEquals(5, fiftyPlayersFrame().layout().firstPlayer(), "kept while the list stays open");
+
+        closeList();
+
+        assertEquals(0, fiftyPlayersFrame().layout().firstPlayer(), "reopened");
+    }
+
+    /**
+     * Bug: the header row scrolled away with the players, or a player drawn over it
+     */
+    @Test
+    void t511_headersStayWhileScrolling() {
+        client.onHello(HELLO);
+        Input input = new Input();
+        input.players = manyPlayers(50, 10);
+        input.serverHeader = List.of(new MeasuredText<>("header", 6));
+        TabListFrame<String> top = state.decideFrame(input.build());
+        state.onScroll(-30);
+        TabListFrame<String> bottom = state.decideFrame(input.build());
+
+        assertAll(() -> assertEquals(0, top.layout().firstPlayer(), "first frame: firstPlayer"), () -> assertEquals(30, bottom.layout().firstPlayer(), "scrolled: firstPlayer"),
+                () -> assertEquals(List.of(PLAY_TIME_KEY, DEATHS_KEY), headerTexts(bottom), "header texts"), () -> assertEquals(top.headers(), bottom.headers(), "same headers"),
+                () -> assertEquals(input.serverHeader, bottom.serverHeader(), "server's header lines"),
+                () -> assertEquals(top.layout().headerTop(), bottom.layout().headerTop(), "y of the server's header"),
+                // Below the server's one line: 10 + 9 + 1
+                () -> assertEquals(20, top.layout().headerRowTop(), "y of the header row"), () -> assertEquals(20, bottom.layout().headerRowTop(), "scrolled: y of the header row"),
+                () -> assertEquals(20 + 9, bottom.layout().rowTop(0), "the first row right below the header row"),
+                () -> assertEquals("p30", bottom.shownRows().getFirst().name().text(), "first shown row"), () -> assertEquals("p49", bottom.shownRows().getLast().name().text(), "last shown row"),
+                () -> assertEquals(20, bottom.shownRows().size(), "shown rows"));
     }
 }

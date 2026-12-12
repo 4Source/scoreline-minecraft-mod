@@ -158,7 +158,7 @@ public class TabListReader implements TabListTexts<FormattedCharSequence> {
 
     /**
      * Makes a text in the player's language and measures it with the game's font. One without arguments is kept by its key until {@link #forget}, so a stat header is made once per language; one with
-     * arguments, such as "+N more", is made anew on each call.
+     * arguments, such as the health, is made anew on each call.
      */
     @Override
     public MeasuredText<FormattedCharSequence> translatable(String key, Object... args) {

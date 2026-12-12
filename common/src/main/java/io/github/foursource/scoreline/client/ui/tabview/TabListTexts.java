@@ -19,7 +19,7 @@ public interface TabListTexts<T> {
     MeasuredText<T> literal(String text);
 
     /**
-     * A text in the player's language, like {@code Component.translatable}: stat headers, the health and "+N more".
+     * A text in the player's language, like {@code Component.translatable}: stat headers and the health.
      *
      * @param key the translation key
      * @param args the values the translation puts in its placeholders

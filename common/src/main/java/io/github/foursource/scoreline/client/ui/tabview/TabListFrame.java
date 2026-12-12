@@ -24,11 +24,54 @@ public record TabListFrame<T>(int screenWidth, TabListLayout layout, TextScroll 
         @Nullable MeasuredText<T> objectiveHeader, List<MeasuredText<T>> serverHeader, List<MeasuredText<T>> serverFooter) {
 
     /**
-     * The rows on screen: {@code shownPlayers} of them from {@code firstPlayer} on. Shown row <i>r</i> is drawn at {@code layout.rowTop(r)}.
+     * The rows on screen: {@code rowCount} of them from {@code firstPlayer} on. Shown row <i>r</i> is drawn at {@code layout.rowTop(r)}.
      *
      * @return a view of {@link #rows()}; empty when no player is listed
      */
     public List<FrameRow<T>> shownRows() {
-        return rows.subList(layout.firstPlayer(), layout.firstPlayer() + layout.shownPlayers());
+        return rows.subList(layout.firstPlayer(), layout.firstPlayer() + layout.rowCount());
+    }
+
+    /**
+     * The left edge of the dark background, shared by the server's header, the list and the server's footer.
+     *
+     * @return {@link TabListLayout#BACKGROUND_BORDER} left of the widest of them, centred on the screen; each half is rounded down on its own, as in vanilla
+     */
+    public int backgroundLeft() {
+        return screenWidth() / 2 - contentWidth() / 2 - TabListLayout.BACKGROUND_BORDER;
+    }
+
+    /**
+     * The right edge of the dark background, the counterpart of {@link #backgroundLeft()}.
+     *
+     * @return the first x right of the background
+     */
+    public int backgroundRight() {
+        return screenWidth() / 2 + contentWidth() / 2 + TabListLayout.BACKGROUND_BORDER;
+    }
+
+    /**
+     * The x of the scroll bar. It stands beside the background, in the screen's side margin, so the list keeps its width and no column is left out for the bar.
+     *
+     * @return one pixel right of the background; only meaningful when the layout {@link TabListLayout#hasScrollBar() has a scroll bar}
+     */
+    public int scrollBarLeft() {
+        return backgroundRight() + 1;
+    }
+
+    /**
+     * The one width the background is drawn for, so header, list and footer line up, as in vanilla.
+     *
+     * @return the widest of the slot and the server's header and footer lines, without the background's border
+     */
+    private int contentWidth() {
+        int contentWidth = layout.slotWidth();
+        for (MeasuredText<T> line : serverHeader()) {
+            contentWidth = Math.max(contentWidth, line.width());
+        }
+        for (MeasuredText<T> line : serverFooter()) {
+            contentWidth = Math.max(contentWidth, line.width());
+        }
+        return contentWidth;
     }
 }
