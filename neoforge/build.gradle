@@ -77,6 +77,20 @@ neoForge {
             systemProperties.put('scoreline.mockSpectators', providers.gradleProperty('mockSpectators').orElse('0'))
             logLevel = org.slf4j.event.Level.DEBUG
         }
+        // A server to play on with a full list, for looking at the TAB list by hand: a normal dedicated server on port 25603
+        // with -PmockPlayers=<n> mock players (default 45, also the most), and -PmockObjective and -PmockSpectators as for
+        // screenshotServer. Join it with runClient at localhost:25603. It keeps running when a player leaves; "stop" in
+        // its console ends it.
+        mockServer {
+            server()
+            gameDirectory = this.mkdir(this.file('runs/mock-server'))
+            sourceSet = sourceSets.gametest
+            systemProperties.put('scoreline.mockPlayers', providers.gradleProperty('mockPlayers').orElse('45'))
+            systemProperties.put('scoreline.mockObjective', providers.gradleProperty('mockObjective').orElse('false'))
+            systemProperties.put('scoreline.mockSpectators', providers.gradleProperty('mockSpectators').orElse('0'))
+            systemProperty 'scoreline.mockKeepRunning', 'true'
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
         // The client startup check's client: joins -PclientCheckServer=<host:port> at once, holds TAB, takes a
         // screenshot named after -PclientCheckStep=<step> and quits (ClientCheck). With -PclientCheckWorld=<folder> it
         // opens that world of runs/clientcheck/saves instead, for the settings screen's screenshots. Started by
@@ -133,6 +147,21 @@ tasks.named('runServer') {
         if (!properties.exists()) {
             properties.text = 'online-mode=false\nwhite-list=false\n'
         }
+    }
+}
+
+// Offline, as for the dev server; the mock players count against max-players. Written only when missing, so changes made
+// by hand stay. The world is deleted before each start, so the objective and the spectators are always those asked for.
+tasks.named('runMockServer') {
+    def serverDir = file('runs/mock-server')
+    // So "stop" can be typed into the server's console
+    standardInput = System.in
+    doFirst {
+        def properties = new File(serverDir, 'server.properties')
+        if (!properties.exists()) {
+            properties.text = 'online-mode=false\nwhite-list=false\nserver-port=25603\nmax-players=100\nlevel-type=minecraft\\:flat\ngenerate-structures=false\nspawn-protection=0\n'
+        }
+        new File(serverDir, 'world').deleteDir()
     }
 }
 

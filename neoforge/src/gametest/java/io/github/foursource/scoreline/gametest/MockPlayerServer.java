@@ -28,23 +28,25 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
- * Fills a normal server's player list with mock players, for the client startup check's screenshots ({@code runScreenshotServer}). It acts only when the system property
- * {@value #MOCK_PLAYERS_PROPERTY} names a count; in every other run it does nothing.
+ * Fills a normal server's player list with mock players, for the client startup check's screenshots ({@code runScreenshotServer}) and for looking at the list by hand ({@code runMockServer}). It acts
+ * only when the system property {@value #MOCK_PLAYERS_PROPERTY} names a count; in every other run it does nothing.
  * <p>
  * The players join through {@link MockClient}, so they are in the server's player list and every real client that joins receives them like real players. They never send anything. Each gets a
  * different play time and death count, so the screenshot shows varied values. Two more properties add a number objective ({@value #OBJECTIVE_PROPERTY}) and turn the last mock players into spectators
- * ({@value #SPECTATORS_PROPERTY}). When the first real player leaves again, the server stops, so the check's script needs no console to stop it.
+ * ({@value #SPECTATORS_PROPERTY}). When the first real player leaves again, the server stops, so the check's script needs no console to stop it, unless {@value #KEEP_RUNNING_PROPERTY} is set.
  * <p>
  * The class lives in the {@code gametest} source set, so the released jar does not carry it.
  */
 @EventBusSubscriber(modid = Constants.MOD_ID)
 public final class MockPlayerServer {
-    /** The number of mock players; set only by the screenshot server run. */
+    /** The number of mock players; set only by the runs {@code screenshotServer} and {@code mockServer}. */
     static final String MOCK_PLAYERS_PROPERTY = "scoreline.mockPlayers";
     /** {@code true}: a number objective "Kills" in the list slot, with a score for each mock player. */
     static final String OBJECTIVE_PROPERTY = "scoreline.mockObjective";
     /** How many of the mock players, counted from the last, are spectators. */
     static final String SPECTATORS_PROPERTY = "scoreline.mockSpectators";
+    /** {@code true}: the server keeps running when a real player leaves, so one can join again. */
+    static final String KEEP_RUNNING_PROPERTY = "scoreline.mockKeepRunning";
     /**
      * Names of 3 to 10 characters, so both stat columns keep their normal width at a 427 × 240 GUI (see the client startup check). Unique, and valid player names.
      */
@@ -130,13 +132,13 @@ public final class MockPlayerServer {
     }
 
     /**
-     * Stops the server when a real player leaves: the client startup check is done with it.
+     * Stops the server when a real player leaves: the client startup check is done with it. A server with {@value #KEEP_RUNNING_PROPERTY} stays.
      *
      * @param event the logout event on the game bus
      */
     @SubscribeEvent
     public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (CLIENTS.isEmpty() || CLIENTS.stream().anyMatch(client -> client.player() == event.getEntity())) {
+        if (CLIENTS.isEmpty() || Boolean.getBoolean(KEEP_RUNNING_PROPERTY) || CLIENTS.stream().anyMatch(client -> client.player() == event.getEntity())) {
             return;
         }
         MinecraftServer server = event.getEntity().level().getServer();
