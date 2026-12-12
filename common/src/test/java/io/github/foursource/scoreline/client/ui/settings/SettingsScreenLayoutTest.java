@@ -16,7 +16,7 @@ public class SettingsScreenLayoutTest {
      */
     @Test
     void t545_wideWindowHasThePanelBesideTheList() {
-        SettingsScreenLayout layout = SettingsScreenLayout.of(640, 30, 200);
+        SettingsScreenLayout layout = SettingsScreenLayout.withPanel(640, 30, 200);
 
         assertEquals(new SettingsScreenLayout(100, 440, true, 30, 200), layout);
         assertEquals(540, layout.right());
@@ -52,12 +52,12 @@ public class SettingsScreenLayoutTest {
      */
     @Test
     void t546_narrowWindowDropsThePanel() {
-        SettingsScreenLayout justWide = SettingsScreenLayout.of(380, 30, 200);
+        SettingsScreenLayout justWide = SettingsScreenLayout.withPanel(380, 30, 200);
         assertEquals(364, justWide.width());
         assertTrue(justWide.hasPanel());
         assertEquals(80, justWide.nameWidth());
 
-        SettingsScreenLayout tooNarrow = SettingsScreenLayout.of(379, 30, 200);
+        SettingsScreenLayout tooNarrow = SettingsScreenLayout.withPanel(379, 30, 200);
         assertEquals(363, tooNarrow.width());
         assertFalse(tooNarrow.hasPanel());
         assertEquals(tooNarrow.right() - 6, tooNarrow.separatorX());
@@ -65,7 +65,7 @@ public class SettingsScreenLayoutTest {
         assertEquals(199, tooNarrow.nameWidth());
         assertEquals(tooNarrow.right() - 2, tooNarrow.scrollBarX() + SettingsScreenLayout.SCROLLBAR_WIDTH, "the scroll bar inside the column");
 
-        assertEquals(0, SettingsScreenLayout.of(100, 30, 200).nameWidth());
+        assertEquals(0, SettingsScreenLayout.withPanel(100, 30, 200).nameWidth());
     }
 
     /**
@@ -73,7 +73,7 @@ public class SettingsScreenLayoutTest {
      */
     @Test
     void t553_searchListAndPanelStackDownTheWindow() {
-        SettingsScreenLayout layout = SettingsScreenLayout.of(640, 30, 200);
+        SettingsScreenLayout layout = SettingsScreenLayout.withPanel(640, 30, 200);
 
         assertEquals(34, layout.searchY());
         assertEquals(60, layout.listTop());
@@ -82,8 +82,22 @@ public class SettingsScreenLayoutTest {
         assertEquals(140, layout.listHeight());
         assertEquals(64, layout.panelTop());
 
-        assertEquals(1, SettingsScreenLayout.of(640, 30, 61).listHeight());
-        assertEquals(0, SettingsScreenLayout.of(640, 30, 60).listHeight());
-        assertEquals(0, SettingsScreenLayout.of(640, 30, 50).listHeight());
+        assertEquals(1, SettingsScreenLayout.withPanel(640, 30, 61).listHeight());
+        assertEquals(0, SettingsScreenLayout.withPanel(640, 30, 60).listHeight());
+        assertEquals(0, SettingsScreenLayout.withPanel(640, 30, 50).listHeight());
+    }
+
+    /**
+     * Bug: the stat picker's frame differing from the settings screen's, or room kept for a panel it does not have
+     */
+    @Test
+    void t581_withoutPanelKeepsTheColumn() {
+        SettingsScreenLayout settings = SettingsScreenLayout.withPanel(640, 30, 200);
+        SettingsScreenLayout picker = SettingsScreenLayout.withoutPanel(640, 30, 200);
+
+        assertEquals(new SettingsScreenLayout(100, 440, false, 30, 200), picker);
+        assertEquals(settings.searchWidth(), picker.searchWidth());
+        assertEquals(settings.listTop(), picker.listTop());
+        assertEquals(424, picker.rowWidth());
     }
 }

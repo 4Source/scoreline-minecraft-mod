@@ -5,6 +5,7 @@ import static io.github.foursource.scoreline.client.ui.text.FuzzyQuery.GAP;
 import static io.github.foursource.scoreline.client.ui.text.FuzzyQuery.MATCH;
 import static io.github.foursource.scoreline.client.ui.text.FuzzyQuery.NO_MATCH;
 import static io.github.foursource.scoreline.client.ui.text.FuzzyQuery.WORD_START;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -176,5 +177,16 @@ public class FuzzyQueryTest {
         assertEquals(2 * ((MATCH + WORD_START) + 2 * (MATCH + CONSECUTIVE)), FuzzyQuery.of("ore").score(SearchFields.of(List.of("Ore"), List.of(2))));
         assertThrows(IllegalArgumentException.class, () -> SearchFields.of(List.of("a", "b"), List.of(1)));
         assertThrows(IllegalArgumentException.class, () -> SearchFields.of(List.of("a"), List.of(0)));
+    }
+
+    /**
+     * Bug: scores in ranked order, or non-matches left out, so they belong to the wrong things
+     */
+    @Test
+    void t580_scoresKeepTheListsOrder() {
+        List<String> items = List.of("Cobblestone", "Dirt", "Stone");
+
+        assertArrayEquals(new int[] { MATCH + MATCH + CONSECUTIVE, FuzzyQuery.NO_MATCH, MATCH + WORD_START + MATCH + CONSECUTIVE },
+                FuzzyQuery.scores(items, FuzzyQuery.of("st"), FuzzyQueryTest::fieldsOf));
     }
 }

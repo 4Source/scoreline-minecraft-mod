@@ -1,9 +1,10 @@
 package io.github.foursource.scoreline.client.ui.settings;
 
 /**
- * Where the settings screen's parts go: a column, centred, holds the search field and its clear button across its whole width, and below them the list with the description panel beside it; the
- * separators and the list's background span the column. Rows and panel keep the same inset from the column's edges and from the vertical line between them; while the list scrolls, its scroll bar
- * takes the line's place. The panel is left out when the list would have no room left for a row. The screen only draws at the places this gives.
+ * Where the parts of the settings screen go, and those of the stat picker, which has no description panel: a column, centred, holds the search field and its clear button across its whole width, and
+ * below them the list with the description panel beside it; the separators and the list's background span the column. Rows and panel keep the same inset from the column's edges and from the vertical
+ * line between them; while the list scrolls, its scroll bar takes the line's place. The panel is left out when the list would have no room left for a row. The screen only draws at the places this
+ * gives.
  *
  * @param left the column's left edge
  * @param width the column's width, which the search field and its clear button span
@@ -53,11 +54,24 @@ public record SettingsScreenLayout(int left, int width, boolean hasPanel, int to
      * @param bottom the y above the footer
      * @return the layout: the panel beside the list if the list keeps room for a row's narrowest name, else the list alone
      */
-    public static SettingsScreenLayout of(int screenWidth, int top, int bottom) {
+    public static SettingsScreenLayout withPanel(int screenWidth, int top, int bottom) {
+        SettingsScreenLayout alone = withoutPanel(screenWidth, top, bottom);
+        int rowWithPanel = alone.width - INSET - PANEL_SPACE;
+        return new SettingsScreenLayout(alone.left, alone.width, rowWithPanel >= MIN_NAME_WIDTH + ROW_WITHOUT_NAME, top, bottom);
+    }
+
+    /**
+     * Places the parts of a screen that never has a description panel, such as the stat picker: the same column, with the list across its whole width.
+     *
+     * @param screenWidth the window's width in GUI pixels
+     * @param top the y below the tab bar's line
+     * @param bottom the y above the footer
+     * @return the layout without the panel
+     */
+    public static SettingsScreenLayout withoutPanel(int screenWidth, int top, int bottom) {
         int width = Math.min(screenWidth - 2 * MARGIN, MAX_WIDTH);
         int left = (screenWidth - width) / 2;
-        int rowWithPanel = width - INSET - PANEL_SPACE;
-        return new SettingsScreenLayout(left, width, rowWithPanel >= MIN_NAME_WIDTH + ROW_WITHOUT_NAME, top, bottom);
+        return new SettingsScreenLayout(left, width, false, top, bottom);
     }
 
     /**

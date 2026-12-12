@@ -40,6 +40,7 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -112,7 +113,7 @@ public final class SettingsScreen extends Screen {
     /** The category of the selected tab, whose settings the list shows while the search field has no words. */
     private @Nullable SettingsCategory selected;
     /** Where the parts go across the window; set in {@link #repositionElements()}. */
-    private SettingsScreenLayout bounds = SettingsScreenLayout.of(0, 0, 0);
+    private SettingsScreenLayout bounds = SettingsScreenLayout.withPanel(0, 0, 0);
     /** The settings the list shows, as the state chose them for the search text and the selected tab. */
     private List<SettingEntry<?>> shown = List.of();
     /** The setting {@link #descriptionLines} belong to; {@code null} before the first. */
@@ -204,7 +205,7 @@ public final class SettingsScreen extends Screen {
         layout.arrangeElements();
         tabManager.setTabArea(new ScreenRectangle(0, tabBarBottom, width, layout.getContentHeight()));
 
-        bounds = SettingsScreenLayout.of(width, tabBarBottom, height - layout.getFooterHeight());
+        bounds = SettingsScreenLayout.withPanel(width, tabBarBottom, height - layout.getFooterHeight());
         searchBox.setPosition(bounds.left(), bounds.searchY());
         searchBox.setWidth(bounds.searchWidth());
         clearButton.setPosition(bounds.clearX(), bounds.searchY());
@@ -272,6 +273,22 @@ public final class SettingsScreen extends Screen {
         if (described != null) {
             extractDescription(graphics, described);
         }
+    }
+
+    /**
+     * Passes a click on, then moves the cursor from the search's clear button into the empty search field: vanilla focuses a clicked button after its action, so the action alone cannot do it.
+     *
+     * @param event the click
+     * @param doubleClick whether it is the second of a double click
+     * @return whether a widget handled the click
+     */
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        boolean isHandled = super.mouseClicked(event, doubleClick);
+        if (clearButton != null && searchBox != null && getFocused() == clearButton && searchBox.getValue().isEmpty()) {
+            setFocused(searchBox);
+        }
+        return isHandled;
     }
 
     /**

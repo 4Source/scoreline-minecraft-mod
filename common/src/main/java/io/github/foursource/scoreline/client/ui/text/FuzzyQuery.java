@@ -108,15 +108,15 @@ public final class FuzzyQuery {
     }
 
     /**
-     * Filters and sorts a list by a query.
+     * Scores every thing of a list, for a caller that needs the scores themselves.
      *
-     * @param <T> the type of the things, for example a stat of the picker or a setting of the settings screen
-     * @param items the things to search, in the order to keep among equal scores
+     * @param <T> the type of the things, for example a stat of the picker
+     * @param items the things to score
      * @param query the search
      * @param fields the texts that describe a thing, as {@link #score(SearchFields)} takes them; best built once per thing, not per call
-     * @return the items that match, best score first; equal scores keep their order in {@code items}, so an empty query returns every item in its order
+     * @return each thing's score, in the order of {@code items}; {@link #NO_MATCH} for one that does not match
      */
-    public static <T> List<T> rank(List<T> items, FuzzyQuery query, Function<T, SearchFields> fields) {
+    public static <T> int[] scores(List<T> items, FuzzyQuery query, Function<T, SearchFields> fields) {
         SearchFields[] itemFields = new SearchFields[items.size()];
         int longestLength = 0;
         for (int i = 0; i < itemFields.length; i++) {
@@ -130,6 +130,20 @@ public final class FuzzyQuery {
         for (int i = 0; i < itemFields.length; i++) {
             scores[i] = query.score(itemFields[i], previousRow, currentRow);
         }
+        return scores;
+    }
+
+    /**
+     * Filters and sorts a list by a query.
+     *
+     * @param <T> the type of the things, for example a stat of the picker or a setting of the settings screen
+     * @param items the things to search, in the order to keep among equal scores
+     * @param query the search
+     * @param fields the texts that describe a thing, as {@link #score(SearchFields)} takes them; best built once per thing, not per call
+     * @return the items that match, best score first; equal scores keep their order in {@code items}, so an empty query returns every item in its order
+     */
+    public static <T> List<T> rank(List<T> items, FuzzyQuery query, Function<T, SearchFields> fields) {
+        int[] scores = scores(items, query, fields);
         List<Integer> indices = new ArrayList<>(items.size());
         for (int i = 0; i < scores.length; i++) {
             if (scores[i] >= 0) {

@@ -101,6 +101,8 @@ def coverageExcludes = [
     'io/github/foursource/scoreline/client/ui/settings/SettingsScreen',
     // Draws widgets; needs a running client
     'io/github/foursource/scoreline/client/ui/settings/UnsavedChangesScreen',
+    // Draws widgets; needs a running client
+    'io/github/foursource/scoreline/client/ui/statpicker/StatPickerScreen',
     // Connects the reader, the state and the painter; needs a running client
     'io/github/foursource/scoreline/client/ui/tabview/TabView',
     // Hands the view to the mixin; a holder with no decisions

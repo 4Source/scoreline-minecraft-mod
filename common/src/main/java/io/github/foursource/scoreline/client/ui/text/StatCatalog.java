@@ -1,10 +1,15 @@
 package io.github.foursource.scoreline.client.ui.text;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+import org.jspecify.annotations.Nullable;
+
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.stats.Stat;
@@ -12,6 +17,7 @@ import net.minecraft.stats.StatFormatter;
 import net.minecraft.stats.StatType;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -27,6 +33,12 @@ public class StatCatalog {
     private final Consumer<String> warn;
     /** Every ID asked for so far; empty for an unknown one, so it is warned about only once. Only chosen stats are asked for, so it stays small. */
     private final Map<String, Optional<StatColumn>> cache;
+    /** Every general stat, in registry order; null until first asked for. */
+    private @Nullable List<StatColumn> generalStats;
+    /** Every item and block stat: each block's mined stat, then each item's stats; null until first asked for. */
+    private @Nullable List<StatColumn> objectStats;
+    /** Every mob stat, in registry order; null until first asked for. */
+    private @Nullable List<StatColumn> mobStats;
 
     /**
      * Creates the catalog; nothing is looked up yet.
@@ -84,6 +96,101 @@ public class StatCatalog {
         else {
             return StatValueKind.COUNT;
         }
+    }
+
+    /**
+     * Lists every general stat.
+     *
+     * @return the stats in registry order, built on the first call; unmodifiable
+     */
+    public List<StatColumn> generalStats() {
+        if (generalStats == null) {
+            List<StatColumn> columns = new ArrayList<>();
+            for (Identifier id : BuiltInRegistries.CUSTOM_STAT) {
+                columns.add(columnOf(Stats.CUSTOM.get(id)));
+            }
+            generalStats = List.copyOf(columns);
+        }
+        return generalStats;
+    }
+
+    /**
+     * Lists every item and block stat a player can have: the mined stat of each block but air, then, for each item but air, broken where the item can break, crafted, used, picked up and dropped. The
+     * stat types of other mods that count blocks or items follow vanilla's, for every block or item, as nobody knows which of them can count.
+     * <p>
+     * Only call it while the player is in a world: the game knows which items can break only from then on, and throws before.
+     *
+     * @return the stats, blocks first, each part in registry order, an object's stats together, built on the first call; unmodifiable
+     */
+    public List<StatColumn> objectStats() {
+        if (objectStats == null) {
+            List<StatColumn> columns = new ArrayList<>();
+            List<StatType<Block>> otherBlockTypes = otherTypesOver(BuiltInRegistries.BLOCK, List.of(Stats.BLOCK_MINED));
+            List<StatType<Item>> otherItemTypes = otherTypesOver(BuiltInRegistries.ITEM, List.of(Stats.ITEM_BROKEN, Stats.ITEM_CRAFTED, Stats.ITEM_USED, Stats.ITEM_PICKED_UP, Stats.ITEM_DROPPED));
+            for (Block block : BuiltInRegistries.BLOCK) {
+                if (!block.defaultBlockState().isAir()) {
+                    columns.add(columnOf(Stats.BLOCK_MINED.get(block)));
+                    otherBlockTypes.forEach(type -> columns.add(columnOf(type.get(block))));
+                }
+            }
+            for (Item item : BuiltInRegistries.ITEM) {
+                if (item != Items.AIR) {
+                    if (item.getDefaultInstance().isDamageableItem()) {
+                        columns.add(columnOf(Stats.ITEM_BROKEN.get(item)));
+                    }
+                    columns.add(columnOf(Stats.ITEM_CRAFTED.get(item)));
+                    columns.add(columnOf(Stats.ITEM_USED.get(item)));
+                    columns.add(columnOf(Stats.ITEM_PICKED_UP.get(item)));
+                    columns.add(columnOf(Stats.ITEM_DROPPED.get(item)));
+                    otherItemTypes.forEach(type -> columns.add(columnOf(type.get(item))));
+                }
+            }
+            objectStats = List.copyOf(columns);
+        }
+        return objectStats;
+    }
+
+    /**
+     * Lists the stats killed, killed by and those of other mods' stat types over entities, of every entity type that can be killed, which are those with attributes: the mobs, the player, the armor
+     * stand and the mannequin.
+     *
+     * @return the stats in registry order, in this order for each, built on the first call; unmodifiable
+     */
+    public List<StatColumn> mobStats() {
+        if (mobStats == null) {
+            List<StatColumn> columns = new ArrayList<>();
+            List<StatType<EntityType<?>>> otherTypes = otherTypesOver(BuiltInRegistries.ENTITY_TYPE, List.of(Stats.ENTITY_KILLED, Stats.ENTITY_KILLED_BY));
+            for (EntityType<?> entityType : BuiltInRegistries.ENTITY_TYPE) {
+                if (DefaultAttributes.hasSupplier(entityType)) {
+                    columns.add(columnOf(Stats.ENTITY_KILLED.get(entityType)));
+                    columns.add(columnOf(Stats.ENTITY_KILLED_BY.get(entityType)));
+                    otherTypes.forEach(type -> columns.add(columnOf(type.get(entityType))));
+                }
+            }
+            mobStats = List.copyOf(columns);
+        }
+        return mobStats;
+    }
+
+    /**
+     * Finds the stat types a list does not name itself: those of other mods.
+     *
+     * @param <T> what the types count, for example blocks
+     * @param registry the registry of what they count
+     * @param named the types the list names itself, to place or filter their stats
+     * @return every other type that counts entries of the registry, in registry order
+     */
+    private static <T> List<StatType<T>> otherTypesOver(Registry<T> registry, List<StatType<T>> named) {
+        List<StatType<T>> types = new ArrayList<>();
+        for (StatType<?> type : BuiltInRegistries.STAT_TYPE) {
+            if (type.getRegistry() == registry && !named.contains(type)) {
+                // A type holds the registry of what it counts, so the same registry means the same T
+                @SuppressWarnings("unchecked")
+                StatType<T> sameType = (StatType<T>) type;
+                types.add(sameType);
+            }
+        }
+        return types;
     }
 
     /**

@@ -2,6 +2,7 @@ package io.github.foursource.scoreline.client.ui.text;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,8 +13,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import net.minecraft.SharedConstants;
-import net.minecraft.server.Bootstrap;
 import net.minecraft.stats.StatFormatter;
 
 public class StatCatalogTest {
@@ -39,9 +38,29 @@ public class StatCatalogTest {
 
     /** Fills vanilla's registries, which the stats and their objects live in; takes several seconds, once per JVM. */
     @BeforeAll
-    static void bootstrap() {
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
+    static void loadRegistries() {
+        GameRegistries.load();
+    }
+
+    /**
+     * Lists the IDs of the stats that count one object, in the order of the list.
+     *
+     * @param stats the stats to search
+     * @param objectPath the object's ID without its namespace, for example {@code diamond_ore}
+     * @return the stat IDs
+     */
+    private static List<String> statIdsOf(List<StatColumn> stats, String objectPath) {
+        return stats.stream().map(StatColumn::statId).filter(statId -> statId.endsWith(":minecraft." + objectPath)).toList();
+    }
+
+    /**
+     * Tells whether a stat counts a block.
+     *
+     * @param statId the stat's ID
+     * @return whether its type is one over the blocks
+     */
+    private static boolean isBlockStat(String statId) {
+        return statId.startsWith("minecraft.mined:") || statId.startsWith("testmod.placed:");
     }
 
     /**
@@ -121,5 +140,49 @@ public class StatCatalogTest {
                 () -> assertTrue(warnings.getFirst().contains(UNKNOWN), "the first warning names the unknown ID: " + warnings.getFirst()),
                 () -> assertTrue(warnings.get(1).contains(HEALTH), "the second warning names health: " + warnings.get(1)),
                 () -> assertTrue(warnings.getLast().contains(JUMPS_ALIAS), "the third warning names the alias: " + warnings.getLast()));
+    }
+
+    /**
+     * Bug: a stat that can never count, a missing one, another mod's type left out or listed twice, one without a tab listed, or a block and its item apart
+     */
+    @Test
+    void t515_objectStatsListWhatCanCount() {
+        List<StatColumn> stats = catalog.objectStats();
+        List<String> statIds = stats.stream().map(StatColumn::statId).toList();
+        long blockStatCount = statIds.stream().filter(StatCatalogTest::isBlockStat).count();
+        int diamondOreCrafted = statIds.indexOf("minecraft.crafted:minecraft.diamond_ore");
+
+        assertAll(
+                () -> assertEquals(
+                        List.of(DIAMOND_ORE_MINED, "testmod.placed:minecraft.diamond_ore", "minecraft.crafted:minecraft.diamond_ore", "minecraft.used:minecraft.diamond_ore",
+                                "minecraft.picked_up:minecraft.diamond_ore", "minecraft.dropped:minecraft.diamond_ore", "testmod.enchanted:minecraft.diamond_ore"),
+                        statIdsOf(stats, "diamond_ore"), "diamond ore: no broken"),
+                () -> assertEquals(List.of("minecraft.broken:minecraft.diamond_pickaxe", "minecraft.crafted:minecraft.diamond_pickaxe", DIAMOND_PICKAXE_USED,
+                        "minecraft.picked_up:minecraft.diamond_pickaxe", "minecraft.dropped:minecraft.diamond_pickaxe", "testmod.enchanted:minecraft.diamond_pickaxe"),
+                        statIdsOf(stats, "diamond_pickaxe"), "diamond pickaxe: no mined"),
+                () -> assertEquals(List.of(FIRE_MINED, "testmod.placed:minecraft.fire"), statIdsOf(stats, "fire"), "fire has no item"),
+                () -> assertFalse(stats.get(statIds.indexOf(FIRE_MINED)).hasIcon(), "fire has no icon"),
+                () -> assertTrue(statIds.stream().limit(blockStatCount).allMatch(StatCatalogTest::isBlockStat), "every block's stats come before the first item's"),
+                () -> assertEquals(
+                        List.of("minecraft.crafted:minecraft.diamond_ore", "minecraft.used:minecraft.diamond_ore", "minecraft.picked_up:minecraft.diamond_ore",
+                                "minecraft.dropped:minecraft.diamond_ore", "testmod.enchanted:minecraft.diamond_ore"),
+                        statIds.subList(diamondOreCrafted, diamondOreCrafted + 5), "an item's stats are together"),
+                () -> assertEquals(List.of(), statIdsOf(stats, "air"), "air"), () -> assertEquals(List.of(), statIdsOf(stats, "cave_air"), "cave air"),
+                () -> assertEquals(List.of(), statIdsOf(stats, "void_air"), "void air"),
+                () -> assertTrue(statIds.stream().noneMatch(statId -> statId.startsWith("testmod.drunk:")), "a type that counts no item or block"));
+    }
+
+    /**
+     * Bug: entities that cannot be killed offered, the armor stand missing, or another mod's type left out
+     */
+    @Test
+    void t516_mobStatsListWhatCanBeKilled() {
+        List<StatColumn> stats = catalog.mobStats();
+
+        assertAll(() -> assertEquals(List.of(ZOMBIES_KILLED, KILLED_BY_ZOMBIES, "testmod.tamed:minecraft.zombie"), statIdsOf(stats, "zombie"), "zombie"),
+                () -> assertEquals(List.of("minecraft.killed:minecraft.player", "minecraft.killed_by:minecraft.player", "testmod.tamed:minecraft.player"), statIdsOf(stats, "player"), "player"),
+                () -> assertEquals(List.of("minecraft.killed:minecraft.armor_stand", "minecraft.killed_by:minecraft.armor_stand", "testmod.tamed:minecraft.armor_stand"),
+                        statIdsOf(stats, "armor_stand"), "armor stand"),
+                () -> assertEquals(List.of(), statIdsOf(stats, "arrow"), "arrow"), () -> assertEquals(List.of(), statIdsOf(stats, "item_frame"), "item frame"));
     }
 }
