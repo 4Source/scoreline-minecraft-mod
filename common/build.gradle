@@ -251,8 +251,50 @@ def jmhTest = tasks.register('jmhTest', Test) {
     systemProperty 'scoreline.hotRoots', hotRoots.join(',')
 }
 
+// Translations: a text another language lacks is only a warning, since the game shows the English one instead. A text
+// English lacks fails LanguageFilesTest. No outputs are declared, so the task is never up to date and warns on every check.
+// A warning in the middle of the log is easy to miss, so the number of missing texts is repeated at the end of the build.
+abstract class TranslationSummary implements org.gradle.api.services.BuildService<org.gradle.api.services.BuildServiceParameters.None>, AutoCloseable {
+    /** The number of missing texts for each language file that lacks any. */
+    final Map<String, Integer> missingTexts = new java.util.concurrent.ConcurrentSkipListMap<>()
+
+    /** Called by Gradle once, when the build is over, also when it failed. */
+    @Override
+    void close() {
+        if (!missingTexts.isEmpty()) {
+            def counts = missingTexts.collect { fileName, count -> "${fileName}: ${count}" }.join(', ')
+            org.gradle.api.logging.Logging.getLogger(TranslationSummary).warn("\n${missingTexts.values().sum()} missing translation(s) (${counts}); run checkTranslations for the keys")
+        }
+    }
+}
+def translationSummary = gradle.sharedServices.registerIfAbsent('translationSummary', TranslationSummary) {}
+
+def checkTranslations = tasks.register('checkTranslations') {
+    description = 'Warns about texts that a language file lacks and en_us.json has.'
+    group = 'verification'
+    usesService(translationSummary)
+    def isOnGitHub = providers.environmentVariable('GITHUB_ACTIONS').map { it == 'true' }.orElse(false)
+    def languageFiles = fileTree('src/main/resources/assets/scoreline/lang') { include '*.json' }
+    doLast {
+        def texts = languageFiles.files.sort { it.name }.collectEntries { [it.name, new groovy.json.JsonSlurper().parse(it, 'UTF-8')] }
+        def english = texts.remove('en_us.json')
+        texts.each { fileName, translated ->
+            def missing = english.keySet() - translated.keySet()
+            if (!missing.isEmpty()) {
+                logger.warn("${fileName} lacks translations for: ${missing.join(', ')}")
+                translationSummary.get().missingTexts[fileName] = missing.size()
+                if (isOnGitHub.get()) {
+                    // GitHub turns a line of this form into a warning on the run's summary page and at the file in a pull request
+                    println "::warning file=common/src/main/resources/assets/scoreline/lang/${fileName},title=Missing translations::${fileName} lacks ${missing.size()}: ${missing.join(', ')}"
+                }
+            }
+        }
+    }
+}
+
 tasks.named('check') {
     dependsOn jmhTest
+    dependsOn checkTranslations
 }
 
 // Mutation testing: PIT changes the measured classes in small ways and checks that a unit test notices.
