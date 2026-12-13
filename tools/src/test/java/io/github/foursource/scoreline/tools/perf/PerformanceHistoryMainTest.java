@@ -154,4 +154,20 @@ public class PerformanceHistoryMainTest {
         assertTrue(err().contains("13.12.2026"), err());
         assertEquals(before, Files.readString(history));
     }
+
+    // T-643: showing the summary already adds the release
+    @Test
+    public void t643_summaryChangesNothing() throws Exception {
+        Path history = dir.resolve("performance.json");
+        Path release = runFile("release.json", TestRuns.run("v1", "b", slower()));
+        assertEquals(0, run("start", history, release, TestRuns.commit("a"), "2026-12-06"), err());
+        String before = Files.readString(history);
+        Path summary = dir.resolve("summary.md");
+        assertEquals(0, run("summary", history, release, summary), err());
+        String text = Files.readString(summary);
+        assertTrue(text.startsWith("## Benchmarks that changed most since v1") && text.contains("| b01 | +100 % | ±0 % |"), text);
+        assertEquals(before, Files.readString(history));
+        assertEquals(2, run("summary", history, runFile("other.json", TestRuns.run("v7", "b", slower())), summary));
+        assertEquals("next was measured against v7, but the newest release in the history is v1", err());
+    }
 }

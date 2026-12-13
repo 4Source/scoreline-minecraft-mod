@@ -20,6 +20,7 @@ import java.util.Map;
  * <li>{@code start <performance.json> <run file> <baseline's commit> <date>}: starts a history with the old version of a release's run.</li>
  * <li>{@code release <performance.json> <run file> <name> <date>}: adds a release.</li>
  * <li>{@code nightly <performance.json> <run file> <date>}: adds a nightly run.</li>
+ * <li>{@code summary <performance.json> <run file> <output file>}: writes what changed most if the run were the next release, as Markdown; the history stays as it is.</li>
  * </ul>
  * Exit codes: 0 when the command did its work, 2 on wrong arguments or unreadable input; nothing is written then.
  */
@@ -35,12 +36,15 @@ public final class PerformanceHistoryMain {
               run <perf folder> <baseline> <commit> <output file>
               start <performance.json> <run file> <baseline's commit> <date>
               release <performance.json> <run file> <name> <date>
-              nightly <performance.json> <run file> <date>""";
+              nightly <performance.json> <run file> <date>
+              summary <performance.json> <run file> <output file>""";
 
     /** Written by {@code compare-performance.sh} when each version ran its own benchmarks. */
     static final String FALLBACK_MARKER = "fallback";
     /** The fingerprints next to each version's rounds. */
     static final String CODE_FILE = "benchmarks.txt";
+    /** The name of a release in its own summary, before it has one. */
+    private static final String NEXT_RELEASE = "next";
 
     private PerformanceHistoryMain() {}
 
@@ -66,6 +70,11 @@ public final class PerformanceHistoryMain {
             case "nightly 3" -> {
                 PerformanceHistory history = readHistory(args[1]);
                 save(Path.of(args[1]), history, history.withNightly(readRun(args[2]), LocalDate.parse(args[3])), out);
+            }
+            case "summary 3" -> {
+                PerformanceHistory history = readHistory(args[1]);
+                // A file, because a console on Windows loses the signs
+                Files.writeString(Path.of(args[3]), ReleaseSummary.markdown(history.withRelease(readRun(args[2]), NEXT_RELEASE, history.points().getLast().date())), StandardCharsets.UTF_8);
             }
             default -> throw new IllegalArgumentException(USAGE);
             }
