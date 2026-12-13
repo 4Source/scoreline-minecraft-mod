@@ -728,4 +728,117 @@ public class TabListStateTest {
                 () -> assertEquals("p30", bottom.shownRows().getFirst().name().text(), "first shown row"), () -> assertEquals("p49", bottom.shownRows().getLast().name().text(), "last shown row"),
                 () -> assertEquals(20, bottom.shownRows().size(), "shown rows"));
     }
+
+    /**
+     * A response with a play time and deaths for each player, in the order given.
+     *
+     * @param values each player's play time in ticks and deaths, for {@link #A}, {@link #B} and so on
+     */
+    private void answer(long[]... values) {
+        List<PlayerStats> rows = new ArrayList<>();
+        List<PlayerEntry<String>> players = List.of(A, B, C);
+        for (int i = 0; i < values.length; i++) {
+            rows.add(new PlayerStats(players.get(i).id(), List.of(values[i][0], values[i][1])));
+        }
+        client.onStatsResponse(new StatsResponsePayload(List.of(PLAY_TIME, DEATHS), rows));
+    }
+
+    /** The stat cells of a frame as texts, row by row. */
+    private static List<List<String>> cells(TabListFrame<String> frame) {
+        return frame.rows().stream().map(row -> row.stats().stream().map(MeasuredText::text).toList()).toList();
+    }
+
+    /** The texts made since the last call, without the "–" that every frame makes once. */
+    private static List<String> takeCellTexts(Input input) {
+        return input.texts.takeLiterals().stream().filter(text -> !text.equals(MISSING)).toList();
+    }
+
+    /** An input with the players A and B, whose play times are 1 and 2 minutes and whose deaths are 3 and 4; its first frame is drawn and its texts are taken. */
+    private Input shownInput() {
+        settings.set(ClientSettings.TIME_FORMAT, TimeFormat.DIGITAL);
+        client.onHello(HELLO);
+        answer(new long[] { 1_200, 3 }, new long[] { 2_400, 4 });
+        Input input = new Input();
+        input.players = List.of(entry(A), entry(B));
+        assertEquals(List.of(List.of("00:01:00", "3"), List.of("00:02:00", "4")), cells(state.decideFrame(input.build())), "first frame");
+        assertEquals(List.of("00:01:00", "3", "00:02:00", "4"), takeCellTexts(input), "texts of the first frame");
+        return input;
+    }
+
+    /**
+     * Bug: every text made again each frame
+     */
+    @Test
+    void t589_unchangedCellsKeepTheirTexts() {
+        Input input = shownInput();
+        TabListFrame<String> second = state.decideFrame(input.build());
+        TabListFrame<String> third = state.decideFrame(input.build());
+
+        assertAll(() -> assertEquals(List.of(), takeCellTexts(input), "texts made"), () -> assertEquals(List.of(List.of("00:01:00", "3"), List.of("00:02:00", "4")), cells(third), "texts shown"),
+                () -> assertSame(second.rows().getFirst().stats().getFirst(), third.rows().getFirst().stats().getFirst(), "the same text"));
+    }
+
+    /**
+     * Bug: an old value kept, or all texts cleared by a response
+     */
+    @Test
+    void t590_onlyAChangedValueMakesItsText() {
+        Input input = shownInput();
+        answer(new long[] { 1_200, 3 }, new long[] { 2_400, 5 });
+
+        assertEquals(List.of(List.of("00:01:00", "3"), List.of("00:02:00", "5")), cells(state.decideFrame(input.build())), "texts shown");
+        assertEquals(List.of("5"), takeCellTexts(input), "texts made");
+    }
+
+    /**
+     * Bug: a text kept in the old format, or under the wrong column
+     */
+    @Test
+    void t591_formatAndColumnsChangeTheTexts() {
+        Input input = shownInput();
+        settings.set(ClientSettings.TIME_FORMAT, TimeFormat.DECIMAL);
+        assertEquals(List.of(List.of("1.00 min", "3"), List.of("2.00 min", "4")), cells(state.decideFrame(input.build())), "other format");
+        assertEquals(List.of("1.00 min", "2.00 min"), takeCellTexts(input), "only the times made again");
+
+        settings.set(ClientSettings.STAT_COLUMNS, List.of(DEATHS, PLAY_TIME, "", "", "", ""));
+        assertEquals(List.of(List.of("3", "1.00 min"), List.of("4", "2.00 min")), cells(state.decideFrame(input.build())), "columns swapped");
+
+        settings.set(ClientSettings.STAT_COLUMNS, List.of(DEATHS, "", "", "", "", ""));
+        assertEquals(List.of(List.of("3"), List.of("4")), cells(state.decideFrame(input.build())), "a column less");
+
+        settings.set(ClientSettings.STAT_COLUMNS, List.of(DEATHS, JUMPS, PLAY_TIME, "", "", ""));
+        assertEquals(List.of(List.of("3", MISSING, "1.00 min"), List.of("4", MISSING, "2.00 min")), cells(state.decideFrame(input.build())), "more columns");
+    }
+
+    /**
+     * Bug: texts of players who left kept for the whole session
+     */
+    @Test
+    void t592_absentPlayersLoseTheirTexts() {
+        Input input = shownInput();
+        input.players = List.of(entry(A));
+        state.decideFrame(input.build());
+        input.players = List.of(entry(A), entry(B));
+        state.decideFrame(input.build());
+        assertEquals(List.of("00:02:00", "4"), takeCellTexts(input), "B left and came back");
+
+        closeList();
+        state.decideFrame(input.build());
+        assertEquals(List.of("00:01:00", "3", "00:02:00", "4"), takeCellTexts(input), "reopened");
+    }
+
+    /**
+     * Bug: columns as wide as in the old font
+     */
+    @Test
+    void t593_anotherFontMeasuresAgain() {
+        Input input = shownInput();
+        input.texts.withWidth("3", 30);
+        assertEquals(1, state.decideFrame(input.build()).rows().getFirst().stats().get(1).width(), "not told yet");
+        state.forgetTexts();
+        assertEquals(30, state.decideFrame(input.build()).rows().getFirst().stats().get(1).width(), "told of the font");
+
+        input.texts = new FakeTexts().withWidth("3", 40);
+        assertEquals(40, state.decideFrame(input.build()).rows().getFirst().stats().get(1).width(), "other texts");
+    }
 }

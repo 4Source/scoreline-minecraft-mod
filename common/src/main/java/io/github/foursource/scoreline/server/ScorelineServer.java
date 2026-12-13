@@ -1,8 +1,12 @@
 package io.github.foursource.scoreline.server;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+
+import org.jspecify.annotations.Nullable;
 
 import io.github.foursource.scoreline.ScorelineCommon;
 import io.github.foursource.scoreline.net.Protocol;
@@ -31,6 +35,9 @@ public class ScorelineServer<P> {
 
     /** Decides which requests are answered: joined players only, within their budget, and only known stat IDs. */
     private final RequestGate requestGate;
+
+    /** The stats asked for so far, by ID; at most as many as the game has. Used on the server thread only, as everything here. */
+    private final Map<String, Stat<?>> stats = new HashMap<>();
     /** The running game server. */
     private final GameServer<P> server;
     /** The server's settings. */
@@ -120,17 +127,17 @@ public class ScorelineServer<P> {
         // Every online player, the requester included, so the response is never without rows
         List<P> online = server.getOnlinePlayers();
 
-        // Looked up once per request, not per player. The gate only lets known IDs through, so each is found
-        List<Stat<?>> stats = new ArrayList<>(statIds.size());
+        // The gate only lets known IDs through, so each is found
+        List<Stat<?>> requested = new ArrayList<>(statIds.size());
         for (String id : statIds) {
-            stats.add(statOf(id).orElseThrow());
+            requested.add(statOf(id).orElseThrow());
         }
 
         List<PlayerStats> playerStats = new ArrayList<>(online.size());
         for (P player : online) {
             List<Long> values = new ArrayList<>(statIds.size());
             // Same order as statIds, which the payload requires
-            for (Stat<?> stat : stats) {
+            for (Stat<?> stat : requested) {
                 values.add((long) server.getStatValueOf(player, stat));
             }
             playerStats.add(new PlayerStats(server.getUUIDOf(player), values));
@@ -164,18 +171,28 @@ public class ScorelineServer<P> {
     }
 
     /**
+     * The stat with an ID, checked and looked up only the first time it is asked for. An unknown ID is not kept, so a client cannot fill the memory with made-up ones.
+     *
+     * @param id an ID from a request
+     * @return the stat, or empty if the server cannot answer the ID
+     */
+    private Optional<Stat<?>> statOf(String id) {
+        return Optional.ofNullable(stats.computeIfAbsent(id, ScorelineServer::lookUp));
+    }
+
+    /**
      * Looks a stat up by its ID, as the game names it.
      *
      * @param id an ID from a request
-     * @return the stat, or empty for a malformed ID, an unknown one, a criterion that is no stat, or an alias whose name differs from {@code id}
+     * @return the stat, or {@code null} for a malformed ID, an unknown one, a criterion that is no stat, or an alias whose name differs from {@code id}
      */
-    private static Optional<Stat<?>> statOf(String id) {
+    private static @Nullable Stat<?> lookUp(String id) {
         if (UniqueStatListSetting.isValidStatId(id)) {
             Optional<ObjectiveCriteria> criterion = ObjectiveCriteria.byName(id);
             if (criterion.isPresent() && criterion.get() instanceof Stat<?> stat && stat.getName().equals(id)) {
-                return Optional.of(stat);
+                return stat;
             }
         }
-        return Optional.empty();
+        return null;
     }
 }

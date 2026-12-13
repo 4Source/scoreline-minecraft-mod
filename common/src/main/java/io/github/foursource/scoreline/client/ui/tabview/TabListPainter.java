@@ -10,6 +10,8 @@ import org.jspecify.annotations.Nullable;
  * Every x and y comes from the layout's position methods; the painter adds only the texts' alignment and scrolling. It decides nothing about the content: that is {@link TabListState}'s.
  */
 public final class TabListPainter {
+    /** How many rows share a layer: few enough that Minecraft's comparison within one stays cheap, many enough that the layers add few draw calls. */
+    static final int ROWS_PER_LAYER = 5;
     /** Vanilla's translation key for a health objective's value as text. */
     public static final String HEALTH_KEY = "multiplayer.player.list.hp";
 
@@ -43,7 +45,14 @@ public final class TabListPainter {
 
             drawHeaderRow(canvas, layout, frame.scroll(), frame.headers(), frame.headerIcons(), frame.objectiveHeader(), colors.secondary());
             List<FrameRow<T>> shownRows = frame.shownRows();
+            // All backgrounds before the first layer, so no layer mixes them with texts
             for (int r = 0; r < shownRows.size(); r++) {
+                drawRowBackground(canvas, layout, layout.rowTop(r), colors.rowBackground());
+            }
+            for (int r = 0; r < shownRows.size(); r++) {
+                if (r % ROWS_PER_LAYER == 0) {
+                    canvas.startLayer();
+                }
                 drawRow(canvas, layout, layout.rowTop(r), frame.scroll(), shownRows.get(r), texts, colors);
             }
 
@@ -78,8 +87,8 @@ public final class TabListPainter {
     }
 
     /**
-     * The headings above their columns: the objective's first, after its gap, when the layout shows it, then the stat headers, each with its icon before the text when it has one. Each heading is
-     * clipped to its column and scrolls when it is wider, the icon with its text. Nothing without a header row.
+     * The headings above their columns: the objective's first, after its gap, when the layout shows it, then the stat headers, each with its icon before the text when it has one. A heading wider than
+     * its column is clipped to it and scrolls, the icon with its text. Nothing without a header row.
      *
      * @param headers one header per stat column
      * @param headerIcons one item ID per header; empty text for a header without an icon
@@ -91,9 +100,14 @@ public final class TabListPainter {
         if (layout.hasObjectiveHeader()) {
             int objectiveLeft = layout.objectiveLeft() + ObjectiveCell.GAP;
             int objectiveWidth = layout.objectiveWidth();
-            canvas.enableScissor(objectiveLeft, layout.headerRowTop(), layout.objectiveLeft() + objectiveWidth, layout.top());
+            boolean isTooWide = ObjectiveCell.GAP + objectiveHeader.width() > objectiveWidth;
+            if (isTooWide) {
+                canvas.enableScissor(objectiveLeft, layout.headerRowTop(), layout.objectiveLeft() + objectiveWidth, layout.top());
+            }
             canvas.text(objectiveHeader.text(), objectiveLeft - scroll.offset(ObjectiveCell.GAP + objectiveHeader.width() - objectiveWidth), layout.headerRowTop(), color);
-            canvas.disableScissor();
+            if (isTooWide) {
+                canvas.disableScissor();
+            }
         }
         if (layout.hasHeaderRow()) {
             for (int c = 0; c < layout.statWidths().size(); c++) {
@@ -103,35 +117,43 @@ public final class TabListPainter {
                 String iconId = headerIcons.get(c);
                 int iconWidth = iconId.isEmpty() ? 0 : TabListLayout.HEADER_ICON_WIDTH;
                 int left = statLeft - scroll.offset(iconWidth + header.width() - statWidth);
-                canvas.enableScissor(statLeft, layout.headerRowTop(), statLeft + statWidth, layout.top());
+                boolean isTooWide = iconWidth + header.width() > statWidth;
+                if (isTooWide) {
+                    canvas.enableScissor(statLeft, layout.headerRowTop(), statLeft + statWidth, layout.top());
+                }
                 if (!iconId.isEmpty()) {
                     canvas.drawItem(iconId, left, layout.headerRowTop());
                 }
                 canvas.text(header.text(), left + iconWidth, layout.headerRowTop(), color);
-                canvas.disableScissor();
+                if (isTooWide) {
+                    canvas.disableScissor();
+                }
             }
         }
     }
 
     /**
-     * One player's row, cell by cell: background, head, name, objective, stat values and ping.
+     * One player's row, cell by cell, on its background: head, name, objective, stat values and ping.
      *
      * @param y the row's top
      * @param row the row's cells
      */
     private static <T> void drawRow(TabListCanvas<T> canvas, TabListLayout layout, int y, TextScroll scroll, FrameRow<T> row, TabListTexts<T> texts, TabListColors colors) {
-        drawRowBackground(canvas, layout, y, colors.rowBackground());
-
         // Heads only on a server in online mode, as in vanilla's list
         if (layout.showsHeads()) {
             canvas.drawHead(row.player(), layout.left(), y);
         }
 
-        // The name, clipped to its column; a wider one scrolls
+        // A name wider than its column scrolls, clipped to it
         int nameLeft = layout.nameLeft();
-        canvas.enableScissor(nameLeft, y, nameLeft + layout.nameWidth(), y + TabListLayout.ROW_HEIGHT);
+        boolean isTooWide = row.name().width() > layout.nameWidth();
+        if (isTooWide) {
+            canvas.enableScissor(nameLeft, y, nameLeft + layout.nameWidth(), y + TabListLayout.ROW_HEIGHT);
+        }
         canvas.text(row.name().text(), nameLeft - scroll.offset(row.name().width() - layout.nameWidth()), y, row.isSpectator() ? colors.spectatorText() : colors.text());
-        canvas.disableScissor();
+        if (isTooWide) {
+            canvas.disableScissor();
+        }
 
         drawObjective(canvas, texts, layout, scroll, row.objective(), y, colors.text());
 
@@ -170,7 +192,7 @@ public final class TabListPainter {
     }
 
     /**
-     * A score, clipped to the column: right-aligned when it fits; wider, it starts after its lead and scrolls. One expression for both, so "fits exactly" has no branch.
+     * A score: right-aligned when it fits; wider, it starts after its lead and scrolls, clipped to the column. One expression for both, so "fits exactly" has no branch.
      *
      * @param y the row's top
      * @param textColor the score's colour
@@ -179,9 +201,14 @@ public final class TabListPainter {
         int left = layout.objectiveLeft();
         int column = layout.objectiveWidth();
         int x = left + Math.max(column, score.width()) - score.text().width() - scroll.offset(score.width() - column);
-        canvas.enableScissor(left, y, left + column, y + TabListLayout.ROW_HEIGHT);
+        boolean isTooWide = score.width() > column;
+        if (isTooWide) {
+            canvas.enableScissor(left, y, left + column, y + TabListLayout.ROW_HEIGHT);
+        }
         canvas.text(score.text().text(), x, y, textColor);
-        canvas.disableScissor();
+        if (isTooWide) {
+            canvas.disableScissor();
+        }
     }
 
     /**

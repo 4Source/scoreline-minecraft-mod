@@ -11,6 +11,11 @@ import java.util.UUID;
  * @param <T> the type of the texts the game draws
  */
 public interface TabListCanvas<T> {
+    /**
+     * Draws everything after this call above everything before it, without comparing the two. Within a layer, Minecraft compares each element with all earlier ones to find those it covers, so large
+     * layers are slow; each layer costs draw calls of its own, so many small ones are too.
+     */
+    void startLayer();
 
     /**
      * Fills a rectangle.
