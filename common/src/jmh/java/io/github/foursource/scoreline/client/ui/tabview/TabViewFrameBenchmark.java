@@ -1,6 +1,7 @@
 package io.github.foursource.scoreline.client.ui.tabview;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,16 +36,23 @@ import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import io.github.foursource.scoreline.server.ServerSettings;
 
 import net.minecraft.SharedConstants;
+import net.minecraft.client.StringSplitter;
+import net.minecraft.client.resources.language.FormattedBidiReorder;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
 
 /**
  * One frame of the TAB list as {@code TabView} draws it: the input is built as the reader builds it, then {@link TabListState#decideFrame} decides the frame and {@link TabListPainter#paint} paints it
  * on a canvas that only hands every call to the {@link Blackhole}.
  * <p>
- * The game's font is not available here, so texts are strings and a text's width is its length times {@link #CHAR_WIDTH}; stat headers get the widths a scenario sets. Reading the game and drawing
- * with it are drawing code and not measured, but the objects the reader creates per frame (the player entries, their measured names and numbers, the colours) are created here too, so the allocation
- * matches the game's. The columns come from the game's {@link StatCatalog}, as in the game: six of them, two general stats with a time and a distance, a block's and a mob's stat, in the default
- * header style, so one header has an icon.
+ * The texts are the game's: {@link GameTexts} makes them, as in the game, from Minecraft's components, with the visual order of the client's languages and Minecraft's {@link StringSplitter} measuring
+ * them. Only the glyphs' widths are not the font's: every character is {@link #CHAR_WIDTH} wide. Reading the game and drawing with it are drawing code and not measured, but what the reader creates
+ * per frame (the player entries, their measured names and numbers, the colours) is created here too. The columns come from the game's {@link StatCatalog}, as in the game: six of them, two general
+ * stats with a time and a distance, a block's and a mob's stat, in the default header style, so one header has an icon.
  */
 @State(Scope.Thread)
 public class TabViewFrameBenchmark {
@@ -62,19 +70,21 @@ public class TabViewFrameBenchmark {
     private static final int SPACE_WIDTH = 4;
     private static final LayoutMetrics METRICS = new LayoutMetrics(48, 48, 24);
     /** Two lines of server header and one of footer, as a typical server sends them. */
-    private static final List<MeasuredText<String>> SERVER_HEADER = List.of(text("Welcome to the server"), text("play.example.net"));
-    private static final List<MeasuredText<String>> SERVER_FOOTER = List.of(text("Have fun"));
+    private static final List<Component> SERVER_HEADER = List.of(Component.literal("Welcome to the server"), Component.literal("play.example.net"));
+    private static final List<Component> SERVER_FOOTER = List.of(Component.literal("Have fun"));
     /** The six columns: play time, deaths, walk distance, jumps, diamond ore mined (with an icon) and zombies killed (without one). */
     private static final List<String> SIX_STAT_IDS = List.of("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths", "minecraft.custom:minecraft.walk_one_cm",
             "minecraft.custom:minecraft.jump", "minecraft.mined:minecraft.diamond_ore", "minecraft.killed:minecraft.zombie");
 
     /** One listed player and what the game supplies for it each frame; the profile name is also the display name. */
-    private record Row(UUID id, int tabListOrder, boolean isSpectator, String teamName, String profileName, int nameWidth, int latencyMillis) {}
+    private record Row(UUID id, int tabListOrder, boolean isSpectator, String teamName, String profileName, int latencyMillis) {}
 
     /** What one frame reads, and the state that the game and the view keep between frames. */
     abstract static class Frame {
         TabListState state;
-        StringTexts texts;
+        /** Minecraft's measuring of a text, with a font whose characters are all equally wide. */
+        private final StringSplitter splitter = new StringSplitter((codepoint, style) -> CHAR_WIDTH);
+        final GameTexts texts = new GameTexts(text -> Mth.ceil(splitter.stringWidth(text)));
         final BlackholeCanvas canvas = new BlackholeCanvas();
         /** The listed players in the order the client's player list holds them, which is not the sorted order. */
         List<Row> rows;
@@ -94,18 +104,18 @@ public class TabViewFrameBenchmark {
          * Builds the players, the client's stats and the view's state.
          *
          * @param players how many players are listed
-         * @param nameWidth the widest name; the others are up to 9 px narrower
+         * @param namePrefix the start of every player's name, which is followed by a number
          * @param objectiveHeading the objective's display name, the heading of its column
-         * @param headerWidths the width of each stat column's header text, as the game's language would give it, in the order of {@link #SIX_STAT_IDS}; without the icon
          * @param hasEveryValue false: every second player has no values, so its cells show {@link TabListState#MISSING}
          */
-        void setUp(int players, int screenWidth, int nameWidth, ObjectiveKind objectiveKind, String objectiveHeading, List<Integer> headerWidths, boolean hasEveryValue) {
+        void setUp(int players, int screenWidth, String namePrefix, ObjectiveKind objectiveKind, String objectiveHeading, boolean hasEveryValue) {
             this.screenWidth = screenWidth;
             this.objectiveKind = objectiveKind;
             this.objectiveHeading = objectiveHeading;
             // The catalog reads the stats from vanilla's registries, which the bootstrap fills
             SharedConstants.tryDetectVersion();
             Bootstrap.bootStrap();
+            Language.inject(new BenchmarkLanguage());
             StatCatalog catalog = new StatCatalog(warning -> {
                 throw new IllegalStateException("unexpected catalog warning: " + warning);
             });
@@ -128,7 +138,7 @@ public class TabViewFrameBenchmark {
                 String team = i % 3 == 0 ? "" : "team" + i % 3;
                 UUID id = new UUID(0, i);
                 // Latencies across every ping sprite
-                rows.add(new Row(id, 0, i % 10 == 9, team, "player" + (players - i), nameWidth - i % 10, i * 97 % 1_200));
+                rows.add(new Row(id, 0, i % 10 == 9, team, namePrefix + (players - i), i * 97 % 1_200));
                 scoreTexts[i] = objectiveKind == ObjectiveKind.INTEGER ? Integer.toString(1_000 + 37 * i) : null;
                 health[i] = FULL_HEALTH;
                 if (hasEveryValue || i % 2 == 0) {
@@ -137,15 +147,15 @@ public class TabViewFrameBenchmark {
                 }
             }
             client.onStatsResponse(new StatsResponsePayload(SIX_STAT_IDS, stats));
+        }
 
-            // Each header's width by its name key, which both kinds of header are made from
-            Map<String, Integer> translatedWidths = new HashMap<>();
-            for (int c = 0; c < SIX_STAT_IDS.size(); c++) {
-                String statId = SIX_STAT_IDS.get(c);
-                StatColumn column = catalog.lookUp(statId).orElseThrow(() -> new IllegalStateException("the catalog should know " + statId));
-                translatedWidths.put(column.nameKey(), headerWidths.get(c));
+        /** The server's lines, measured anew each frame, as the reader wraps and measures them. */
+        List<MeasuredText<FormattedCharSequence>> measured(List<Component> lines) {
+            List<MeasuredText<FormattedCharSequence>> measured = new ArrayList<>(lines.size());
+            for (Component line : lines) {
+                measured.add(texts.measure(line));
             }
-            texts = new StringTexts(translatedWidths);
+            return measured;
         }
 
         /** The game's side of a health objective: every second player loses half a heart once every {@link #DROP_EVERY_TICKS}, back to full after the last one. */
@@ -167,9 +177,8 @@ public class TabViewFrameBenchmark {
 
         @Setup
         public void setUp() {
-            // "Play Time", "Deaths", "Distance Walked", "Jumps", "Diamond Ore: Times Mined" and "Zombie: Killed" at CHAR_WIDTH
-            setUp(players, 427, 40, ObjectiveKind.INTEGER, "Kills", List.of(54, 36, 90, 30, 144, 84), true);
-            TabListFrame<String> first = frame(this);
+            setUp(players, 427, "player", ObjectiveKind.INTEGER, "Kills", true);
+            TabListFrame<FormattedCharSequence> first = frame(this);
             if (first.layout().statWidths().size() != SIX_STAT_IDS.size()) {
                 throw new IllegalStateException("all six columns should be shown: " + first.layout().statWidths());
             }
@@ -190,21 +199,22 @@ public class TabViewFrameBenchmark {
 
         @Setup
         public void setUp() {
-            setUp(50, 320, 200, ObjectiveKind.HEARTS, "Health of every player", List.of(120, 36, 90, 30, 144, 84), false);
+            // Names of about 200 px, as a rank prefix makes them
+            setUp(50, 320, "[Administrator] the player no. ", ObjectiveKind.HEARTS, "Health of every player", false);
             // The first frame opens the list at the top and creates the hearts without blinking; from then on it can scroll and every drop blinks
             frame(this);
             if (!state.onScroll(-SCROLLED_TO)) {
                 throw new IllegalStateException("the open list should take the wheel");
             }
-            TabListFrame<String> scrolled = frame(this);
+            TabListFrame<FormattedCharSequence> scrolled = frame(this);
             TabListLayout layout = scrolled.layout();
             if (!layout.hasScrollBar() || layout.firstPlayer() != SCROLLED_TO) {
                 throw new IllegalStateException("the list should be scrolled to row " + SCROLLED_TO + ": " + layout);
             }
-            if (layout.nameWidth() >= 200) {
+            if (layout.nameWidth() >= 190) {
                 throw new IllegalStateException("the names should shrink");
             }
-            if (layout.statWidths().isEmpty() || 120 <= layout.statWidths().getFirst()) {
+            if (layout.statWidths().isEmpty() || scrolled.headers().getFirst().width() <= layout.statWidths().getFirst()) {
                 throw new IllegalStateException("the first header should be wider than its column, so it scrolls");
             }
             if (layout.statWidths().size() >= SIX_STAT_IDS.size()) {
@@ -221,8 +231,8 @@ public class TabViewFrameBenchmark {
             Set<UUID> blinked = new HashSet<>();
             long endMillis = nowMillis + 2 * DROP_EVERY_TICKS * TICK_MILLIS;
             while (nowMillis < endMillis) {
-                for (FrameRow<String> row : frame(this).rows()) {
-                    if (row.objective() instanceof ObjectiveCell.Hearts<String> hearts && hearts.isBlinking()) {
+                for (FrameRow<FormattedCharSequence> row : frame(this).rows()) {
+                    if (row.objective() instanceof ObjectiveCell.Hearts<FormattedCharSequence> hearts && hearts.isBlinking()) {
                         blinked.add(row.player());
                     }
                 }
@@ -235,7 +245,7 @@ public class TabViewFrameBenchmark {
 
     // B-03: per-frame work that grows faster than the players (a sort or lookup per cell), more objects per player than before, columns looked up per frame, or an icon width computed per row
     @Benchmark
-    public TabListFrame<String> b03_typicalFrame(Typical frame, Blackhole blackhole) {
+    public TabListFrame<FormattedCharSequence> b03_typicalFrame(Typical frame, Blackhole blackhole) {
         frame.canvas.blackhole = blackhole;
         return frame(frame);
     }
@@ -243,14 +253,14 @@ public class TabViewFrameBenchmark {
     // B-04: blinking or scroll state recomputed from scratch per player, a new "–" string per missing cell, an object per player for dropping the hearts of players who left, an object per heart,
     // the columns left out recomputed per row, or the shown rows copied instead of viewed while scrolled
     @Benchmark
-    public TabListFrame<String> b04_worstFrame(Worst frame, Blackhole blackhole) {
+    public TabListFrame<FormattedCharSequence> b04_worstFrame(Worst frame, Blackhole blackhole) {
         frame.canvas.blackhole = blackhole;
         return frame(frame);
     }
 
     // B-41: making the cells' texts getting slower (a formatter created per cell, a text made twice), which B-03 does not show, as its texts are kept between frames
     @Benchmark
-    public TabListFrame<String> b41_frameWithNewTexts(Typical frame, Blackhole blackhole) {
+    public TabListFrame<FormattedCharSequence> b41_frameWithNewTexts(Typical frame, Blackhole blackhole) {
         frame.canvas.blackhole = blackhole;
         frame.state.forgetTexts();
         return frame(frame);
@@ -275,7 +285,7 @@ public class TabViewFrameBenchmark {
     }
 
     /** One frame as {@code TabView} draws it: the reader's input, then the decisions, then the painting. */
-    private static TabListFrame<String> frame(Frame frame) {
+    private static TabListFrame<FormattedCharSequence> frame(Frame frame) {
         frame.nowMillis += FRAME_MILLIS;
         long tick = frame.nowMillis / TICK_MILLIS;
         if (frame.objectiveKind == ObjectiveKind.HEARTS) {
@@ -283,51 +293,64 @@ public class TabViewFrameBenchmark {
         }
 
         // What the reader builds each frame: the measured heading, and a new list of entries, each with its measured name and number
-        MeasuredText<String> objectiveHeader = text(frame.objectiveHeading);
-        List<PlayerEntry<String>> players = new ArrayList<>(frame.rows.size());
+        MeasuredText<FormattedCharSequence> objectiveHeader = frame.texts.literal(frame.objectiveHeading);
+        List<PlayerEntry<FormattedCharSequence>> players = new ArrayList<>(frame.rows.size());
         for (int i = 0; i < frame.rows.size(); i++) {
             Row row = frame.rows.get(i);
             String score = frame.scoreTexts[i];
-            MeasuredText<String> number = score == null ? null : text(score);
-            players.add(new PlayerEntry<>(row.id(), row.tabListOrder(), row.isSpectator(), row.teamName(), row.profileName(), new MeasuredText<>(row.profileName(), row.nameWidth()),
-                    row.latencyMillis(), frame.health[i], number));
+            MeasuredText<FormattedCharSequence> number = score == null ? null : frame.texts.literal(score);
+            players.add(new PlayerEntry<>(row.id(), row.tabListOrder(), row.isSpectator(), row.teamName(), row.profileName(), frame.texts.literal(row.profileName()), row.latencyMillis(),
+                    frame.health[i], number));
         }
-        FrameInput<String> input = new FrameInput<>(frame.screenWidth, SCREEN_HEIGHT, SERVER_HEADER, SERVER_FOOTER, true, frame.objectiveKind, objectiveHeader, players, frame.texts, METRICS,
-                SPACE_WIDTH, frame.nowMillis, tick);
+        FrameInput<FormattedCharSequence> input = new FrameInput<>(frame.screenWidth, SCREEN_HEIGHT, frame.measured(SERVER_HEADER), frame.measured(SERVER_FOOTER), true, frame.objectiveKind,
+                objectiveHeader, players, frame.texts, METRICS, SPACE_WIDTH, frame.nowMillis, tick);
 
-        TabListFrame<String> decided = frame.state.decideFrame(input);
+        TabListFrame<FormattedCharSequence> decided = frame.state.decideFrame(input);
         TabListPainter.paint(decided, new TabListColors(TabListColors.DEFAULT_ROW_BACKGROUND), frame.texts, frame.canvas);
         return decided;
     }
 
-    private static MeasuredText<String> text(String text) {
-        return new MeasuredText<>(text, text.length() * CHAR_WIDTH);
-    }
-
     /**
-     * The game's texts as strings: a new measured text per call, as the reader creates a new component per call. A header made of a name and a type is its name key, as wide as the scenario set for
-     * that key.
+     * The client's language without the client: Minecraft's and Scoreline's English texts, and the visual order as every language of the client makes it. Minecraft's own language outside the client
+     * leaves the order as it is, which costs almost nothing.
      */
-    private record StringTexts(Map<String, Integer> translatedWidths) implements TabListTexts<String> {
-        @Override
-        public MeasuredText<String> literal(String text) {
-            return text(text);
+    private static final class BenchmarkLanguage extends Language {
+        private final Map<String, String> translations = new HashMap<>();
+
+        /** Reads Scoreline's English texts. */
+        BenchmarkLanguage() {
+            try (InputStream stream = BenchmarkLanguage.class.getResourceAsStream("/assets/scoreline/lang/en_us.json")) {
+                loadFromJson(stream, translations::put);
+            }
+            catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
         }
 
         @Override
-        public MeasuredText<String> translatable(String key, Object... args) {
-            Integer width = translatedWidths.get(key);
-            return width == null ? text(key) : new MeasuredText<>(key, width);
+        public String getOrDefault(String key, String defaultValue) {
+            String translation = translations.get(key);
+            return translation != null ? translation : DEFAULT_INSTANCE.getOrDefault(key, defaultValue);
         }
 
         @Override
-        public MeasuredText<String> translatableOfKeys(String key, String nameKey, String typeKey) {
-            return translatable(nameKey);
+        public boolean has(String key) {
+            return translations.containsKey(key) || DEFAULT_INSTANCE.has(key);
+        }
+
+        @Override
+        public boolean isDefaultRightToLeft() {
+            return false;
+        }
+
+        @Override
+        public FormattedCharSequence getVisualOrder(FormattedText text) {
+            return FormattedBidiReorder.reorder(text, false);
         }
     }
 
     /** A canvas that hands every call's arguments to the blackhole, so the JIT cannot drop the painting. One overload per type, so nothing is boxed. */
-    private static final class BlackholeCanvas implements TabListCanvas<String> {
+    private static final class BlackholeCanvas implements TabListCanvas<FormattedCharSequence> {
         /** Null in setup, which paints without a blackhole. */
         @Nullable
         Blackhole blackhole;
@@ -355,7 +378,7 @@ public class TabViewFrameBenchmark {
         }
 
         @Override
-        public void text(String text, int x, int y, int color) {
+        public void text(FormattedCharSequence text, int x, int y, int color) {
             consume(text);
             consume(x);
             consume(y);
