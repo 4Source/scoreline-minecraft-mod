@@ -22,7 +22,7 @@ Scoreline is a Minecraft mod that shows player statistics as extra columns in th
 | v0.3 | TAB view | Scoreline's own player list with two fixed columns; logo; client startup check; first CurseForge upload (alpha); docs site with install, download and player page; NeoForge update check |
 | v0.4 | Settings | `ClientSettings` and `ServerSettings`, YACL settings screen, refresh interval and request burst, time format, configuration reference |
 | v0.5 | Stat picker | Native stat picker, all stats selectable, six stat columns with a choice of header style, scrolling the TAB list with a scroll bar, Scoreline's own settings screen in place of YACL; beta from here on |
-| v0.6 | Stats API | Stat providers, vanilla stats on the same interface, format presets, API jar, developer guide and Javadoc |
+| v0.6 | Stats API | Stat providers, vanilla stats on the same interface, stats about items, blocks and mobs, formats, API jar on Maven Central, developer guide and Javadoc |
 | v0.7 | Snapshot | Shared snapshot, change tracking, debug command |
 | v0.8 | Stat modes | A mode per stat, hide-me and opt-in, join notice, server settings for operators, admin docs |
 | v0.9 | Public launch | Fabric build, Modrinth, daily version check, project pages |
@@ -47,7 +47,7 @@ v0.1 to v0.9 build the TAB leaderboard for online players in small steps; v0.10 
 - **v0.3 TAB view:** Scoreline's own player list replaces vanilla's and shows playtime and deaths, in vanilla order. The logo. First alpha upload to CurseForge. Docs site with a download page. NeoForge tells players when a newer version exists (see Update check).
 - **v0.4 Settings:** settings layers, YACL settings screen (optional, client only), server settings for the refresh interval and the request burst, changed live on a game that runs its own server; a choice of time format: labeled, digital or decimal.
 - **v0.5 Stat picker:** up to six columns per player, chosen from all statistics (general, per-item, per-block, per-mob). The TAB list can be scrolled. Scoreline draws its own settings screen, so every player has one and YACL is no longer needed. First beta, so the CurseForge project shows up in search.
-- **v0.6 Stats API:** other mods can add stats; these are selectable like vanilla stats. Format presets with options. Separate API jar.
+- **v0.6 Stats API:** other mods can add stats; these are selectable like vanilla stats, and the stat picker names the mod a stat comes from. Formats with options. Separate API jar.
 - **v0.7 Snapshot:** shared snapshot, change tracking, debug command.
 - **v0.8 Stat modes:** a mode per stat, hide-me and opt-in for players, join notice. Operators of a dedicated server change the server settings while it runs, in the settings screen or by command, with a permission per setting that permission mods can grant or deny.
 - **v0.9 Public launch:** Fabric build, publishing to Modrinth as well, daily version check, project pages.
@@ -59,7 +59,21 @@ v0.1 to v0.9 build the TAB leaderboard for online players in small steps; v0.10 
 - **v0.12 Graph interaction:** selecting players, hover details, prefetching, remembered state.
 - **v0.13 History privacy:** detail limits for other players' history, deletion of history, graph access.
 - **v0.14 Storage review:** the levels and tiles are checked against figures measured on real servers, and changed if the figures support it (see Review of levels and tiles).
-- **v1.0 Stable:** fixes from real-server testing; the API is declared stable.
+- **v1.0 Stable:** fixes from real-server testing; the API is declared stable; the changes listed under Changes due with v1.0.
+
+**Changes due with v1.0**
+
+Everything that is postponed to v1.0 is listed here, so nothing is forgotten when it comes.
+
+| Change | Why it waits for v1.0 |
+| --- | --- |
+| The channel version goes to `"2"` | Clients and servers before v1.0 are then refused, and Scoreline does that only with a major version (see Mixed mod versions) |
+| The hello loses its seconds field | Only clients before v0.4 read it; removing it breaks the format |
+| The response gets real gaps for missing values, in place of the reserved number (see No value) | It changes the format of a released payload |
+| The old channel's golden files are deleted | No peer can send those messages any more |
+| The compatibility guarantee starts, with its check before each release | Mixing versions is not guaranteed before v1.0 |
+| The API loses its experimental mark and follows semantic versioning | Until then it may still change |
+| The docs keep one version per minor release whose docs changed | Until then only the latest docs are published |
 
 **Out of scope for now**
 
@@ -75,7 +89,7 @@ The project uses the MultiLoader Template: almost all code lives in a shared mod
 | Module | Content |
 | --- | --- |
 | `common` | Stat providers, payload definitions, TAB view (with the mixin that puts it in place of vanilla's list), settings, history engine, graph view |
-| `api` | The small public API for other mods, from v0.6. Published as its own jar for other mod developers to compile against; players install only the one Scoreline jar, which contains the API too |
+| `api` | The small public API for other mods, from v0.6. Published as its own jar on Maven Central, for other mod developers to compile against; one jar for every loader, because it uses only vanilla classes. Players install only the one Scoreline jar, which contains the API too |
 | `neoforge` | Payload registration, mod start, config screen hook. Built and tested from v0.1 |
 | `fabric` | Same glue for Fabric. Removed in v0.1 and re-created from the then-current template for the public launch in v0.9 |
 
@@ -101,7 +115,7 @@ The project uses the MultiLoader Template: almost all code lives in a shared mod
 | Repository | `4Source/scoreline-minecraft-mod` on GitHub |
 | Mod ID | `scoreline` |
 | Java package | `io.github.foursource.scoreline` (a package part cannot start with a digit, so the name is written out) |
-| Group for the published API jar | `io.github.foursource` |
+| Group for the published API jar | `io.github.4source`. Maven Central grants the group of the GitHub account that publishes, and `foursource` is another account there. A group, unlike a package, may have a part that starts with a digit. Decided in v0.6; `io.github.foursource` before |
 | Target | Minecraft 26.3, NeoForge first |
 | Design documents | `design/spec.md` (this spec) and `design/plans/` (one plan per step). Once in the repository, that copy is the one that counts |
 | User documentation | `docs/` (the MkDocs pages) |
@@ -123,8 +137,8 @@ Vanilla's list (`PlayerTabOverlay`) lays everything out in one long method, caps
 - **Order of a row:** head, name, objective, stat columns, ping.
 - **Header row:** the stat name above each stat column, using Minecraft's translated stat names, on one line, and the objective's display name above the objective column. The objective gets a heading only when its display name was set and is not blank: vanilla uses the objective's internal name when none is given, which is not meant for players, so that one is not shown; a display name with the same text as the internal name and no style of its own counts as not set. Stat names are grey; the objective's display name keeps its own colour, and is grey where it has none; the header row has no row background, so it is not read as a player. There is a header row when at least one shown column has a heading, so a list whose stat columns are all left out (see below) has one only for the objective's heading. On a server without Scoreline the list therefore differs from vanilla's when the objective has a display name.
 - **Long header names:** a name wider than its column scrolls, like vanilla's button labels: it stands still at its start for about 1.5 seconds, scrolls to its end, pauses, and returns. Only names that do not fit scroll, and all scrolling text (headers, and player names and objective values that do not fit, see below) moves in sync. A stat column is as wide as its widest value, but at least about eight characters, and as wide as its header when there is room for it. The objective column likewise widens for its heading when there is room, but only when some player shows an objective, so an empty column never appears for a heading alone.
-- **Optional icon:** a header may show an icon in front of its name. v0.3 has none; from v0.5 item and block stats show their item, depending on the header style the player chooses (see v0.5); mob stats, general stats and blocks without an item (such as fire) have none; API stats may bring one (v0.6). Text is always there, icons are an addition.
-- **Formatting:** values look exactly as on the vanilla statistics screen, right-aligned. From v0.4 time values use the labeled time format by default, and a player may choose the digital or the decimal one instead (see v0.4).
+- **Optional icon:** a header may show an icon in front of its name. v0.3 has none; from v0.5 item and block stats show their item, depending on the header style the player chooses (see v0.5); mob stats, general stats and blocks without an item (such as fire) have none; API stats show the item they are about, or one their mod names (v0.6). Text is always there, icons are an addition.
+- **Formatting:** values look exactly as on the vanilla statistics screen, right-aligned. Damage is the exception from v0.6: it is written with one decimal and grouped like every other number (`1,234.5`, where the statistics screen shows `1234.50`), as an API stat with one decimal place is. From v0.4 time values use the labeled time format by default, and a player may choose the digital or the decimal one instead (see v0.4).
 - **Missing data:** a column shows "–" until the first response arrives.
 - **Rows:** one list of at most 20 rows, as in vanilla, and fewer if the screen is too short for 20 rows plus the server's header and footer. Unlike vanilla, the list never wraps into a second list beside the first: with stat columns a slot (one player's entry: head, name, objective, stat columns, ping) is wide, lists side by side do not go well with scrolling, and that code would be thrown away when scrolling comes. Columns are never squeezed and nothing is drawn off the screen. If not all players fit, the last row shows "+N more" instead of a player, where N counts the players below the last one shown. Until scrolling comes in v0.5, a server with more than 20 players therefore shows 19 of them and "+N more" (21 players: 19 and "+2 more"). From v0.5 the list scrolls instead: every row shows a player, and a scroll bar replaces the "+N more" row (see v0.5).
 - **When the list is too wide:** long display names (rank prefixes), hearts and, from v0.5, six stat columns can make the list wider than the screen. Then, in this order: the objective and the stat columns give up the room for their headings, the objective down to its widest value and the stat columns down to their widest value or eight characters (the headings scroll); names narrow, down to about eight characters, and a name that does not fit scrolls like a header, so the end of the name, where the player's own name usually is, is never cut off; stat columns narrow to the wider of their widest shown value and four characters (their headers scroll in the narrower space); if it still does not fit, stat columns are left out from the right; if even that is not enough, the objective narrows and a value that does not fit scrolls like a header (hearts always fit). Room that a step frees is given back in the reverse order: first the stat columns still shown widen back to the width of their values, from the left, then names grow, but never wider than the widest name, and last the objective and then the stat columns widen for their headings, from the left. Names get room before headers, because a scrolling header is expected and a scrolling name is not.
@@ -140,17 +154,18 @@ Vanilla's list (`PlayerTabOverlay`) lays everything out in one long method, caps
 - **Columns:** up to six, chosen by the player from all statistics. Six rather than four, decided in v0.5: a request may carry up to 16 stat IDs, so the protocol needs no change, and on a narrow screen the rules for a list that is too wide leave the extra columns out from the right, so they cost nothing there.
 - **Scrolling:** the list scrolls when not all players fit, with the mouse wheel while the list is shown, one row per step; the wheel then does not change the hotbar slot. A thin scroll bar at the right edge of the list shows the position and the share of players in view, as in vanilla's scrolling lists; there is none when every player fits. Every row shows a player, so there is no "+N more" row any more. Decided in v0.5: a scroll bar rather than "+N" rows above and below, because it costs no row and reads like every other scrolling list of the game.
 - **Names:** a column header always shows the stat's translated name; there are no custom labels. Minecraft's stat names are fully translated, and mods using the API must supply translatable names. Long names scroll (see v0.3).
-- **Header style:** a general stat is named by its own translated name ("Jumps"). A per-item, per-block or per-mob stat is named by its object and its stat type, as the vanilla statistics screen names them ("Diamond Ore: Times Mined", "Zombie: Killed"). The player chooses one style for these headers: icon, name and type (the default); name and type; or icon and type ("Times Mined" after the diamond ore icon). Mobs, and blocks without an item (such as fire), have no icon, so their stats always show name and type, whatever the style.
+- **Header style:** a general stat is named by its own translated name ("Jumps"). A per-item, per-block or per-mob stat is named by its object and its stat type, as the vanilla statistics screen names them ("Diamond Ore: Times Mined", "Zombie: Killed"). The player chooses one style for these headers: icon, name and type (the default); name and type; or icon and type ("Times Mined" after the diamond ore icon). Mobs, and blocks without an item (such as fire), have no icon, so their stats always show name and type, whatever the style. A mob's own icon, from its spawn egg or set by a mod through the API, is left for a later version (decided in v0.6).
 
 **v0.6**
 
-- **API stats:** columns can show stats from other mods, formatted with their preset (see Stats API).
+- **API stats:** columns can show stats from other mods, written in the format their mod chose (see Stats API). A stat with a type follows the header style like an item stat ("Wizards: Reputation"); one without a type always shows its name, with its icon in the styles that show icons. The header does not name the mod, because it has too little room.
+- **No value:** a player for whom a stat has no value shows "–", as before the first response.
 
 ## Networking (v0.2, extended in v0.4 to v0.8)
 
 The client asks for data only while TAB is held, and the server answers only that client.
 
-1. **Hello (server → client, on join):** protocol version, refresh interval (in milliseconds from protocol version 2, and in whole seconds for older clients), the stat modes, and the definitions of API stats (ID, translatable name, kind, format preset with options). The table below shows which part arrives in which step.
+1. **Hello (server → client, on join):** protocol version, refresh interval (in milliseconds from protocol version 2, and in whole seconds for older clients), the stat modes, and the definitions of API stats (see What the hello says about API stats). The table below shows which part arrives in which step.
 2. **Request (client → server, on TAB press):** the stat IDs of the player's configured columns.
 3. **Response (server → that client):** for each online player, the UUID and the requested values.
 4. **Refresh:** while TAB stays held, the client repeats the request at the announced interval.
@@ -187,15 +202,30 @@ Only the server announces its protocol version; the server never learns the clie
 | v0.2 | Protocol version, refresh interval (fixed at 2 seconds) | The stat IDs wanted; the client always sends playtime and deaths |
 | v0.4 | Protocol version 2. Refresh interval from the server config, also in milliseconds (an appended field; the seconds stay for older clients, rounded up); sent again when the host of a singleplayer or LAN game changes it | Unchanged |
 | v0.5 | Unchanged | The player's chosen stat IDs |
-| v0.6 | Definitions of API stats | Unchanged |
+| v0.6 | Protocol version 3. Definitions of API stats, in the player's language; sent again when the player changes the language | Unchanged |
 | v0.7 | Unchanged | Unchanged; answers come from the shared snapshot |
-| v0.8 | Stat modes, so the client offers only visible stats; sent again when they change | Unchanged |
+| v0.8 | Stat modes, as the default mode and the exceptions by stat ID or category, so the client offers only visible stats; sent again when they change | Unchanged |
 
 The request and response formats are the same from v0.2 on, and the hello payload starts with a protocol version, so later versions extend the protocol without breaking older clients (see Mixed mod versions).
 
 v0.8 adds payloads for reading and changing the server settings (see Operators and permissions). The client sends a request (which settings it may change, or a change), and the server answers only that client, so the server still sends nothing unasked except the hello. They raise the protocol version.
 
-A vanilla stat's ID is Minecraft's own stat name, the one scoreboard objectives use: for example `minecraft.custom:minecraft.play_time` or `minecraft.mined:minecraft.diamond_ore`. `minecraft:play_time` alone is not unique, because it only names the value inside the stat type `minecraft:custom`. API stats use IDs such as `questmod:quests_completed`.
+A vanilla stat's ID is Minecraft's own stat name, the one scoreboard objectives use: for example `minecraft.custom:minecraft.play_time` or `minecraft.mined:minecraft.diamond_ore`. `minecraft:play_time` alone is not unique, because it only names the value inside the stat type `minecraft:custom`. API stats use IDs such as `questmod:quests_completed`, and a stat about an item, block or mob one built like Minecraft's: `shopmod.times_sold:minecraft.diamond_sword`.
+
+**What the hello says about API stats (v0.6)**
+
+- **Only API stats.** The client needs no list of the other stats: NeoForge checks at join that the client has every entry of the server's stat, item, block and mob registries, and refuses it otherwise. A list of all would be about 8,000 IDs.
+- **Content:** per mod its ID and display name, and per definition everything the client needs to show it: ID, name, type, kind, format, icon and what it is about. The value function stays on the server.
+- **Names** travel as the translation key and a text. The client uses its own translation of the key if it has one, so a resource pack or the mod itself on the client wins; otherwise the text. The server takes the text from the mod's language file for the player's language (which every client reports at login and after a change), else from its English one. Where neither has one, the text is left out, so the client shows its own translation or the key, and a warning in the log names the key, unless Minecraft's English file has it: a mod may use Minecraft's keys, which every client knows, so the server never looks up Minecraft's texts for the client. The same goes for types and unit texts. Decided in v0.6: names in the hello rather than in a request and response of their own, because a server has a few dozen API stats, and a header would have no name until the answer came.
+- **A group is one definition:** a stat about an item tag, or about every item, is sent once. The client knows the tags, because the server sends them to every client, and works out the stats itself; it does so again after the tags change (`/reload`).
+- **Limits:** at most 1,000 definitions, and a maximum length for every ID, key and text, so that the largest legal definitions take at most half of Minecraft's limit of 1,048,576 bytes for one payload. Definitions over the limit are left out, with a warning naming the mod. Without this, one mod could make the hello megabytes large: NeoForge would split it and slow every join, and where a loader does not split payloads, players with Scoreline could not join.
+- The whole hello, with every field at its largest, must stay below Minecraft's limit. A test builds it and checks its size; a new field changes the payload's constructor, so the test does not compile until it fills that field too.
+
+**No value (v0.6)**
+
+A player may have no value for a stat: no account, no race finished. From v0.8 the server also leaves out values a stat mode hides from the requester. The response has exactly one number per player and stat, so the smallest `long` (−9,223,372,036,854,775,808) is reserved for "no value", and the client shows "–". A client before v0.6 would show the number itself.
+
+Decided in v0.6: a reserved number rather than a response with real gaps. The gaps would need a second response payload beside the old one until v1.0, or a new channel version, which locks out every older client. The reserved number costs 10 bytes per missing value. With v1.0 the channel changes anyway, and the response then gets real gaps (see Changes due with v1.0). The API's constant for it stays.
 
 ## Configuration (v0.4, extended in later steps)
 
@@ -245,7 +275,7 @@ From v0.8 the server settings can be changed on any server while it runs, by eve
 | Setting | Since | Default | Notes |
 | --- | --- | --- | --- |
 | Time format | v0.4 | Labeled | Labeled (`01 h 30 m 00 s`), digital (`01:30:00`) or decimal (`1.50 h`, as vanilla's statistics screen) for time stats (see TAB view) |
-| Stat columns | v0.5 | Playtime, deaths, none, none, none, none | One setting holding the six columns in order, stored in the file as one list of stat IDs, an empty ID for a column that shows nothing; in the General tab as a group (see The settings screen). Each column is a button that opens the stat picker (described under Graph screen) and has its own reset to its default. The buttons work only in a world, singleplayer or on a server, and say so in their tooltip otherwise: the game knows its items' properties, which the picker's icons and list need, only from then on. Picking a stat another column already shows swaps the two columns, so the order is changed by picking; resetting a column to its default swaps the same way, so two columns never show the same stat. Reading the file keeps a stat named twice in the first column and clears the later one, with a warning; a shorter list is filled with empty columns, and a longer one is cut after six, with a warning. From v0.8 only stats the server allows are offered |
+| Stat columns | v0.5 | Playtime, deaths, none, none, none, none | One setting holding the six columns in order, stored in the file as one list of stat IDs, an empty ID for a column that shows nothing; in the General tab as a group (see The settings screen). Each column is a button that opens the stat picker (described under Graph screen) and has its own reset to its default. The buttons work only in a world, singleplayer or on a server, and say so in their tooltip otherwise: the game knows its items' properties, which the picker's icons and list need, only from then on. Picking a stat another column already shows swaps the two columns, so the order is changed by picking; resetting a column to its default swaps the same way, so two columns never show the same stat. From v0.6, on a server with Scoreline, a column whose stat neither the game nor that server knows, for example one of a mod the server lacks, has its button's text in yellow, with a tooltip saying that the column is left out on this server; it shows the stat's ID, as nothing else names it. Without the stats of a server with Scoreline nothing is marked, as nothing can be known; decided in v0.6: one marker that is never wrong rather than a second one for "not known yet". Reading the file keeps a stat named twice in the first column and clears the later one, with a warning; a shorter list is filled with empty columns, and a longer one is cut after six, with a warning. From v0.8 only stats the server allows are offered |
 | Column header style | v0.5 | Icon, name and type | Name and type, or icon and type, for per-item, per-block and per-mob columns (see TAB view, v0.5); in the General tab |
 | Visibility (hide me, opt-in) | v0.8 | Visible | Chosen by the player, stored on the server |
 | Tile cache size | v0.11 | 128 MB | 32 to 512 MB |
@@ -261,7 +291,7 @@ Saved to `config/scoreline-client.json`.
 | Refresh interval | v0.4 | 1,000 ms | How often clients may refresh while TAB is held; 50 ms to 60 s, in steps of 50 ms. Stats change at most once per game tick (50 ms) and the client checks once per tick, so a shorter interval or a finer step would change nothing. The limits only rule out values that cannot work: whether the server handles the chosen interval for its number of players is the admin's call. Clients before v0.4 read whole seconds, so they ask at most once a second |
 | Request burst | v0.4 | 5 | Requests one player may send in a row before the refill limits them; 1 to 20. A larger burst forgives more extra requests (TAB pressed again and again) but lets a modified client send more at once; the refill, which follows the refresh interval, still bounds the rate over time |
 | Default stat mode | v0.8 | Coarse for others | Applies to every stat without an override |
-| Mode overrides | v0.8 | none | A mode for a single stat or a whole category, for example everything under "picked up" |
+| Mode overrides | v0.8 | none | A mode for a single stat or a whole category, for example everything under "picked up" or every API stat of one mod (the part of its ID before the colon or the first dot) |
 | History retention per level | v0.10 | 48 hours, 90 days, forever | Minutes, hours, days; ranges under History recording |
 | Graph access | v0.13 | Everyone | Everyone, operators only, or nobody |
 | Deletion list path | v0.13 | `scoreline/deletions.dat` in the server root | Must lie outside the world folder; see Deletion and backups under Privacy |
@@ -292,32 +322,69 @@ Editing the JSON file by hand while the game runs is not picked up until restart
 
 Other mods can add their own stats, which then appear in the stat picker, the TAB columns and later the graphs like any vanilla stat.
 
-Stats that a mod registers in Minecraft's normal statistics system appear automatically: its general stats, the stats of its items, blocks and mobs, and those of a stat type of its own that counts items, blocks or mobs ("Times Enchanted"), below the item or mob they count. A stat type that counts something else has no tab to stand in, so the picker leaves it out; its stats still work as a column when their ID is written into the config file. The API is for values kept elsewhere, such as "quests completed" or a money balance.
+**When a mod needs it**
+
+Stats that a mod registers in Minecraft's normal statistics system appear automatically: its general stats, the stats of its items, blocks and mobs, and those of a stat type of its own that counts items, blocks or mobs ("Times Enchanted"), below the item or mob they count. A stat type that counts something else has no tab to stand in, so the picker leaves it out; its stats still work as a column when their ID is written into the config file.
+
+| The mod | Use |
+| --- | --- |
+| Is on the server and the clients, and counts something | Minecraft's statistics |
+| Is only on the server | The API. A stat it registered in Minecraft's system would be missing on the clients, and NeoForge would refuse them |
+| Keeps the value itself, such as a money balance | The API |
+
+**A provider** is one class per mod that returns the list of its stat definitions. Scoreline asks for the list at every server start, so a mod can build it from its own config, for example one stat per quest line. Decided in v0.6: a list per mod rather than a class per stat, because ten stats would need ten classes and registrations, and a list from a config would not be possible.
 
 **A stat definition**
 
-| Field | Meaning |
+| Field | Required | Meaning |
+| --- | --- | --- |
+| ID | Yes | For example `questmod:quests_completed`. The part before the colon is the mod's ID; it names the mod in the stat picker |
+| Name | Yes, unless the stat is about something | Translation key. Built from the ID in Minecraft's pattern, `stat.<namespace>.<path>` (`stat.questmod.quests_completed`), or chosen by the mod |
+| Type | Only for a stat about something | Translation key of what is measured ("Times Sold"), built as `stat_type.<namespace>.<path>` or chosen by the mod. Also for general stats that measure the same of several things: "Wizards: Reputation", "Knights: Reputation" |
+| Kind | Yes | Counter (only rises) or gauge (goes up and down) |
+| Value function | Yes | Returns the stat's value for an online player, called on the server |
+| Format | No, plain number | A form plus options, see below |
+| About | No | An item, block or mob, a tag of them, or every one of them, see below |
+| Icon | No | An item. A stat about an item or block shows that one |
+
+Definitions are made with a builder, so a later version can add an optional field without breaking mods that were compiled before. There is no description: the stat picker would be the only place to show it (decided in v0.6).
+
+**What a stat is about** decides where the stat picker lists it:
+
+| About | Place in the stat picker |
 | --- | --- |
-| ID | For example `questmod:quests_completed` |
-| Name, description | Translatable text |
-| Kind | Counter (only rises) or gauge (goes up and down) |
-| Format | A preset plus options, see below |
-| Value function | Returns the stat's value for an online player, called on the server |
+| Nothing | General |
+| An item or block | Items, below that item or block |
+| A mob | Mobs, below that mob |
+
+- The stat takes its name and icon from the item, block or mob, so the mod gives only the type, as with Minecraft's own stats.
+- A tag (`ItemTags.PICKAXES`) or every item stands for one stat per item, not for a total; a total over all pickaxes is a general stat. The value function then also gets the item.
+- Decided in v0.6: the mod says what the stat is about rather than naming a tab, because a stat in the Items tab needs an item to stand under.
 
 **Formats**
 
-- Presets: plain number, time, distance, number with decimals.
-- Options: unit text before or after the number (translatable), decimal places, time unit (ticks, seconds, milliseconds).
-- If the providing mod is also installed on the client, it may register its own formatting code there. The preset remains the fallback for everyone else.
+- Forms: plain number, number with decimals, time, distance. A time counts ticks and a distance centimetres, as Minecraft's own stats do; the player's time format decides how a time is written, and a distance is written in centimetres, metres or kilometres by its size.
+- Options: a unit, for plain numbers and decimals; decimal places.
+- A unit is a translatable text with the number's place in it, exactly one `%s`: `$%s`, `%s €`, `%s coins`. So the translator decides on the side and the space, which differ between languages (`$3`, but `3 €`). `%%` writes a percent sign, as in Minecraft's language files. Its key is built as `unit.<namespace>.<path>` or chosen by the mod.
+- A unit text without exactly one `%s`, or over its maximum length, counts as missing, with a warning in the log. A client without a usable text, its own translation included, shows the number alone.
+- A form the client does not know, from a newer server, is shown as a plain number.
+- Decided in v0.6: no time unit. Every one of Minecraft's time stats counts ticks, so a mod that measures seconds or milliseconds converts them itself. A unit can be added later without breaking any mod; once released, it could not be taken away.
+- Formatting code of the providing mod on the client, for example `3 g 20 s` in place of `320 coins`, is left out until a mod needs it (decided in v0.6): it can be added without breaking any mod, while it would need a second registration and run while the list is drawn.
+
+**Values**
+
+- Values are whole numbers (`long`). Decimal values are stored scaled. A constant of the API means "no value" (see No value).
+- The value function gets the `ServerPlayer`, always one who is online, and runs on the server thread, also from v0.7 on. It must answer at once, without reading files or a database.
+- Scoreline asks providers for values; providers do not push changes.
 
 **Rules**
 
-- Values are whole numbers (`long`). Decimal values are stored scaled.
-- The server sends all API stat definitions in the hello payload, so server-only mods can add stats.
-- Vanilla statistics are wrapped by a built-in provider and use the same interface. It declares `time_since_death` and `time_since_rest` as gauges, because Minecraft sets them back to 0 on death and after sleeping. The other vanilla statistics are counters.
-- Scoreline asks providers for values; providers do not push changes.
-- A provider that throws an error is switched off with a log warning naming the mod. From v0.10 its stats leave the recorded set and get a "recording stopped" marker. Slow providers are measured and reported.
+- The server finds every stat through one lookup, whether it comes from Minecraft or a mod. Vanilla statistics are wrapped for it, each when it is first asked for. The wrapper declares `time_since_death` and `time_since_rest` as gauges, because Minecraft sets them back to 0 on death and after sleeping. The other vanilla statistics are counters.
+- If two stats have the same ID, the first stays, and Minecraft's comes before any mod's; a log warning names the mod whose stat is left out.
+- A value function that throws an error switches off its definition until the server restarts, with one log warning naming the stat and its mod. Its column stays and shows "–". The mod's other stats keep working. If the provider fails to return its list, all its stats are left out, with a warning. From v0.10 a stat that is switched off leaves the recorded set and gets a "recording stopped" marker.
+- A stat whose values for all players take longer than 5 ms, a tenth of a tick, is named in the log once. It stays on, because a single slow moment can have other causes.
 - Registration uses Java's `ServiceLoader`; a plain `register(...)` method is the fallback if that proves unreliable across loaders.
+- A mod only compiles against the API jar and never ships it: the classes come from the Scoreline jar on the server, so there is one copy of them. Without Scoreline nothing looks for the provider, so the mod works unchanged; for that, only the provider may use API classes.
 - The API is marked experimental from v0.6 until v1.0 and follows semantic versioning after that.
 
 ## History recording and storage (v0.10)
@@ -399,7 +466,7 @@ What follows from this:
 
 - "No entry means 0" is only true for stats that were being recorded. The server therefore keeps track of the recorded set: the IDs and kinds of all recorded stats.
 - The sorted list is hashed (SHA-256). Each set is stored once per server under its hash, and a player's state file stores only the hash.
-- The set changes when a stat mode changes, a provider is added or switched off, a mod is added or removed, or an update renames a stat ID.
+- The set changes when a stat mode changes, an API stat is added or switched off, a mod is added or removed, or an update renames a stat ID.
 - After a change, the old and the new list are compared, for online players at once and for everyone else at their next join:
   - A stat that is new in the set and above 0 is recorded with "unknown start"; no gain is counted.
   - A stat that is new in the set and 0 gets no entry.
@@ -585,11 +652,12 @@ The sketch shows proportions and placement only; the final look follows vanilla 
 **Stat picker (built in v0.5, shared with the TAB settings)**
 
 - A separate screen in the style of the vanilla statistics screen, opened from a column button in the settings screen and, from v0.11, from the graph screen's stat button.
-- **Tabs and items:** the screen has the settings screen's frame (tab bar, search field with its clear button, list, footer) and three tabs: General, Items and Mobs, named as in the vanilla statistics screen. General has one row per stat. Items and Mobs have one row per item, block or mob, sorted by name, which a click opens to show its stats below it ("Times Mined", "Times Crafted"), indented and with the type's icon from the vanilla statistics screen (a mob's types have none there); all are closed at first, except the one with the edited column's stat, on whose tab the picker opens, scrolled to it. An item with a single stat is one row with name and type ("Fire: Times Mined"). From v0.6 the API stats join the general ones. Decided in v0.5: rows that open rather than one row per stat, because the Items list would have about 8,000 rows instead of 1,800, and rather than vanilla's grid of a cell per type, because the types are written out instead of being icons to learn, and arrow keys and Enter work row by row.
+- **Tabs and items:** the screen has the settings screen's frame (tab bar, search field with its clear button, list, footer) and three tabs: General, Items and Mobs, named as in the vanilla statistics screen. General has one row per stat. Items and Mobs have one row per item, block or mob, sorted by name, which a click opens to show its stats below it ("Times Mined", "Times Crafted"), indented and with the type's icon from the vanilla statistics screen (a mob's types have none there); all are closed at first, except the one with the edited column's stat, on whose tab the picker opens, scrolled to it. An item with a single stat is one row with name and type ("Fire: Times Mined"). A heading shows the icon all its stats share, otherwise none, and a stat below it shows its own icon only where it differs from the heading's: a mob's heading has none, as Minecraft's "Killed" has no icon, so one mod's stat with an icon of its own, such as a bow on "Times Hunted", stays on its own row and does not stand for every mob (decided in v0.6). From v0.6 the API stats stand where what they are about belongs (see Stats API), so there is no tab for mods: it would leave open where a mod's stat about an item belongs. Decided in v0.5: rows that open rather than one row per stat, because the Items list would have about 8,000 rows instead of 1,800, and rather than vanilla's grid of a cell per type, because the types are written out instead of being icons to learn, and arrow keys and Enter work row by row.
 - **Search:** a search field above the list filters it with a fuzzy search. A stat matches when every word of the query (split at spaces, case ignored) is found in its translated name, its translated type or its ID (which holds the registry name of its object and the mod's namespace), letter by letter in order with other letters allowed between, so "dmd ore" finds "Diamond Ore" and "diamondore" finds `diamond_ore`. Each match has a score: letters next to each other and letters that start a word score higher, gaps lower; the list shows the best score first, with the list order breaking ties. Typos with swapped letters are not matched: across thousands of stats an edit distance brings too many unrelated results. The same search filters the settings screen.
 - **Types in a search:** an item opens by itself when the search fits some of its stats better than its others, and then shows only those: "diamond ore mined" opens Diamond Ore with "Times Mined" alone, "diamond ore" leaves it closed. A click on such an item first shows all its stats, the next one closes it. This follows from the scores, so it needs no list of type names and works in every language.
 - **Only good matches:** the picker shows a stat only if its score is at least 70 % of the best score in all tabs. Without this limit "dia ore" finds over 1,300 items, most of them by letters scattered over their IDs; with it, 11. Each tab's title shows its number of matching items, as in the settings screen, and a tab without one says so ("No stats in this tab match"). The settings screen has no such limit, as a match in a description scores low on purpose.
-- **Stats in use:** for the column buttons, each stat another column shows carries that column's number, and so does its item, as a closed item would hide it; the stat of the column being edited is marked as selected. Picking a stat another column shows swaps the two columns; picking the selected one changes nothing. A "Clear column" button beside Cancel empties the column, from every tab and during a search; it is inactive when the column is already empty.
+- **Mods (v0.6):** a row whose stat, item, block or mob comes from a mod shows the mod's name in grey at its right end; a stat's row below an item names the mod of the stat's type. It is the same for stats from the API and from Minecraft's own system. The mod is the one whose ID is the namespace: of the stat's type, or for a general stat of the stat itself. Its name comes from the hello for API stats, otherwise from the client's mods; without either the label shows the namespace. The label takes at most a third of the row; a longer mod name scrolls, as a long stat name does. Every tab stays sorted by name, mods' stats among Minecraft's: the label tells them apart, and a search for a mod's name lists its stats together (decided in v0.6). The search also finds a stat by its mod's name, scored as low as its ID.
+- **Stats in use:** for the column buttons, a bar at the left end of the row marks the stats the columns show: white for the column being edited, from v0.6 grey for every other column. A closed item, block or mob has the bar of the stats it hides, white before grey. Until v0.6 the number of the other column stood at the right end, where the mod's name is now; the narrator still reads it. Picking a stat another column shows swaps the two columns; picking the selected one changes nothing. A "Clear column" button beside Cancel empties the column, from every tab and during a search; it is inactive when the column is already empty.
 - Picking a row returns to the previous screen with that stat. Recently used stats are not kept: the search finds a stat as fast, and the list stays the same every time (decided in v0.5).
 
 ## Server performance (v0.10, change tracking from v0.7)
@@ -652,6 +720,8 @@ By default every player is visible in graphs, but other players see at most hour
 
 The server sets one default mode and can override it per stat or category; the five modes are listed under Configuration. Stat modes, hide-me, opt-in and the join notice ship in v0.8, before the public launch, because the TAB columns already show other players' stats. The limits on history detail, deletion and graph access follow in v0.13.
 
+Until v0.8 every player can see every API stat, and the developer guide says so, so no mod publishes private values before. From v0.8 a definition may suggest a mode, for example Private for a bank balance; a mode the server sets for the stat or its category wins.
+
 **Admin controls**
 
 - Set any stat or category to Off, or switch history off entirely.
@@ -708,8 +778,8 @@ Two ways to draw the line after a decrease were considered. Showing the true tot
 | A player's stats file is missing or unreadable | Minecraft loads it as empty, so every counter goes down and follows the rule above |
 | A stat that legitimately goes up and down | It must be declared a gauge. No decrease detection; tiles store minimum, maximum and last value |
 | First join of a player with the mod installed | Player baseline ("history starts here"): counters above 0 are stored with "unknown start" and no gain; all other counters are 0 from here on, so their first entry is a real gain |
-| A stat enters the recorded set later (mode Off to on, new provider, new mod, renamed ID) | Above 0: stored with "unknown start", no gain. At 0: nothing is written |
-| A stat leaves the recorded set (mode to Off, provider switched off, mod removed) | A "recording stopped" marker is written. The graph shows a gap, not a flat line |
+| A stat enters the recorded set later (mode Off to on, new API stat, new mod, renamed ID) | Above 0: stored with "unknown start", no gain. At 0: nothing is written |
+| A stat leaves the recorded set (mode to Off, API stat switched off, mod removed) | A "recording stopped" marker is written. The graph shows a gap, not a flat line |
 | A value rose while nothing was recording (the server ran without the mod, an edited stats file) | Found at join by comparing with the state file. The new value is stored with a "changed while not recorded" marker and is not counted as gain |
 | History deleted while the player is online | A new baseline is taken at once |
 | A backup from before a deletion is restored | The deletion is applied again at server start from the deletion list (see Deletion and backups under Privacy) |
@@ -738,8 +808,9 @@ Everything that decides something is tested by machine; only the thin layer that
 
 | Kind | What it covers | How |
 | --- | --- | --- |
-| Unit tests | Encoding, levels, retention, baseline and decrease rules, recorded-set changes, request budget, format presets, config validation, layout decisions, the server's and client's protocol handling; from v0.10 the overload rules of the history hand-over queue, step by step | JUnit in `common`, with fakes for the loader's services; Minecraft classes allowed, no running game; time is passed in, so tests run on a fake clock |
+| Unit tests | Encoding, levels, retention, baseline and decrease rules, recorded-set changes, request budget, formats, config validation, layout decisions, the server's and client's protocol handling; from v0.10 the overload rules of the history hand-over queue, step by step | JUnit in `common`, with fakes for the loader's services; Minecraft classes allowed, no running game; time is passed in, so tests run on a fake clock |
 | Property tests (from v0.10) | Rules that must always hold, for example "a tile's start value plus its differences equals the next tile's start value" and "all levels show the same total at a shared boundary". Until then, the fuzzers' round trip ("what decodes, re-encodes to the same payload") is the property test of the codecs | Thousands of random inputs per rule |
+| Payload sizes | The largest legal message of every payload stays below Minecraft's limit in its direction, the whole hello included (v0.6) | Built with every field at its limit and encoded in a unit test |
 | Protocol compatibility | Today's code reads the messages of every earlier protocol version, and (from v1.0) earlier releases read today's messages | Stored example messages per protocol version (golden files), read by one generic test; see Mixed mod versions and Gates |
 | Simulation, correctness run (v0.10) | The history engine over more than a year: every tile of every level is created, closed, packed and deleted, across a year boundary and every retention limit; scripted events (crash, restored backup, a mode set to Off, a clock jump, overload); exact sizes (bytes per stored change, files per player) | Plain Java on a fake clock with a few players; every result is compared with a simple in-memory record of the true values |
 | Crash safety (v0.10) | Startup recovers everything before a broken log entry, and every failed write leaves the files recoverable | The log is cut off at a position, or a test file layer behind `HistoryStore` fails the *n*-th write; record boundaries and a sample on pull requests, every position before a release |
@@ -748,7 +819,7 @@ Everything that decides something is tested by machine; only the thin layer that
 | Fuzzing | Decoding of what clients send to the server: malformed input must be rejected, never throw unexpected exceptions or allocate without bound. Scoreline is public, so a server may have players with modified clients | Jazzer (`@FuzzTest`); found inputs are kept and run in every build |
 | Game tests, server side | The mod loads, hello is sent, a request gets the right answer, hidden stats are not sent, the request budget holds; a vanilla client gets no Scoreline message and still plays, and appears in modded clients' lists; a hostile modified client (flooding, the largest request, unknown or hidden stats) cannot harm the server; a player who leaves is forgotten, also over many joins and leaves; from v0.7, the work per tick does not grow with the number of players holding TAB (counted, not timed) | Minecraft's game-test framework on a headless server with mock players; a mock player's connection can act as a modded or a vanilla client |
 | Jar check | The published jar is complete: version filled in, service registrations present, no test classes, no spark | Opens the built jar in the build, without starting Minecraft |
-| Smoke test | A dedicated server starts with the **built jar**, logs Scoreline's version and stops cleanly | A dedicated server with the jar in its mods folder, stopped with `stop` |
+| Smoke test | A dedicated server starts with the **built jar**, logs Scoreline's version and stops cleanly; from v0.6, Scoreline finds the stats of the example mod's jar there, and the example mod alone also starts without Scoreline | A dedicated server with the jars in its mods folder, stopped with `stop`; from v0.6 twice, with both mods and with the example mod only |
 | Load run | 50 mock players, each asking at the default refresh interval for 30 seconds, get every answer: the request budget never refuses a client that follows the protocol, and nothing is dropped under sustained load. Correctness only: its timings are uploaded for reading, never compared | The manual profiling run's load on a headless server, nightly and before a release |
 | Client startup check (from v0.3) | The built jar loads in a real client with the right version, and all client hooks attach. It also takes screenshots of the drawing layer (the TAB view with a few players, the TAB view with more players than fit, "+N more" (from v0.5 the scroll bar) and a scrolling header, the settings screen, from v0.5 the stat picker, later the graph screen) and attaches them to the pull request | A real client on a virtual display, started once and quit; see New Minecraft versions |
 | Client against servers (from v0.3) | The modded client joins a vanilla server and sends no request, and joins a modded server and gets a response | The client startup check, extended to join a local vanilla server, then a local modded server |
@@ -822,7 +893,7 @@ The build-and-test workflow runs them on every change, so a failing test blocks 
 3. **Tag:** the merge of that pull request starts the Publish workflow. It runs only for a merged pull request from a `release/v*` branch that the GitHub App opened, takes the version from the branch name, tags the merge commit `vX.Y.Z` and verifies that it equals the version in `gradle.properties` on that commit.
 4. **Build:** build the jars once, after the full test suite has passed.
 5. **Draft:** create a draft GitHub Release with this version's `CHANGELOG.md` section as its body and the jars attached.
-6. **Publish:** the upload to CurseForge (from v0.3) and to Modrinth (from v0.9) waits for the maintainer's approval. The project page comes from `store/` (name, summary, description and gallery): a feature's pull request updates it, and once the release is published, the maintainer copies the changes to CurseForge by hand, because its upload API only takes files. Modrinth's API can change all of it, so `store/` is laid out to be uploaded from v0.9.
+6. **Publish:** the upload to CurseForge (from v0.3) and to Modrinth (from v0.9) waits for the maintainer's approval. The project page comes from `store/` (name, summary, description and gallery): a feature's pull request updates it, and once the release is published, the maintainer copies the changes to CurseForge by hand, because its upload API only takes files. Modrinth's API can change all of it, so `store/` is laid out to be uploaded from v0.9. From v0.6 the API jar goes to Maven Central, after the same approval: a published version can never be changed or deleted there.
 7. **Announce (from v0.3):** publishing the draft updates `update.json` on the docs site (see Update check), so the update runs on the release's published event. Until v0.4 the maintainer publishes it by hand; from v0.5 the Publish workflow publishes it after the maintainer's approval, in an environment of its own next to the uploads'. The review dialog lists the waiting environments with a checkbox each, so the draft and the uploads are approved together or one at a time.
 
 - A release pull request whose checks fail stays open: fixed on its branch, it merges by itself and the release goes on. Closed without merging, it ends the release; deleting its branch lets the same version start again. While a `release/v*` branch exists, the Release workflow refuses to start, so only one release is open at a time. If the Publish workflow fails after the merge, re-running it finishes the release.
@@ -832,6 +903,7 @@ The build-and-test workflow runs them on every change, so a failing test blocks 
 - The changelog is generated from commit messages, so commits follow the conventional format (`feat:`, `fix:`, `chore:`).
 - Store uploads use an existing action for mod uploads (for example `mc-publish`); its support for 26.x must be checked first. API tokens are stored as repository secrets.
 - Jar names follow `scoreline-<mod version>+<Minecraft version>-<loader>.jar`.
+- **The API jar (v0.6)** is published to Maven Central, signed and with its sources and Javadoc, as Central requires. Decided in v0.6: most Gradle builds already use Central, so a mod author adds one line. GitHub Packages needs a personal token even for public packages; a repository on the docs site would make other mods' builds depend on the docs branch.
 - The `master` branch is protected: changes arrive by pull request, and the build workflow must pass.
 
 **Update check (from v0.3)**
@@ -872,17 +944,17 @@ The pages everyone needs come first, without a section; then what Scoreline show
 | Section | Content |
 | --- | --- |
 | (none) | Home; download, with the supported Minecraft, Java and loader versions; installing, on the client, the server or both; the config files, with the rules both files follow, the modpack defaults among them; common issues, each with its cause and fix, for the version the docs describe |
-| Features | The TAB list, choosing TAB columns, later the graph screen |
+| Features | The TAB list, choosing TAB columns, stats from mods, later the graph screen |
 | Players | The client configuration: the settings screen and every client setting; hiding yourself |
 | Server admins | The server configuration: every server setting; stat modes with examples; commands; later storage sizing and retention |
-| Mod developers | Getting started (add the dependency, write a provider, register it, see it in the TAB list); concepts (counter and gauge, format presets); a complete example mod; compatibility policy; API reference |
+| Mod developers | Getting started (add the dependency, write a provider, register it, see it in the TAB list); when a mod needs the API and when Minecraft's statistics; defining stats, each part of a definition with its code (what a stat is about, ID and name, counter and gauge, no value, formats, icon, limits), with a link to Example Mod's source; concepts (who sees a stat, errors, what may change until v1.0); API reference |
 | Release information | Changelog |
 
 A page's address does not follow its section: the pages without a section and the changelog lie at the site's root (`download/`, `install/`, `config-files/`, `common-issues/`, `changelog/`), the others below a folder for their topic (`features/`, `players/`, `admins/`, `developers/`). So a section can be renamed or regrouped without moving a page that other docs versions or outside links reach.
 
 **Rules**
 
-- The API reference is Javadoc generated by Gradle from the `api` module, published next to each docs version and linked from the developer pages.
+- The API reference is part of the docs site, an overview and a page per class in a menu group that folds, written from the `api` module's Javadoc when the site is built, so each docs version has its own. Not Javadoc's own HTML: it looks different and has neither the site's navigation nor its search. The generator, a doclet, is part of the `tools` module.
 - The configuration reference is two hand-written pages, one per settings file: the client configuration under Players, the server configuration under Server admins, each linking to the other. Each has one generated block per setting of its file. The block holds the facts from the setting definitions in code, which also feed the settings screen: the name in the screen, the key, the default, the allowed values and the version it arrived in. What the setting does and the effect of changing it are written around the block, at whatever length they need; the in-game description is only the short version. The heading above each block carries the setting's key as its id (`{ #key }`), so the settings screen links to the heading (from v0.5) and the link survives a renamed setting. The build fails if a block is out of date, a setting of the page's file has no block, a block names a setting that no longer exists, or the heading above a block lacks the setting's id. The generator is a development tool in the `tools` module and never part of the mod.
 - Publishing a release deploys the docs for that version.
 - The **download page** links to every place the mod can be downloaded from: CurseForge (from v0.3), Modrinth (from v0.9) and GitHub Releases. It lists the supported Minecraft versions and loaders with the newest Scoreline version for each. It has a fixed address that always shows the current page, `download/` at the root of each docs version, because older docs versions load it by its path. It never moves; neither does the changelog's `changelog/`, which the update check's `homepage` points to.
@@ -890,6 +962,7 @@ A page's address does not follow its section: the pages without a section and th
 - The **changelog** opens at the newest entry of the docs version it is visited from; newer entries stay above it. An address with its own anchor opens there instead.
 - The install page says that NeoForge's update check contacts the docs site at every game start, and how to turn it off in NeoForge's own config.
 - The docs for a version are part of that version being done.
+- The pages name no version planned for a feature that does not exist yet, as plans change; they say "not yet" or "a later version". Only v1.0 is named, for what is promised from then on.
 
 **By version**
 
@@ -952,7 +1025,7 @@ No design question is open. The other points can only be answered while building
 **To verify technically**
 
 - [ ] Whether the MultiLoader Template and NeoForge's game-test framework are ready for 26.3 (v0.1).
-- [x] Minecraft's size limit for a single payload, against the 150 KB tile estimate (v0.2). The vanilla 26.3 code has 1,048,576 bytes to the client and 32,767 bytes to the server. NeoForge 26.3 splits larger registered payloads automatically (`GenericPacketSplitter`), but only when both sides run NeoForge. A 150 KB tile fits in one clientbound payload; requests to the server must stay under 32 KB. Fabric is checked when the Fabric build arrives (v0.9).
+- [x] Minecraft's size limit for a single payload, against the 150 KB tile estimate (v0.2). The vanilla 26.3 code has 1,048,576 bytes to the client and 32,767 bytes to the server. NeoForge 26.3 splits larger registered payloads automatically (`GenericPacketSplitter`), but only when both sides run NeoForge. A 150 KB tile fits in one clientbound payload; requests to the server must stay under 32 KB. Fabric API splits a payload only when it is registered with `PayloadTypeRegistry.registerLarge` and a maximum size; whether the hello needs that is decided with the Fabric build (v0.9).
 - [ ] spark's CurseForge project ID and a file for 26.3, and that ModDevGradle's `localRuntime` keeps it out of the published metadata (v0.2).
 - [x] Whether game-test mock players can send Scoreline's payloads to the server, for the game tests (v0.2). Not with Minecraft's own mock players: none of them has a connection with negotiated channels. A mock player whose `Connection` sits in a Netty `EmbeddedChannel` and is set up with NeoForge's `NetworkRegistry.configureMockConnection` before it joins can send and receive them, as Java objects without encoding. NeoForge's own `testframework` does the same.
 - [ ] Whether Jazzer runs with the vanilla classes on `common`'s test classpath (v0.2).
@@ -965,8 +1038,10 @@ No design question is open. The other points can only be answered while building
 - [x] YACL 3.9.7 class and method names, and how YACL is referenced from the `common` module (v0.4). YACL publishes one jar per loader (`dev.isxander:yet-another-config-lib:3.9.7+26.3-neoforge` and `-fabric` on `https://maven.isxander.dev/releases`) and no loader-neutral one; its mod ID is `yet_another_config_lib_v3`. Its config storage (`ConfigClassHandler`) is not used, see Configuration. The screen is built with `YetAnotherConfigLib.createBuilder()`, `ConfigCategory`, `Option` and the controller builders in `dev.isxander.yacl3.api.controller`; how `common` compiles against it is decided in the v0.4 plan.
 - [x] What NeoForge fires on the client when a proxy (for example Velocity) moves the player to another backend server, and whether a modded-to-vanilla switch leaves the old hello in place, so the client keeps sending requests to a server without the mod (v0.4, when hellos start to repeat). The proxy sends the client back into the configuration phase (`ClientPacketListener.handleConfigurationStart`), which does not call `Minecraft.disconnect`, so NeoForge 26.3 fires no `ClientPlayerNetworkEvent.LoggingOut`; the next login packet fires `LoggingIn` again (`ClientPacketListener.handleLogin`). The channels are negotiated again in the configuration phase, so no request reaches a vanilla server, but the old hello would stay and the list would keep the old server's stat columns. The client therefore forgets the hello at `LoggingIn` too. The server sends the hello from `PlayerLoggedInEvent`, after the login packet, so it always arrives after that reset.
 - [x] YACL button options that open the stat picker screen (v0.5). Not needed: from v0.5 Scoreline draws its own settings screen (see Configuration).
-- [x] Whether the hello should carry the refresh interval in milliseconds (decided for v0.4): yes, as a field appended to the hello (protocol version 2), so the settings, the budget and the client all use milliseconds and intervals below a second are possible. The seconds stay for clients before v0.4, which sends the interval twice. With v1.0 the seconds go: the channel version goes to `"2"` and the hello loses its seconds field (see Two version numbers). Clients before v1.0 are then refused by a v1.0 server and the other way round; mixing versions is not guaranteed before v1.0.
+- [x] Whether the hello should carry the refresh interval in milliseconds (decided for v0.4): yes, as a field appended to the hello (protocol version 2), so the settings, the budget and the client all use milliseconds and intervals below a second are possible. The seconds stay for clients before v0.4, which sends the interval twice. With v1.0 the seconds go (see Changes due with v1.0).
 - [ ] `ServiceLoader` registration across separate mods on NeoForge and Fabric, with a small test mod (v0.6).
+- [x] Reading a mod's language file for any language from its jar, on a dedicated server (decided for v0.6): through the server's own resource packs, as NeoForge reads the English ones there (`LanguageHook.loadLanguage`). Every mod's jar is one of these packs, and each pack also gives its client files when it is asked directly, with Minecraft's classes only. Not through the provider's own class, which finds only the files of its own jar. Fabric is checked with v0.9.
+- [ ] Maven Central: registering the group, signing in the Publish workflow, and publishing with Gradle (v0.6).
 - [ ] The hook for stat changes in 26.3 and its mapping names (v0.7).
 - [ ] The permission check on Fabric (v0.9). Fabric has no built-in permission API; the common choice is lucko's `fabric-permissions-api`, a separate dependency. Without it, the defaults (operators and the owner) apply.
 - [ ] Storage estimates against real data, including the cost of the start values (v0.10).
