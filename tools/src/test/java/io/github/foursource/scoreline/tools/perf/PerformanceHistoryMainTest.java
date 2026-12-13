@@ -64,6 +64,10 @@ public class PerformanceHistoryMainTest {
         assertEquals("cannot read or write " + file + ": NoSuchFileException", err());
     }
 
+    private String out() {
+        return out.toString(StandardCharsets.UTF_8).strip();
+    }
+
     /** The folder that {@code compare-performance.sh} leaves, with one benchmark and one round. */
     private Path perfFolder() throws Exception {
         Path perf = Files.createDirectories(dir.resolve("perf"));
@@ -110,5 +114,44 @@ public class PerformanceHistoryMainTest {
         assertEquals(2, run("run", perf, "v0.4.0", TestRuns.commit("c"), file));
         assertEquals(perf + ": no round has results", err());
         assertFalse(Files.exists(file));
+    }
+
+    private Path runFile(String name, PerformanceRun run) throws Exception {
+        return Files.writeString(dir.resolve(name), run.toJson());
+    }
+
+    private static Measurement slower() {
+        return TestRuns.line("b01", TestRuns.side(1, 100, "A"), TestRuns.side(2, 100, "A"));
+    }
+
+    // T-636: a failed run destroys the history; a missing file starts an empty one
+    @Test
+    public void t636_addsPointsToTheFile() throws Exception {
+        Path history = dir.resolve("performance.json");
+        Path release = runFile("release.json", TestRuns.run("v1", "b", slower()));
+        Path nightly = runFile("nightly.json", TestRuns.run(TestRuns.commit("b"), "c", slower()));
+
+        assertEquals(2, run("release", history, release, "v2", "2026-12-13"));
+        assertEquals("cannot read or write " + history + ": NoSuchFileException", err());
+        assertEquals(2, run("nightly", history, nightly, "2026-12-13"));
+        assertFalse(Files.exists(history));
+
+        assertEquals(0, run("start", history, release, TestRuns.commit("a"), "2026-12-06"), err());
+        assertEquals("added: v1, 2026-12-06, 1 benchmarks", out());
+        assertEquals(0, run("release", history, release, "v2", "2026-12-13"), err());
+        assertEquals("added: v2, 2026-12-13, 1 benchmarks", out());
+        assertEquals(0, run("nightly", history, nightly, "2026-12-14"), err());
+        assertEquals("added: nightly run of " + TestRuns.commit("c") + ", 2026-12-14, 1 benchmarks", out());
+        assertEquals(3, PerformanceHistory.fromJson(Files.readString(history)).points().size());
+
+        String before = Files.readString(history);
+        assertEquals(0, run("nightly", history, nightly, "2026-12-15"), err());
+        assertEquals("already in the history", out());
+        assertEquals(2, run("start", history, release, TestRuns.commit("a"), "2026-12-06"));
+        assertEquals(history + ": already exists", err());
+        assertEquals(2, run("release", history, release, "v3", "2026-12-13"));
+        assertEquals(2, run("release", history, release, "v2", "13.12.2026"));
+        assertTrue(err().contains("13.12.2026"), err());
+        assertEquals(before, Files.readString(history));
     }
 }

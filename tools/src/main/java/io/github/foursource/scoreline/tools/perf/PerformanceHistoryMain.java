@@ -6,15 +6,20 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The command line of the benchmarks' history, one command per step.
+ * The command line of the benchmarks' history, one command per step. A date is written as {@code 2026-12-31}.
  * <ul>
  * <li>{@code code <class folder> <output file>}: writes the fingerprint of every compiled benchmark, one per line: qualified method, tab, fingerprint.</li>
  * <li>{@code run <perf folder> <baseline> <commit> <output file>}: reduces the rounds that {@code compare-performance.sh} left in {@code build/perf} to one small file. The baseline is a release's
  * name or a nightly run's baseline commit.</li>
+ * <li>{@code start <performance.json> <run file> <baseline's commit> <date>}: starts a history with the old version of a release's run.</li>
+ * <li>{@code release <performance.json> <run file> <name> <date>}: adds a release.</li>
+ * <li>{@code nightly <performance.json> <run file> <date>}: adds a nightly run.</li>
  * </ul>
  * Exit codes: 0 when the command did its work, 2 on wrong arguments or unreadable input; nothing is written then.
  */
@@ -27,7 +32,10 @@ public final class PerformanceHistoryMain {
     static final String USAGE = """
             usage: PerformanceHistoryMain <command>
               code <class folder> <output file>
-              run <perf folder> <baseline> <commit> <output file>""";
+              run <perf folder> <baseline> <commit> <output file>
+              start <performance.json> <run file> <baseline's commit> <date>
+              release <performance.json> <run file> <name> <date>
+              nightly <performance.json> <run file> <date>""";
 
     /** Written by {@code compare-performance.sh} when each version ran its own benchmarks. */
     static final String FALLBACK_MARKER = "fallback";
@@ -50,11 +58,20 @@ public final class PerformanceHistoryMain {
             switch (args.length == 0 ? "" : args[0] + " " + (args.length - 1)) {
             case "code 2" -> writeCode(Path.of(args[1]), Path.of(args[2]));
             case "run 4" -> writeRun(Path.of(args[1]), args[2], args[3], Path.of(args[4]));
+            case "start 4" -> start(Path.of(args[1]), readRun(args[2]), args[3], LocalDate.parse(args[4]), out);
+            case "release 4" -> {
+                PerformanceHistory history = readHistory(args[1]);
+                save(Path.of(args[1]), history, history.withRelease(readRun(args[2]), args[3], LocalDate.parse(args[4])), out);
+            }
+            case "nightly 3" -> {
+                PerformanceHistory history = readHistory(args[1]);
+                save(Path.of(args[1]), history, history.withNightly(readRun(args[2]), LocalDate.parse(args[3])), out);
+            }
             default -> throw new IllegalArgumentException(USAGE);
             }
             return OK;
         }
-        catch (PerfInputException | NoSuchAlgorithmException | IllegalArgumentException e) {
+        catch (PerfInputException | NoSuchAlgorithmException | DateTimeParseException | IllegalArgumentException e) {
             err.println(e.getMessage());
         }
         catch (IOException e) {
@@ -114,5 +131,50 @@ public final class PerformanceHistoryMain {
             throw new PerfInputException(perf + ": no round has results", null);
         }
         Files.writeString(output, run.toJson(), StandardCharsets.UTF_8);
+    }
+
+    private static PerformanceRun readRun(String file) throws IOException {
+        return PerformanceRun.fromJson(Files.readString(Path.of(file), StandardCharsets.UTF_8));
+    }
+
+    private static PerformanceHistory readHistory(String file) throws IOException {
+        return PerformanceHistory.fromJson(Files.readString(Path.of(file), StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Writes a new history.
+     *
+     * @param file the file, which must not exist
+     * @param run a release's run
+     * @param baselineCommit the commit of the run's baseline
+     * @param date the date of the run's baseline
+     * @param out where the result goes
+     * @throws PerfInputException if there is a history already
+     * @throws IOException if the file cannot be written
+     */
+    private static void start(Path file, PerformanceRun run, String baselineCommit, LocalDate date, PrintStream out) throws PerfInputException, IOException {
+        if (Files.exists(file)) {
+            throw new PerfInputException(file + ": already exists", null);
+        }
+        save(file, null, PerformanceHistory.start(run, baselineCommit, date), out);
+    }
+
+    /**
+     * Writes the changed history and says what is new.
+     *
+     * @param file the history's file
+     * @param before the history in it
+     * @param after the history to write; the same one if the point was already there
+     * @param out where the result goes
+     * @throws IOException if the file cannot be written
+     */
+    private static void save(Path file, PerformanceHistory before, PerformanceHistory after, PrintStream out) throws IOException {
+        if (after == before) {
+            out.println("already in the history");
+            return;
+        }
+        Files.writeString(file, after.toJson(), StandardCharsets.UTF_8);
+        HistoryPoint added = after.points().getLast();
+        out.println("added: " + (added.kind() == HistoryPoint.Kind.RELEASE ? added.name() : "nightly run of " + added.commit()) + ", " + added.date() + ", " + added.values().size() + " benchmarks");
     }
 }

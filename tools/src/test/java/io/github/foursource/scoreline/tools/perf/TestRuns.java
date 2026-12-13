@@ -1,6 +1,7 @@
 package io.github.foursource.scoreline.tools.perf;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Short ways to write runs and histories in a test. Commits are one letter, repeated. */
@@ -31,5 +32,15 @@ final class TestRuns {
     /** The same run, but each version ran its own benchmarks. */
     static PerformanceRun own(PerformanceRun run) {
         return new PerformanceRun(run.baseline(), run.commit(), true, run.measurements());
+    }
+
+    /** A history from v1 to v2, where line {@code b<i>} goes from 100 ns and 100 bytes to the two numbers of row i. */
+    static PerformanceHistory changedTo(double[]... endings) {
+        List<Measurement> lines = new ArrayList<>();
+        for (int i = 0; i < endings.length; i++) {
+            lines.add(line(String.format("b%02d", i + 1), side(100, 100, "A"), side(endings[i][0], endings[i][1], "A")));
+        }
+        PerformanceRun run = run("v1", "b", lines.toArray(Measurement[]::new));
+        return PerformanceHistory.start(run, commit("a"), DAY).withRelease(run, "v2", DAY);
     }
 }
