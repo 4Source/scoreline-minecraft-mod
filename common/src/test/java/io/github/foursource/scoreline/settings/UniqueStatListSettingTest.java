@@ -200,6 +200,32 @@ public class UniqueStatListSettingTest {
     }
 
     /**
+     * Bug: a pick changing other columns
+     */
+    @Test
+    void t525_pickSetsOnlyTheColumn() {
+        assertEquals(List.of(PLAY_TIME, DEATHS, JUMPS, "", "", ""), L.pick(L.defaultValue(), 2, JUMPS));
+    }
+
+    /**
+     * Bug: two columns with one stat, or a lost stat after a swap
+     */
+    @Test
+    void t526_pickOfAnotherColumnsStatSwaps() {
+        assertEquals(List.of("", DEATHS, PLAY_TIME, "", "", ""), L.pick(L.defaultValue(), 2, PLAY_TIME), "with an empty column");
+        assertEquals(List.of(DEATHS, PLAY_TIME, "", "", "", ""), L.pick(L.defaultValue(), 0, DEATHS), "with a column that has a stat");
+    }
+
+    /**
+     * Bug: picking the current stat changing the list; clearing treated as a swap with an empty column
+     */
+    @Test
+    void t527_pickOfTheOwnStatOrNone() {
+        assertEquals(L.defaultValue(), L.pick(L.defaultValue(), 1, DEATHS), "its own stat");
+        assertEquals(List.of("", DEATHS, "", "", "", ""), L.pick(L.defaultValue(), 0, ""), "cleared");
+    }
+
+    /**
      * Bug: a default that read would correct itself, so the code names a value the file never keeps
      */
     @ParameterizedTest(name = "{0}")

@@ -31,8 +31,7 @@ public record SettingsCategory(String nameKey, String docsPage, List<SettingEntr
         List<SettingsCategory> categories = new ArrayList<>();
 
         Consumer<Map<Setting<?>, Object>> saveClient = client::set;
-        List<SettingEntry<?>> clientEntries = ClientSettings.ALL.settings().stream().filter(s -> s != ClientSettings.STAT_COLUMNS).<SettingEntry<?>>map(setting -> clientEntry(client, setting))
-                .toList();
+        List<SettingEntry<?>> clientEntries = ClientSettings.ALL.settings().stream().<SettingEntry<?>>map(setting -> clientEntry(client, setting)).toList();
         categories.add(new SettingsCategory("scoreline.settings.category.general", "players/configuration", clientEntries, saveClient));
         hosted.ifPresent(server -> {
             List<SettingEntry<?>> serverEntries = ServerSettings.ALL.settings().stream().<SettingEntry<?>>map(setting -> serverEntry(server, setting)).toList();

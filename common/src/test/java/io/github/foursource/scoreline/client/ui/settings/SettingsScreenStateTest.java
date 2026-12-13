@@ -2,6 +2,7 @@ package io.github.foursource.scoreline.client.ui.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -35,6 +36,11 @@ public class SettingsScreenStateTest {
             ServerSettings.BUDGET_CAPACITY.nameKey(), "Request burst", ServerSettings.BUDGET_CAPACITY.descriptionKey(),
             "How many requests a player may send in a row, for example when pressing TAB again, before the refresh interval limits them, like a zebra.");
 
+    /** Play time, the first column's default. */
+    private static final String PLAY_TIME = "minecraft.custom:minecraft.play_time";
+    /** Deaths, the second column's default. */
+    private static final String DEATHS = "minecraft.custom:minecraft.deaths";
+
     /** Translates a key to its English text; a key without one stays as it is, as Minecraft's language does. */
     private static final Function<String, String> TRANSLATE = key -> ENGLISH.getOrDefault(key, key);
 
@@ -64,6 +70,26 @@ public class SettingsScreenStateTest {
         general = new SettingsCategory("scoreline.settings.category.general", "players/configuration", List.of(timeFormat.entry), clientFile);
         server = new SettingsCategory("scoreline.settings.category.server", "admins/configuration", List.of(refresh.entry, burst.entry), serverFile);
         state = new SettingsScreenState(List.of(general, server), TRANSLATE);
+    }
+
+    /**
+     * The stat columns in the client's file.
+     *
+     * @param current the current value, one entry per column
+     * @return the value with its entry
+     */
+    private FakeValue<List<String>> statColumns(List<String> current) {
+        return new FakeValue<>(clientFile, ClientSettings.STAT_COLUMNS, current);
+    }
+
+    /**
+     * A state as the screen builds it when it opens, over a General tab that holds only the stat columns.
+     *
+     * @param columns the stat columns
+     * @return a new state without pending changes
+     */
+    private SettingsScreenState openWith(FakeValue<List<String>> columns) {
+        return new SettingsScreenState(List.of(new SettingsCategory("scoreline.settings.category.general", "players/configuration", List.of(columns.entry), clientFile)), TRANSLATE);
     }
 
     /**
@@ -281,6 +307,123 @@ public class SettingsScreenStateTest {
         SettingsScreenState burstFirstState = new SettingsScreenState(List.of(general, burstFirst), TRANSLATE);
 
         assertEquals(List.of(refresh.entry, burst.entry), burstFirstState.shownEntries("refresh interval", burstFirst));
+    }
+
+    /**
+     * Bug: picking the current stat counted as a change
+     */
+    @Test
+    void t527_pickingTheCurrentStatIsNoChange() {
+        FakeValue<List<String>> columns = statColumns(ClientSettings.STAT_COLUMNS.defaultValue());
+        SettingsScreenState columnsState = openWith(columns);
+
+        columnsState.pickColumn(columns.entry, 1, DEATHS);
+
+        assertEquals(0, columnsState.changeCount());
+        assertEquals(List.of(PLAY_TIME, DEATHS, "", "", "", ""), columnsState.value(columns.entry));
+    }
+
+    /**
+     * Bug: a swap applied before Save, or counted as two changes
+     */
+    @Test
+    void t528_swapIsOneChangePendingUntilSave() {
+        FakeValue<List<String>> columns = statColumns(ClientSettings.STAT_COLUMNS.defaultValue());
+        SettingsScreenState discarded = openWith(columns);
+
+        discarded.pickColumn(columns.entry, 0, DEATHS);
+
+        assertEquals(1, discarded.changeCount());
+        assertTrue(discarded.isChanged(columns.entry));
+
+        // Discard drops the state; the screen opens with a new one
+        SettingsScreenState reopened = openWith(columns);
+
+        assertEquals(List.of(), saves);
+        assertEquals(List.of(PLAY_TIME, DEATHS, "", "", "", ""), reopened.value(columns.entry));
+
+        reopened.pickColumn(columns.entry, 0, DEATHS);
+        reopened.save();
+
+        assertEquals(List.of(new Save("client", Map.of(ClientSettings.STAT_COLUMNS, List.of(DEATHS, PLAY_TIME, "", "", "", "")))), saves);
+    }
+
+    /**
+     * Bug: a reset making two columns show one stat; Reset active on a column at its default
+     */
+    @Test
+    void t529_resetColumnSwapsWithTheColumnThatHasTheDefault() {
+        FakeValue<List<String>> columns = statColumns(List.of(DEATHS, "", "", PLAY_TIME, "", ""));
+        SettingsScreenState columnsState = openWith(columns);
+
+        assertFalse(columnsState.isColumnDefault(columns.entry, 0), "column 1 shows deaths");
+        assertFalse(columnsState.isColumnDefault(columns.entry, 1), "column 2 is empty");
+        assertTrue(columnsState.isColumnDefault(columns.entry, 2), "column 3 is empty by default");
+
+        columnsState.resetColumn(columns.entry, 0);
+
+        assertEquals(List.of(PLAY_TIME, "", "", DEATHS, "", ""), columnsState.value(columns.entry));
+        assertTrue(columnsState.isColumnDefault(columns.entry, 0), "column 1 after its reset");
+    }
+
+    /**
+     * Bug: a group open when the screen opens; a search hit hidden in a folded group; a blank query treated as a search
+     */
+    @Test
+    void t566_groupIsFoldedUnlessOpenedOrSearched() {
+        FakeValue<List<String>> columns = statColumns(ClientSettings.STAT_COLUMNS.defaultValue());
+        SettingsScreenState columnsState = openWith(columns);
+
+        assertFalse(columnsState.isOpen(columns.entry, ""), "a new state");
+        assertTrue(columnsState.isOpen(columns.entry, "col"), "folded, with a search");
+        assertFalse(columnsState.isOpen(columns.entry, "  "), "folded, with a blank query");
+
+        columnsState.toggleOpen(columns.entry);
+
+        assertTrue(columnsState.isOpen(columns.entry, ""), "opened");
+        assertFalse(openWith(columns).isOpen(columns.entry, ""), "a new state while the old one is open");
+
+        columnsState.toggleOpen(columns.entry);
+
+        assertFalse(columnsState.isOpen(columns.entry, ""), "folded again");
+    }
+
+    /**
+     * Bug: the default of a column the pointer has left for the heading, another tab's setting shown with a column's default, or no column remembered while the pointer crosses to the panel
+     */
+    @Test
+    void t587_describedColumnIsThePointedOne() {
+        FakeValue<List<String>> columns = statColumns(ClientSettings.STAT_COLUMNS.defaultValue());
+        SettingsScreenState columnsState = openWith(columns);
+        List<SettingEntry<?>> shown = List.of(columns.entry);
+        assertEquals(OptionalInt.empty(), columnsState.describedColumn(shown), "a new state");
+
+        columnsState.pointColumn(columns.entry, 2);
+
+        assertEquals(Optional.of(columns.entry), columnsState.described(shown));
+        assertEquals(OptionalInt.of(2), columnsState.describedColumn(shown));
+        assertEquals(OptionalInt.empty(), columnsState.describedColumn(List.of(timeFormat.entry)), "the list no longer shows it");
+
+        columnsState.point(columns.entry);
+
+        assertEquals(OptionalInt.empty(), columnsState.describedColumn(shown), "the heading");
+
+        columnsState.pointColumn(columns.entry, 2);
+        columnsState.forgetPointed();
+
+        assertEquals(OptionalInt.empty(), columnsState.describedColumn(shown), "forgotten");
+    }
+
+    /**
+     * Bug: an entry of another setting failing later as a ClassCastException, or its value replaced by a list
+     */
+    @Test
+    void t586_pickColumnRefusesAnotherSettingsEntry() {
+        @SuppressWarnings("unchecked") // Wrong on purpose: the compiler refuses the entry without the cast
+        SettingEntry<List<String>> notColumns = (SettingEntry<List<String>>) (SettingEntry<?>) timeFormat.entry;
+
+        assertThrows(IllegalArgumentException.class, () -> state.pickColumn(notColumns, 0, DEATHS));
+        assertEquals(0, state.changeCount());
     }
 
     /**

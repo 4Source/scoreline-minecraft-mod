@@ -18,6 +18,7 @@ import io.github.foursource.scoreline.client.ui.settings.SettingEntry;
 import io.github.foursource.scoreline.client.ui.settings.SettingsCategory;
 import io.github.foursource.scoreline.client.ui.settings.SettingsScreen;
 import io.github.foursource.scoreline.client.ui.settings.SettingsScreenState;
+import io.github.foursource.scoreline.client.ui.text.StatCatalog;
 import io.github.foursource.scoreline.settings.Setting;
 import io.github.foursource.scoreline.settings.Setting.BooleanSetting;
 import io.github.foursource.scoreline.settings.Setting.EnumSetting;
@@ -356,7 +357,7 @@ public final class ClientCheck {
         }
         // Save writes the changes into the map, as a config file would hold them
         SettingsCategory category = new SettingsCategory("scorelinecheck.category", "players/configuration", entries, changes -> changes.forEach((setting, value) -> values.put(setting.key(), value)));
-        return new SettingsScreen(null, new SettingsScreenState(List.of(category), I18n::get), DocsLinks.SITE + "latest/");
+        return new SettingsScreen(null, new SettingsScreenState(List.of(category), I18n::get), DocsLinks.SITE + "latest/", new StatCatalog(LOG::warn));
     }
 
     /**

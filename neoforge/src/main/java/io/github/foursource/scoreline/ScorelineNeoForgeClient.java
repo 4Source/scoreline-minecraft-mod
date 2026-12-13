@@ -56,9 +56,9 @@ public final class ScorelineNeoForgeClient {
 
         client = new ScorelineClient(new NeoForgeServerConnection(), settings);
 
-        NeoForgeConfigScreenRegistration.register(container, settings);
-
         statCatalog = new StatCatalog(ScorelineCommon.LOG::warn);
+
+        NeoForgeConfigScreenRegistration.register(container, settings, statCatalog);
 
         // The mixin on Hud cannot be handed objects directly, so the view goes through TabViewHook.
         // Installed at client setup: while NeoForge constructs mods, Minecraft.getInstance() is still null.

@@ -9,6 +9,7 @@ import io.github.foursource.scoreline.client.ui.settings.SettingsCategory;
 import io.github.foursource.scoreline.client.ui.settings.SettingsScreen;
 import io.github.foursource.scoreline.client.ui.settings.SettingsScreenState;
 import io.github.foursource.scoreline.client.ui.settings.WaitingHostedServer;
+import io.github.foursource.scoreline.client.ui.text.StatCatalog;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.server.IntegratedServer;
@@ -29,11 +30,12 @@ public final class NeoForgeConfigScreenRegistration {
      *
      * @param container Scoreline's mod container
      * @param settings the client's settings
+     * @param catalog names the stats of the stat columns and lists them for the picker
      */
-    public static void register(ModContainer container, ClientSettings settings) {
+    public static void register(ModContainer container, ClientSettings settings, StatCatalog catalog) {
         // Built on each open, so the Server tab follows whether a world runs in this game at that moment
         container.registerExtensionPoint(IConfigScreenFactory.class, (modContainer, parent) -> new SettingsScreen(parent,
-                new SettingsScreenState(SettingsCategory.all(settings, hostedServer()), I18n::get), DocsLinks.versionBase(modContainer.getModInfo().getVersion().toString())));
+                new SettingsScreenState(SettingsCategory.all(settings, hostedServer()), I18n::get), DocsLinks.versionBase(modContainer.getModInfo().getVersion().toString()), catalog));
     }
 
     /**

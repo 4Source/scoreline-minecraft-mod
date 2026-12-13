@@ -10,6 +10,9 @@ import java.util.function.BiFunction;
 import org.jspecify.annotations.Nullable;
 
 import io.github.foursource.scoreline.Constants;
+import io.github.foursource.scoreline.client.ui.statpicker.StatPickerScreen;
+import io.github.foursource.scoreline.client.ui.statpicker.StatPickerState;
+import io.github.foursource.scoreline.client.ui.text.StatCatalog;
 import io.github.foursource.scoreline.settings.Setting;
 import io.github.foursource.scoreline.settings.Setting.BooleanSetting;
 import io.github.foursource.scoreline.settings.Setting.EnumSetting;
@@ -42,6 +45,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -50,7 +54,7 @@ import net.minecraft.util.FormattedCharSequence;
 
 /**
  * Scoreline's settings screen, drawn from vanilla's widgets: a tab per category, a search field across the content, a list with one row per setting (its name, its control and Reset) and a panel
- * beside it that describes one setting, and Save and Done.
+ * beside it that describes one setting, and Save and Done. The stat columns are a group of rows instead: a heading that folds, then one row per column, whose button opens the stat picker.
  * <p>
  * Draws only: the pending values, Reset's state, the marks of unsaved changes, the search results, the described setting and the widths come from {@link SettingsScreenState} and
  * {@link SettingsScreenLayout}.
@@ -67,6 +71,10 @@ public final class SettingsScreen extends Screen {
     /** The docs link: a square with an arrow out of it; always active. */
     private static final WidgetSprites DOCS_SPRITES = new WidgetSprites(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "settings/docs"),
             Identifier.fromNamespaceAndPath(Constants.MOD_ID, "settings/docs"), Identifier.fromNamespaceAndPath(Constants.MOD_ID, "settings/docs"));
+    /** The arrow of a folded group. */
+    private static final Identifier CHEVRON_RIGHT = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "settings/chevron_right");
+    /** The arrow of an open group. */
+    private static final Identifier CHEVRON_DOWN = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "settings/chevron_down");
     /** Vanilla's list background in the menus, outside a world. */
     private static final Identifier MENU_LIST_BACKGROUND = Identifier.withDefaultNamespace("textures/gui/menu_list_background.png");
     /** The most characters the search field takes; vanilla's default of 32 is shorter than the field. */
@@ -79,6 +87,10 @@ public final class SettingsScreen extends Screen {
     private static final int TEXT_COLOR = 0xFFA0A0A0;
     /** The colour of the line between the list and the panel and of the rule below the panel's heading: white, a quarter opaque. */
     private static final int LINE_COLOR = 0x40FFFFFF;
+    /** The colour laid over the row under the pointer, as in the stat picker: white, an eighth opaque. */
+    private static final int HOVER_COLOR = 0x20FFFFFF;
+    /** How far the highlight of a row reaches past its content at either side, so the name does not touch its edge. */
+    private static final int HOVER_MARGIN = 2;
     /** The width of the Save and Done buttons. */
     private static final int FOOTER_BUTTON_WIDTH = 150;
 
@@ -88,6 +100,8 @@ public final class SettingsScreen extends Screen {
     private final SettingsScreenState state;
     /** The docs site's folder for this Scoreline version, from {@link DocsLinks#versionBase}. */
     private final String docsBase;
+    /** Names the stats of the stat columns and lists them for the picker. */
+    private final StatCatalog catalog;
     /** Places the tab bar's space, the contents and the footer. */
     private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this);
     /** Adds the selected tab's widgets, none here, and reports which tab was selected. */
@@ -131,12 +145,14 @@ public final class SettingsScreen extends Screen {
      * @param parent the screen to return to on Done and Escape; {@code null} returns to the game
      * @param state the pending values, built when the screen opens
      * @param docsBase the docs site's folder for this Scoreline version, from {@link DocsLinks#versionBase}
+     * @param catalog names the stats of the stat columns and lists them for the picker
      */
-    public SettingsScreen(@Nullable Screen parent, SettingsScreenState state, String docsBase) {
+    public SettingsScreen(@Nullable Screen parent, SettingsScreenState state, String docsBase, StatCatalog catalog) {
         super(Component.translatable("scoreline.settings.title"));
         this.parent = parent;
         this.state = state;
         this.docsBase = docsBase;
+        this.catalog = catalog;
     }
 
     /** Creates the tab bar, the search field, the list and the footer, then selects the first tab. */
@@ -255,7 +271,7 @@ public final class SettingsScreen extends Screen {
         }
         Row pointedRow = list.pointedRow();
         if (pointedRow != null) {
-            state.point(pointedRow.entry);
+            pointedRow.point();
         }
         described = bounds.hasPanel() ? state.described(shown).orElse(null) : null;
         docsButton.visible = described != null;
@@ -271,7 +287,10 @@ public final class SettingsScreen extends Screen {
             graphics.fill(bounds.separatorX(), bounds.listTop(), bounds.separatorX() + 1, bounds.bottom(), LINE_COLOR);
         }
         if (described != null) {
+            // A long description in a small window ends at the list's bottom instead of covering the footer
+            graphics.enableScissor(bounds.panelLeft(), bounds.listTop(), bounds.right(), bounds.bottom());
             extractDescription(graphics, described);
+            graphics.disableScissor();
         }
     }
 
@@ -358,6 +377,11 @@ public final class SettingsScreen extends Screen {
     /** Applies every pending change and keeps the screen open; the rows and the marks then show the saved values. */
     private void save() {
         state.save();
+        updateRows();
+    }
+
+    /** Shows the state's values in every row and in the marks, after a change that may concern more than one row, such as two columns that swap. Keeps the rows, so the focus and the scroll stay. */
+    private void updateRows() {
         if (list != null) {
             list.children().forEach(Row::update);
         }
@@ -434,7 +458,10 @@ public final class SettingsScreen extends Screen {
         if (example.isPresent()) {
             y = extractFact(graphics, "scoreline.settings.example", Component.literal(example.get()), y);
         }
-        y = extractFact(graphics, "scoreline.settings.default", defaultText(setting), y);
+        Optional<Component> defaultText = defaultText(setting);
+        if (defaultText.isPresent()) {
+            y = extractFact(graphics, "scoreline.settings.default", defaultText.get(), y);
+        }
         y = extractFact(graphics, "scoreline.settings.since", Component.literal(setting.since()), y);
         extractFact(graphics, "scoreline.settings.key", Component.literal(setting.key()), y);
     }
@@ -467,19 +494,19 @@ public final class SettingsScreen extends Screen {
     }
 
     /**
-     * The row of one setting, with the control its type asks for.
+     * The rows of one setting, with the control its type asks for.
      *
      * @param entry the setting and its values
-     * @return the row
+     * @return one row; for the stat columns the group's heading, then, while the group is open, a row per column
      */
     @SuppressWarnings({ "unchecked", "rawtypes" })
-    private Row row(SettingEntry<?> entry) {
+    private List<Row> rows(SettingEntry<?> entry) {
         // Each kind of setting fixes the entry's type: a BooleanSetting's entry is a SettingEntry<Boolean>, and so on; Java cannot see that through the wildcard
         return switch (entry.setting()) {
-        case BooleanSetting _ -> booleanRow((SettingEntry<Boolean>) entry);
-        case EnumSetting<?> setting -> enumRow((EnumSetting) setting, (SettingEntry) entry);
-        case IntegerSetting setting -> integerRow(setting, (SettingEntry<Integer>) entry);
-        case UniqueStatListSetting setting -> throw new IllegalStateException("not on a tab: " + setting.key());
+        case BooleanSetting _ -> List.of(booleanRow((SettingEntry<Boolean>) entry));
+        case EnumSetting<?> setting -> List.of(enumRow((EnumSetting) setting, (SettingEntry) entry));
+        case IntegerSetting setting -> List.of(integerRow(setting, (SettingEntry<Integer>) entry));
+        case UniqueStatListSetting setting -> groupRows(setting, (SettingEntry<List<String>>) entry);
         };
     }
 
@@ -490,7 +517,7 @@ public final class SettingsScreen extends Screen {
      * @return the row
      */
     private Row booleanRow(SettingEntry<Boolean> entry) {
-        return new Row(entry, (name, onChange) -> {
+        return new SettingRow(entry, (name, onChange) -> {
             CycleButton<Boolean> button = CycleButton.onOffBuilder(state.value(entry)).displayOnlyValue().create(0, 0, SettingsScreenLayout.CONTROL_WIDTH, SettingsScreenLayout.WIDGET_HEIGHT, name,
                     (b, value) -> {
                         state.change(entry, value);
@@ -509,7 +536,7 @@ public final class SettingsScreen extends Screen {
      * @return the row
      */
     private <E extends Enum<E>> Row enumRow(EnumSetting<E> setting, SettingEntry<E> entry) {
-        return new Row(entry, (name, onChange) -> {
+        return new SettingRow(entry, (name, onChange) -> {
             CycleButton<E> button = CycleButton.builder((E value) -> SettingValueTexts.of(setting, value), state.value(entry)).withValues(setting.type().getEnumConstants()).displayOnlyValue()
                     .create(0, 0, SettingsScreenLayout.CONTROL_WIDTH, SettingsScreenLayout.WIDGET_HEIGHT, name, (b, value) -> {
                         state.change(entry, value);
@@ -527,26 +554,78 @@ public final class SettingsScreen extends Screen {
      * @return the row
      */
     private Row integerRow(IntegerSetting setting, SettingEntry<Integer> entry) {
-        return new Row(entry, (name, onChange) -> {
+        return new SettingRow(entry, (name, onChange) -> {
             SettingSlider slider = new SettingSlider(setting, entry, name, onChange);
             return new Control(slider, slider::showValue);
         });
     }
 
     /**
-     * A setting's default as the controls write it.
+     * The rows of the stat columns: the heading, then one row per column while the group is open.
+     *
+     * @param setting the setting's definition, for the number of columns
+     * @param entry the setting and its values
+     * @return the rows, the heading first
+     */
+    private List<Row> groupRows(UniqueStatListSetting setting, SettingEntry<List<String>> entry) {
+        boolean isOpen = searchBox != null && state.isOpen(entry, searchBox.getValue());
+        List<Row> rows = new ArrayList<>();
+        rows.add(new HeadingRow(entry, isOpen));
+        if (isOpen) {
+            for (int index = 0; index < setting.maxEntries(); index++) {
+                rows.add(new ColumnRow(entry, index));
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * Folds or opens a group, keeps the list where it was scrolled to and gives the focus to the group's new heading, so Enter can undo it.
+     *
+     * @param entry the group's setting
+     */
+    private void toggleGroup(SettingEntry<?> entry) {
+        if (list == null) {
+            return;
+        }
+        double scroll = list.scrollAmount();
+        state.toggleOpen(entry);
+        showRows();
+        list.setScrollAmount(scroll);
+        list.focusHeading(entry);
+    }
+
+    /**
+     * Opens the stat picker for one column. The choice stays pending until Save.
+     *
+     * @param entry the stat columns' setting
+     * @param index the column, from 0
+     */
+    private void openPicker(SettingEntry<List<String>> entry, int index) {
+        StatPickerState pickerState = new StatPickerState(catalog.generalStats(), catalog.objectStats(), catalog.mobStats(), state.value(entry), index, I18n::get);
+        minecraft.gui.setScreen(new StatPickerScreen(this, pickerState, statId -> {
+            state.pickColumn(entry, index, statId);
+            updateRows();
+        }));
+    }
+
+    /**
+     * The described setting's default as the controls write it.
      *
      * @param setting the setting
-     * @return "On" or "Off", the enum's choice, or the number with its unit
+     * @return "On" or "Off", the enum's choice, or the number with its unit; for the stat columns the default of the column the player points at, empty while that is none
      */
     @SuppressWarnings({ "unchecked", "rawtypes" })
-    private static Component defaultText(Setting<?> setting) {
+    private Optional<Component> defaultText(Setting<?> setting) {
         return switch (setting) {
-        case BooleanSetting booleanSetting -> CommonComponents.optionStatus(booleanSetting.defaultValue());
+        case BooleanSetting booleanSetting -> Optional.of(CommonComponents.optionStatus(booleanSetting.defaultValue()));
         // The raw type lets the enum's default pass as the type SettingValueTexts asks for, which Java cannot see through the wildcard
-        case EnumSetting enumSetting -> SettingValueTexts.of(enumSetting, enumSetting.defaultValue());
-        case IntegerSetting integerSetting -> SettingValueTexts.of(integerSetting, integerSetting.defaultValue());
-        case UniqueStatListSetting statSetting -> throw new IllegalStateException("not on a tab: " + statSetting.key());
+        case EnumSetting enumSetting -> Optional.of(SettingValueTexts.of(enumSetting, enumSetting.defaultValue()));
+        case IntegerSetting integerSetting -> Optional.of(SettingValueTexts.of(integerSetting, integerSetting.defaultValue()));
+        case UniqueStatListSetting statSetting -> {
+            OptionalInt column = state.describedColumn(shown);
+            yield column.isPresent() ? Optional.of(SettingValueTexts.ofStat(statSetting.defaultValue().get(column.getAsInt()), catalog::lookUp)) : Optional.empty();
+        }
         };
     }
 
@@ -563,12 +642,12 @@ public final class SettingsScreen extends Screen {
         }
 
         /**
-         * Replaces the rows. Only called when the tab or the search changes, never on a value change, which would end a slider drag and move the keyboard focus.
+         * Replaces the rows. Only called when the tab or the search changes or a group folds or opens, never on a value change, which would end a slider drag and move the keyboard focus.
          *
          * @param entries the settings to show, in order
          */
         void showRows(List<SettingEntry<?>> entries) {
-            replaceEntries(entries.stream().map(SettingsScreen.this::row).toList());
+            replaceEntries(entries.stream().flatMap(entry -> rows(entry).stream()).toList());
             setScrollAmount(0);
             applyTooltips();
         }
@@ -577,8 +656,22 @@ public final class SettingsScreen extends Screen {
         void applyTooltips() {
             for (Row row : children()) {
                 Tooltip description = bounds.hasPanel() ? null : Tooltip.create(Component.translatable(row.entry.setting().descriptionKey()));
-                row.control.widget().setTooltip(description);
-                row.nameTooltip.set(description);
+                row.setDescription(description);
+            }
+        }
+
+        /**
+         * Gives the focus to a group's heading, after the rows were replaced.
+         *
+         * @param entry the group's setting
+         */
+        void focusHeading(SettingEntry<?> entry) {
+            for (Row row : children()) {
+                if (row instanceof HeadingRow heading && heading.entry == entry) {
+                    setFocused(heading);
+                    heading.setFocused(heading.button);
+                    return;
+                }
             }
         }
 
@@ -652,10 +745,75 @@ public final class SettingsScreen extends Screen {
      */
     private record Control(AbstractWidget widget, Runnable showValue) {}
 
-    /** One setting's row: its name, its control and a Reset button. */
-    private final class Row extends ContainerObjectSelectionList.Entry<Row> {
+    /** A row of the list, which belongs to one setting; a setting may have several. */
+    private abstract class Row extends ContainerObjectSelectionList.Entry<Row> {
         /** The setting and its values. */
-        private final SettingEntry<?> entry;
+        final SettingEntry<?> entry;
+
+        /**
+         * Creates the row.
+         *
+         * @param entry the setting and its values, which the panel describes while the row is pointed at
+         */
+        Row(SettingEntry<?> entry) {
+            this.entry = entry;
+        }
+
+        /** Tells the state that the pointer or the keyboard focus is on this row, so the panel describes its setting. */
+        void point() {
+            state.point(entry);
+        }
+
+        /**
+         * Highlights the row while the player points at it, then draws its widgets.
+         *
+         * @param graphics where the row draws
+         * @param mouseX the pointer's x
+         * @param mouseY the pointer's y
+         * @param hovered whether the pointer is over the row
+         * @param a the partial tick
+         */
+        @Override
+        public final void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
+            if (isHighlighted(hovered)) {
+                graphics.fill(getX() - HOVER_MARGIN, getY(), getX() + bounds.rowWidth() + HOVER_MARGIN, getY() + getHeight(), HOVER_COLOR);
+            }
+            extractWidgets(graphics, mouseX, mouseY, a);
+        }
+
+        /**
+         * Tells whether the row is highlighted.
+         *
+         * @param hovered whether the pointer is over the row
+         * @return {@code hovered}; a row whose widget does not show the keyboard focus itself adds that
+         */
+        boolean isHighlighted(boolean hovered) {
+            return hovered;
+        }
+
+        /**
+         * Places and draws the row's texts and widgets.
+         *
+         * @param graphics where the widgets draw
+         * @param mouseX the pointer's x
+         * @param mouseY the pointer's y
+         * @param a the partial tick
+         */
+        abstract void extractWidgets(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a);
+
+        /** Shows the state's value again after it changed. */
+        abstract void update();
+
+        /**
+         * Sets the setting's description as the row's tooltip.
+         *
+         * @param tooltip the description while the window has no room for the panel, else {@code null}
+         */
+        abstract void setDescription(@Nullable Tooltip tooltip);
+    }
+
+    /** The row of a setting with one value: its name, its control and a Reset button. */
+    private final class SettingRow extends Row {
         /** The setting's name, as the control narrates it. */
         private final Component name;
         /** The widget that changes the value, with a way to show the state's value again. */
@@ -673,8 +831,8 @@ public final class SettingsScreen extends Screen {
          * @param entry the setting and its values
          * @param createControl creates the control from the setting's name and what the control calls after each change, which updates this row and the screen's marks
          */
-        Row(SettingEntry<?> entry, BiFunction<Component, Runnable, Control> createControl) {
-            this.entry = entry;
+        SettingRow(SettingEntry<?> entry, BiFunction<Component, Runnable, Control> createControl) {
+            super(entry);
             this.name = Component.translatable(entry.setting().nameKey());
             this.shownName = name;
             // The control calls changed only when the player changes it, after this constructor has set reset
@@ -694,10 +852,22 @@ public final class SettingsScreen extends Screen {
         }
 
         /** Shows the state's value, marks the name while the value is pending, and enables Reset exactly when the value is not the default. */
+        @Override
         void update() {
             shownName = marked(name, state.isChanged(entry));
             control.showValue().run();
             reset.active = !state.isDefault(entry);
+        }
+
+        /**
+         * Shows the description on the control and on the name.
+         *
+         * @param tooltip the description, or {@code null} for none
+         */
+        @Override
+        void setDescription(@Nullable Tooltip tooltip) {
+            control.widget().setTooltip(tooltip);
+            nameTooltip.set(tooltip);
         }
 
         /**
@@ -707,11 +877,10 @@ public final class SettingsScreen extends Screen {
          * @param graphics where the widgets draw
          * @param mouseX the pointer's x
          * @param mouseY the pointer's y
-         * @param hovered whether the pointer is over the row
          * @param a the partial tick
          */
         @Override
-        public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
+        void extractWidgets(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
             // Vanilla's content padding is left out, so the name keeps the same inset from the column's edge as the panel from the line
             int x = getX();
             int y = getContentY();
@@ -745,6 +914,234 @@ public final class SettingsScreen extends Screen {
         @Override
         public List<? extends NarratableEntry> narratables() {
             return List.of(control.widget(), reset);
+        }
+    }
+
+    /** The heading of the stat columns' group: an arrow and the setting's name across the row, which fold and open the group. */
+    private final class HeadingRow extends Row {
+        /** The whole row as one button, so vanilla handles the click, the keys, the focus and the narration. */
+        private final HeadingButton button;
+
+        /**
+         * Creates the heading.
+         *
+         * @param entry the group's setting and its values
+         * @param isOpen whether the group shows its columns; a new heading is made when that changes
+         */
+        HeadingRow(SettingEntry<?> entry, boolean isOpen) {
+            super(entry);
+            button = new HeadingButton(entry, isOpen);
+            update();
+        }
+
+        /**
+         * Highlights the heading also while the player is on it with the keyboard, as its button has no frame to show that. A click leaves the focus here too, and without the check for the keyboard
+         * the heading would stay highlighted beside the row the player points at next.
+         *
+         * @param hovered whether the pointer is over the row
+         * @return whether the pointer is over the heading, or it has the focus and the last input was a key
+         */
+        @Override
+        boolean isHighlighted(boolean hovered) {
+            return hovered || (button.isFocused() && minecraft.getLastInputType().isKeyboard());
+        }
+
+        /** Marks the name while the setting has a pending value. */
+        @Override
+        void update() {
+            button.shownName = marked(button.getMessage(), state.isChanged(entry));
+        }
+
+        /**
+         * Shows the description on the whole heading.
+         *
+         * @param tooltip the description, or {@code null} for none
+         */
+        @Override
+        void setDescription(@Nullable Tooltip tooltip) {
+            button.setTooltip(tooltip);
+        }
+
+        /**
+         * Places the button across the row and draws it.
+         *
+         * @param graphics where the button draws
+         * @param mouseX the pointer's x
+         * @param mouseY the pointer's y
+         * @param a the partial tick
+         */
+        @Override
+        void extractWidgets(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+            // The window may have changed size since the row was built
+            button.setWidth(bounds.rowWidth());
+            button.setPosition(getX(), getContentY());
+            button.extractRenderState(graphics, mouseX, mouseY, a);
+        }
+
+        /**
+         * Keeps vanilla from focusing this row after a click: the click has just replaced all rows, so Enter would act on a row that is no longer shown. The new heading has the focus already.
+         *
+         * @return false
+         */
+        @Override
+        public boolean shouldTakeFocusAfterInteraction() {
+            return false;
+        }
+
+        /**
+         * The row's widget, which receives clicks and keys.
+         *
+         * @return the button
+         */
+        @Override
+        public List<? extends GuiEventListener> children() {
+            return List.of(button);
+        }
+
+        /**
+         * The row's widget, which the narrator reads.
+         *
+         * @return the button
+         */
+        @Override
+        public List<? extends NarratableEntry> narratables() {
+            return List.of(button);
+        }
+    }
+
+    /** The button of a group's heading, drawn as an arrow and a name without a button's frame. */
+    private final class HeadingButton extends Button {
+        /** The arrow: down while the group is open, right while it is folded. */
+        private final Identifier arrow;
+        /** The setting's name as the heading shows it, marked while the setting has a pending value. */
+        private Component shownName;
+
+        /**
+         * Creates the button; the row gives it its place.
+         *
+         * @param entry the group's setting
+         * @param isOpen whether the group shows its columns
+         */
+        HeadingButton(SettingEntry<?> entry, boolean isOpen) {
+            super(0, 0, 0, SettingsScreenLayout.WIDGET_HEIGHT, Component.translatable(entry.setting().nameKey()), button -> toggleGroup(entry),
+                    narration -> CommonComponents.joinForNarration(narration.get(), Component.translatable(isOpen ? "scoreline.settings.collapse" : "scoreline.settings.expand")));
+            arrow = isOpen ? CHEVRON_DOWN : CHEVRON_RIGHT;
+            shownName = getMessage();
+        }
+
+        /**
+         * Draws the arrow and the name, which scrolls when it is too long; the row draws the highlight.
+         *
+         * @param graphics where the button draws
+         * @param mouseX the pointer's x
+         * @param mouseY the pointer's y
+         * @param a the partial tick
+         */
+        @Override
+        protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, arrow, getX(), getY() + (getHeight() - ICON_SIZE) / 2, ICON_SIZE, ICON_SIZE);
+            int nameLeft = getX() + ICON_SIZE + SettingsScreenLayout.GAP;
+            graphics.textRenderer().acceptScrolling(shownName, nameLeft, nameLeft, getRight(), getY(), getBottom());
+        }
+    }
+
+    /** The row of one stat column: a button that shows the column's stat and opens the picker, and the column's own Reset. */
+    private final class ColumnRow extends Row {
+        /** The stat columns' setting and its values, with its type. */
+        private final SettingEntry<List<String>> columns;
+        /** The column, from 0. */
+        private final int index;
+        /** Shows the column's stat and opens the picker; active only in a world, as the picker draws items, which the game cannot make before. */
+        private final Button choose;
+        /** Sets the column back to its default; active only when it shows another stat. */
+        private final Button reset;
+
+        /**
+         * Creates the row and its two buttons.
+         *
+         * @param columns the stat columns' setting and its values
+         * @param index the column, from 0
+         */
+        ColumnRow(SettingEntry<List<String>> columns, int index) {
+            super(columns);
+            this.columns = columns;
+            this.index = index;
+            choose = Button.builder(Component.empty(), button -> openPicker(columns, index)).size(SettingsScreenLayout.CONTROL_WIDTH, SettingsScreenLayout.WIDGET_HEIGHT).build();
+            reset = SpriteIconButton.builder(Component.translatable("scoreline.settings.reset"), button -> {
+                state.resetColumn(columns, index);
+                updateRows();
+            }, true).sprite(RESET_SPRITES, ICON_SIZE, ICON_SIZE).size(SettingsScreenLayout.ICON_BUTTON_SIZE, SettingsScreenLayout.ICON_BUTTON_SIZE).withTootip().build();
+            update();
+        }
+
+        /** Tells the state also which column is pointed at, so the panel shows its default. */
+        @Override
+        void point() {
+            state.pointColumn(columns, index);
+        }
+
+        /** Shows the column's stat, and enables Reset exactly when it is not the default. */
+        @Override
+        void update() {
+            choose.setMessage(SettingValueTexts.ofStat(state.value(columns).get(index), catalog::lookUp));
+            choose.active = canChoose();
+            reset.active = !state.isColumnDefault(columns, index);
+        }
+
+        /**
+         * Tells whether the picker can be opened.
+         *
+         * @return whether the player is in a world, their own or a server's
+         */
+        private boolean canChoose() {
+            return minecraft.level != null;
+        }
+
+        /**
+         * Shows the description on the button; outside a world, why the button is inactive instead, also beside the panel.
+         *
+         * @param tooltip the description, or {@code null} for none
+         */
+        @Override
+        void setDescription(@Nullable Tooltip tooltip) {
+            choose.setTooltip(canChoose() ? tooltip : Tooltip.create(Component.translatable("scoreline.settings.joinToChoose")));
+        }
+
+        /**
+         * Places and draws the two buttons where the other rows have their control and Reset.
+         *
+         * @param graphics where the buttons draw
+         * @param mouseX the pointer's x
+         * @param mouseY the pointer's y
+         * @param a the partial tick
+         */
+        @Override
+        void extractWidgets(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+            int y = getContentY();
+            choose.setPosition(bounds.controlX(), y);
+            choose.extractRenderState(graphics, mouseX, mouseY, a);
+            reset.setPosition(bounds.resetX(), y);
+            reset.extractRenderState(graphics, mouseX, mouseY, a);
+        }
+
+        /**
+         * The row's widgets, which receive clicks and keys.
+         *
+         * @return the button that opens the picker, and Reset
+         */
+        @Override
+        public List<? extends GuiEventListener> children() {
+            return List.of(choose, reset);
+        }
+
+        /**
+         * The row's widgets, which the narrator reads.
+         *
+         * @return the button that opens the picker, and Reset
+         */
+        @Override
+        public List<? extends NarratableEntry> narratables() {
+            return List.of(choose, reset);
         }
     }
 

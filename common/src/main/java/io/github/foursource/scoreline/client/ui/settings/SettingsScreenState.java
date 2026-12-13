@@ -1,6 +1,7 @@
 package io.github.foursource.scoreline.client.ui.settings;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -9,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -17,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 import io.github.foursource.scoreline.client.ui.text.FuzzyQuery;
 import io.github.foursource.scoreline.client.ui.text.SearchFields;
 import io.github.foursource.scoreline.settings.Setting;
+import io.github.foursource.scoreline.settings.Setting.UniqueStatListSetting;
 
 /**
  * Everything the settings screen shows: the pending values, Reset's state and the rows of a tab or a search. The screen only draws what this decides.
@@ -37,10 +40,14 @@ public final class SettingsScreenState {
     private final List<SettingsCategory> categories;
     /** The values changed in the screen and not yet saved; an entry without a pending value shows its current one. Keyed by identity, as an entry is one object of a tab. */
     private final Map<SettingEntry<?>, Object> pendingChanges;
+    /** The list settings whose group the player opened; kept only while the screen is open. Keyed by identity, as an entry is one object of a tab. */
+    private final Set<SettingEntry<?>> openedEntries;
     /** Every setting of every tab with its folded texts, in tab order, so equal search scores keep that order. */
     private final List<Searchable> searchables;
     /** The setting last under the pointer or with the keyboard focus, which the panel keeps showing; {@code null} before the first or after {@link #forgetPointed()}. */
     private @Nullable SettingEntry<?> pointed;
+    /** The column of {@link #pointed} under the pointer or with the focus, from 0; empty for a setting without columns and for a group's heading. */
+    private OptionalInt pointedColumn = OptionalInt.empty();
 
     /**
      * Creates the state and folds each setting's translated name and description for the search, once: the language cannot change while the screen is open.
@@ -51,6 +58,7 @@ public final class SettingsScreenState {
     public SettingsScreenState(List<SettingsCategory> categories, Function<String, String> translate) {
         this.categories = categories;
         pendingChanges = new IdentityHashMap<>();
+        openedEntries = Collections.newSetFromMap(new IdentityHashMap<>());
         searchables = new ArrayList<>();
         for (SettingsCategory category : categories) {
             for (SettingEntry<?> entry : category.entries()) {
@@ -173,6 +181,66 @@ public final class SettingsScreenState {
     }
 
     /**
+     * Makes a stat pending for one column, as one change of the whole setting. A stat another column shows swaps the two columns.
+     *
+     * @param entry the stat columns' setting
+     * @param index the column, from 0
+     * @param statId the stat's ID, or {@code ""} to clear the column
+     * @throws IllegalArgumentException if the entry's setting is no {@link UniqueStatListSetting}
+     */
+    public void pickColumn(SettingEntry<List<String>> entry, int index, String statId) {
+        if (entry.setting() instanceof UniqueStatListSetting setting) {
+            change(entry, setting.pick(value(entry), index, statId));
+        }
+        else {
+            throw new IllegalArgumentException("'" + entry.setting().key() + "' is no list of stats");
+        }
+    }
+
+    /**
+     * Makes one column's default pending, as {@link #pickColumn} does, so a column that shows the default's stat swaps with this one.
+     *
+     * @param entry the stat columns' setting
+     * @param index the column, from 0
+     */
+    public void resetColumn(SettingEntry<List<String>> entry, int index) {
+        pickColumn(entry, index, entry.setting().defaultValue().get(index));
+    }
+
+    /**
+     * Tells whether a column shows its default, so its Reset would change nothing.
+     *
+     * @param entry the stat columns' setting
+     * @param index the column, from 0
+     * @return whether the column's pending value, else its current one, equals its default
+     */
+    public boolean isColumnDefault(SettingEntry<List<String>> entry, int index) {
+        return entry.setting().defaultValue().get(index).equals(value(entry).get(index));
+    }
+
+    /**
+     * Tells whether a list setting's group shows its rows. A search shows them also in a folded group, as they belong to the hit; the group is folded again once the search is cleared.
+     *
+     * @param entry the list setting
+     * @param query the text of the search field
+     * @return true while the query has words or once the player opened the group; every group starts folded
+     */
+    public boolean isOpen(SettingEntry<?> entry, String query) {
+        return !FuzzyQuery.of(query).isEmpty() || openedEntries.contains(entry);
+    }
+
+    /**
+     * Opens a folded group or folds an open one. During a search the group stays open, and the change shows once the search is cleared.
+     *
+     * @param entry the list setting
+     */
+    public void toggleOpen(SettingEntry<?> entry) {
+        if (!openedEntries.remove(entry)) {
+            openedEntries.add(entry);
+        }
+    }
+
+    /**
      * Finds settings of every tab by their key, name, description and version.
      *
      * @param query the text of the search field
@@ -221,11 +289,24 @@ public final class SettingsScreenState {
      */
     public void point(SettingEntry<?> entry) {
         pointed = entry;
+        pointedColumn = OptionalInt.empty();
+    }
+
+    /**
+     * Remembers one column of the stat columns, as {@link #point} does, so the panel also shows that column's default.
+     *
+     * @param entry the stat columns' setting
+     * @param index the column, from 0
+     */
+    public void pointColumn(SettingEntry<List<String>> entry, int index) {
+        pointed = entry;
+        pointedColumn = OptionalInt.of(index);
     }
 
     /** Forgets the remembered setting, when another tab is selected or the search text changes, so the panel shows the list's first row, the best match while a search is typed. */
     public void forgetPointed() {
         pointed = null;
+        pointedColumn = OptionalInt.empty();
     }
 
     /**
@@ -240,6 +321,16 @@ public final class SettingsScreenState {
             return Optional.of(pointed);
         }
         return shown.stream().findFirst();
+    }
+
+    /**
+     * The column whose default the description panel shows.
+     *
+     * @param shown the rows' settings, in order
+     * @return the remembered column while the list shows its setting; empty while a heading or a setting without columns is described
+     */
+    public OptionalInt describedColumn(List<SettingEntry<?>> shown) {
+        return pointed != null && shown.contains(pointed) ? pointedColumn : OptionalInt.empty();
     }
 
     /**

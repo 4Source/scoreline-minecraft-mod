@@ -89,13 +89,19 @@ public class SettingsCategoryTest {
     }
 
     /**
-     * Bug: the header style missing from the screen
+     * Bug: the stat columns missing from General, on a tab of their own, or before the short settings
      */
     @Test
-    void t485_generalHoldsTimeFormatThenHeaderStyle() {
-        List<SettingsCategory> categories = SettingsCategory.all(client, Optional.empty());
+    void t524_generalEndsWithTheStatColumns() {
+        List<Setting<?>> generalSettings = List.of(ClientSettings.TIME_FORMAT, ClientSettings.HEADER_STYLE, ClientSettings.STAT_COLUMNS);
 
-        assertEquals(List.of(ClientSettings.TIME_FORMAT, ClientSettings.HEADER_STYLE), settingsOf(categories.get(0)));
+        List<SettingsCategory> guest = SettingsCategory.all(client, Optional.empty());
+        List<SettingsCategory> host = SettingsCategory.all(client, Optional.of(new FakeHostedServer(server)));
+
+        assertEquals(List.of(GENERAL), nameKeys(guest));
+        assertEquals(generalSettings, settingsOf(guest.get(0)));
+        assertEquals(List.of(GENERAL, SERVER), nameKeys(host));
+        assertEquals(generalSettings, settingsOf(host.get(0)));
     }
 
     /**
@@ -106,7 +112,7 @@ public class SettingsCategoryTest {
         List<SettingsCategory> categories = SettingsCategory.all(client, Optional.of(new FakeHostedServer(server)));
 
         assertEquals(List.of(GENERAL, SERVER), nameKeys(categories));
-        assertEquals(List.of(ClientSettings.TIME_FORMAT, ClientSettings.HEADER_STYLE), settingsOf(categories.get(0)));
+        assertEquals(List.of(ClientSettings.TIME_FORMAT, ClientSettings.HEADER_STYLE, ClientSettings.STAT_COLUMNS), settingsOf(categories.get(0)));
         assertEquals(List.of(ServerSettings.REFRESH_INTERVAL, ServerSettings.BUDGET_CAPACITY), settingsOf(categories.get(1)));
     }
 

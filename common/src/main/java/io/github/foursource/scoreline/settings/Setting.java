@@ -511,6 +511,25 @@ public sealed interface Setting<T> {
         }
 
         /**
+         * Puts a stat ID into one entry. If another entry already has the ID, that one gets this entry's previous value, so the two swap and no ID is there twice.
+         *
+         * @param value an allowed value, which stays as it is
+         * @param index the entry to change, from 0
+         * @param statId the stat ID, or {@code ""} to empty the entry
+         * @return the new value; equal to {@code value} when the entry already has the ID
+         */
+        public List<String> pick(List<String> value, int index, String statId) {
+            List<String> newValue = new ArrayList<>(value);
+            int j = value.indexOf(statId);
+            // Any number of entries may be empty, so emptying one never swaps
+            if (!statId.isEmpty() && j != -1) {
+                newValue.set(j, value.get(index));
+            }
+            newValue.set(index, statId);
+            return newValue;
+        }
+
+        /**
          * Whether an ID has the form of a stat ID, {@code <type>:<namespace>.<path>}, and fits a request. Does not check that the stat exists: the registries of mods differ between games. The server
          * also checks requests with it, so {@code ObjectiveCriteria.byName}, which throws for other characters, never sees a malformed ID.
          *
