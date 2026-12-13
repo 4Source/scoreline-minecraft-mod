@@ -75,31 +75,32 @@ public enum TimeFormat implements StatValueFormatter {
     DECIMAL {
         @Override
         public String format(long value) {
-            StringBuilder builder = new StringBuilder(16);
-            // Computed in double, as vanilla does, so a long beyond the int range is not cut.
-            double seconds = appendSignAndGetMagnitude(builder, (double) value);
+            // The sign apart and then the magnitude, so a negative time gets the same unit as a positive one. Zero gets no minus
+            String sign = value < 0 ? "-" : "";
+            // Computed in double, as vanilla does, so a long beyond the int range is not cut, and Long.MIN_VALUE has a magnitude
+            double seconds = Math.abs(value / 20.0);
             double minutes = seconds / 60.0;
             double hours = minutes / 60.0;
             double days = hours / 24.0;
             double years = days / 365.0;
+            // One concatenation per branch: a StringBuilder would copy the text once more, for every cell of every frame
             // Strictly more than half: exactly half a unit is still written in the next smaller one.
             if (years > 0.5) {
-                builder.append(DECIMAL_FORMAT.format(years)).append(" y");
+                return sign + DECIMAL_FORMAT.format(years) + " y";
             }
             else if (days > 0.5) {
-                builder.append(DECIMAL_FORMAT.format(days)).append(" d");
+                return sign + DECIMAL_FORMAT.format(days) + " d";
             }
             else if (hours > 0.5) {
-                builder.append(DECIMAL_FORMAT.format(hours)).append(" h");
+                return sign + DECIMAL_FORMAT.format(hours) + " h";
             }
             else if (minutes > 0.5) {
-                builder.append(DECIMAL_FORMAT.format(minutes)).append(" min");
+                return sign + DECIMAL_FORMAT.format(minutes) + " min";
             }
             else {
                 // Vanilla writes seconds as a plain double, without DECIMAL_FORMAT: 0 ticks is "0.0 s", 19 ticks "0.95 s".
-                builder.append(seconds).append(" s");
+                return sign + seconds + " s";
             }
-            return builder.toString();
         }
     };
 
@@ -121,23 +122,6 @@ public enum TimeFormat implements StatValueFormatter {
      */
     private static long appendSignAndGetMagnitude(StringBuilder text, long ticks) {
         long seconds = ticks / 20;
-        if (seconds < 0) {
-            text.append('-');
-            return -seconds;
-        }
-        return seconds;
-    }
-
-    /**
-     * Writes a minus for a negative duration, and returns its magnitude in seconds, fraction included. Unlike the {@code long} overload, it keeps the fraction, so −19 ticks are 0.95 seconds and get a
-     * minus. Zero gets no minus. Exact enough for {@code Long.MIN_VALUE}, since a {@code double} has no overflow on negation.
-     *
-     * @param text the text the minus is written to
-     * @param ticks the duration in ticks
-     * @return the duration's magnitude in seconds
-     */
-    private static double appendSignAndGetMagnitude(StringBuilder text, double ticks) {
-        double seconds = ticks / 20;
         if (seconds < 0) {
             text.append('-');
             return -seconds;
