@@ -6,7 +6,8 @@ name: Thorough checks
 #   whose workflow was skipped would block the merge forever.
 # - nightly on master, only if it changed since the last nightly run: time and allocation, the smoke test with the built
 #   jar, the load run (every request answered; its timings are uploaded, never compared) and the client startup check;
-#   a failure opens an issue.
+#   a failure opens an issue. The measured times and allocations become a point on the docs site's performance page,
+#   also when one of them is a regression: the Docs workflow, started at the end, adds it.
 # - a manual button for either mode, with an optional baseline (a tag or commit).
 on:
     pull_request:
@@ -20,7 +21,7 @@ on:
                 options: [nightly, pull-request]
                 default: nightly
             baseline:
-                description: 'Baseline tag or commit; empty: the last checked commit (nightly) or the parent of HEAD'
+                description: 'Baseline tag or commit; empty: the newest commit in the benchmarks'' history (nightly) or the parent of HEAD'
                 type: string
                 default: ''
 
@@ -244,6 +245,11 @@ jobs:
       run: ${{ steps.baseline.outputs.run }}
       ref: ${{ steps.baseline.outputs.ref }}
     steps:
+      - name: Check out with full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
       # The last checked commit is kept as a file in a cache entry, so no commit to master is needed
       - name: Restore the last checked commit
         uses: actions/cache/restore@v6
@@ -262,7 +268,18 @@ jobs:
             echo "master has not changed since the last nightly run ($last): nothing to check" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          echo "ref=${INPUT:-${last:-HEAD~1}}" >> "$GITHUB_OUTPUT"
+          # The newest commit with a point on the performance page, so the new point can be added to it, and a night
+          # whose run failed is made up for. Not the last checked commit: that one may have no point.
+          newest=""
+          for commit in $(git show origin/gh-pages:performance.json 2> /dev/null | jq -r '.points | reverse | .[].commit'); do
+            if [ "$commit" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$commit" "$GITHUB_SHA" 2> /dev/null; then
+              newest=$commit
+              break
+            fi
+          done
+          ref=${INPUT:-${newest:-${last:-HEAD~1}}}
+          echo "Measured against $ref" >> "$GITHUB_STEP_SUMMARY"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "run=true" >> "$GITHUB_OUTPUT"
 
   # One job per round of the performance comparison, each measuring the baseline and master on its own machine, so the
@@ -362,6 +379,17 @@ jobs:
         if: always()
         run: cat build/perf/comparison.md >> "$GITHUB_STEP_SUMMARY" 2> /dev/null || echo "No comparison was written" >> "$GITHUB_STEP_SUMMARY"
 
+      # Also after a regression, which the history must show
+      - name: Keep the medians for the benchmarks' history
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ needs.nightly-baseline.outputs.ref }}
+        run: |
+          # A baseline without benchmarks: nothing was compared
+          [ -f build/perf/baseline/benchmarks.txt ] || exit 0
+          ./gradlew -q :tools:performanceHistory \
+            --args="run build/perf $(git rev-parse "$BASE^{commit}") $(git rev-parse HEAD) build/perf/run.json"
+
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@v7
@@ -370,7 +398,36 @@ jobs:
           path: |
             build/perf/comparison.md
             build/perf/regressions.txt
+            build/perf/run.json
           if-no-files-found: ignore
+
+  # Adds this run's point to the benchmarks' history. Only the scheduled run does: one started by hand may be on any
+  # branch. A job of its own, because it may start workflows, and it runs no code of the repository
+  nightly-history:
+    needs: nightly-performance
+    if: >-
+      ${{ !cancelled() && github.event_name == 'schedule'
+      && (needs.nightly-performance.result == 'success' || needs.nightly-performance.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Download the results
+        uses: actions/download-artifact@v8
+        with:
+          name: nightly-performance
+          path: results
+
+      - name: Start the Docs workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f results/run.json ]; then
+            echo "Nothing was measured: no point for the benchmarks' history" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh workflow run docs.yml --repo "$GITHUB_REPOSITORY" --ref master -f nightly_run="$GITHUB_RUN_ID"
 
   nightly-smoke-load:
     needs: nightly-baseline
@@ -490,7 +547,7 @@ jobs:
             echo
             echo "Run: $RUN_URL"
             echo
-            echo "Commits since the last checked one ($BASE):"
+            echo "Commits since the baseline ($BASE):"
             git log --oneline "$BASE..$GITHUB_SHA" | sed 's/^/- /'
             echo
             cat results/nightly-performance/comparison.md 2> /dev/null || true

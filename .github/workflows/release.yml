@@ -255,6 +255,26 @@ jobs:
         if: always()
         run: cat build/perf/comparison.md >> "$GITHUB_STEP_SUMMARY" 2> /dev/null || true
 
+      # The medians of this run become the release's point on the docs site's performance page: the prepare job commits
+      # them as perf-release.json, and the Docs workflow adds them once the release is published
+      - name: Keep the medians for the benchmarks' history
+        run: |
+          # A previous release without benchmarks: nothing was compared
+          [ -f build/perf/baseline/benchmarks.txt ] || exit 0
+          previous=$(git tag --list 'v*' --sort=-version:refname | head -n 1)
+          ./gradlew -q :tools:performanceHistory \
+            --args="run build/perf $previous $(git rev-parse HEAD) build/perf/run.json"
+
+      # Only informs, so it never stops a release
+      - name: Write the benchmarks that changed most into the job summary
+        continue-on-error: true
+        run: |
+          [ -f build/perf/run.json ] || exit 0
+          git show origin/gh-pages:performance.json > build/performance.json
+          ./gradlew -q :tools:performanceHistory \
+            --args="summary build/performance.json build/perf/run.json build/perf/summary.md"
+          { echo; cat build/perf/summary.md; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@v7
@@ -263,6 +283,7 @@ jobs:
           path: |
             build/perf/comparison.md
             build/perf/regressions.txt
+            build/perf/run.json
           if-no-files-found: ignore
 
   checks-mutation-fuzzing:
@@ -420,6 +441,23 @@ jobs:
       # The accepted regressions belong to this release; the next one starts with an empty list
       - name: Empty the accepted regressions
         run: sed -i '/^[^#]/d' perf-accepted.txt
+
+      - name: Download the performance results
+        uses: actions/download-artifact@v8
+        with:
+          name: release-performance
+          path: ${{ runner.temp }}/performance
+
+      # Travels with the tag, so the Docs workflow finds it however late the release is published
+      - name: Keep this release's medians
+        run: |
+          if [ -f "$RUNNER_TEMP/performance/run.json" ]; then
+            cp "$RUNNER_TEMP/performance/run.json" perf-release.json
+            # The commit below takes only files git already knows
+            git add perf-release.json
+          else
+            git rm --quiet --ignore-unmatch perf-release.json
+          fi
 
       - name: Commit, push and open the pull request
         env:
