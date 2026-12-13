@@ -9,7 +9,6 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -381,9 +380,6 @@ public sealed interface Setting<T> {
      * @param since the version the setting arrived in
      */
     public record UniqueStatListSetting(String key, List<String> defaultValue, String since) implements Setting<List<String>> {
-        /** {@code <type>:<namespace>.<path>}, each part from Minecraft's resource location characters, the path also with {@code /}. */
-        private static final Pattern STAT_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_.-]+\\.[a-z0-9_./-]+");
-
         /**
          * Defines a stat list setting.
          *
@@ -530,8 +526,9 @@ public sealed interface Setting<T> {
         }
 
         /**
-         * Whether an ID has the form of a stat ID, {@code <type>:<namespace>.<path>}, and fits a request. Does not check that the stat exists: the registries of mods differ between games. The server
-         * also checks requests with it, so {@code ObjectiveCriteria.byName}, which throws for other characters, never sees a malformed ID.
+         * Whether an ID has the form of a stat ID, {@code <type>:<namespace>.<path>}, each part from Minecraft's resource location characters, the path also with {@code /}, and fits a request. Does
+         * not check that the stat exists: the registries of mods differ between games. The server also checks requests with it, so {@code ObjectiveCriteria.byName}, which throws for other characters,
+         * never sees a malformed ID. It does so for each ID of each request, so this allocates nothing, unlike a regular expression.
          *
          * @param id the ID to check
          * @return whether it matches the form and has at most {@link Protocol#MAX_STAT_ID_LENGTH} characters
@@ -540,7 +537,34 @@ public sealed interface Setting<T> {
             if (id.length() > Protocol.MAX_STAT_ID_LENGTH) {
                 return false;
             }
-            return STAT_ID.matcher(id).matches();
+            int colon = id.indexOf(':');
+            // The namespace has at least one character, and may hold dots itself; the first dot that can end it leaves the most to the path, which allows more characters
+            int dot = id.indexOf('.', colon + 2);
+            if (colon < 1 || dot == id.length() - 1) {
+                return false;
+            }
+            // Without a dot, the path's check covers the whole ID and fails at the colon
+            return hasOnlyIdCharacters(id, 0, colon, false) && hasOnlyIdCharacters(id, colon + 1, dot, false) && hasOnlyIdCharacters(id, dot + 1, id.length(), true);
+        }
+
+        /**
+         * Checks one part of an ID for characters a resource location does not allow.
+         *
+         * @param id the ID
+         * @param start the part's first character
+         * @param end the character after the part's last one
+         * @param allowsSlash whether the part may hold {@code /}
+         * @return whether every character of the part is allowed; true for an empty part
+         */
+        private static boolean hasOnlyIdCharacters(String id, int start, int end, boolean allowsSlash) {
+            for (int i = start; i < end; i++) {
+                char c = id.charAt(i);
+                boolean isAllowed = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-' || (allowsSlash && c == '/');
+                if (!isAllowed) {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 }

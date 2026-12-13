@@ -120,8 +120,11 @@ public class ScorelineServer<P> {
         // Every online player, the requester included, so the response is never without rows
         List<P> online = server.getOnlinePlayers();
 
-        // The gate only lets known IDs through, so byName always finds them, and every stat ID is a Stat
-        List<Stat<?>> stats = statIds.stream().<Stat<?>>map(id -> statOf(id).orElseThrow()).toList();
+        // Looked up once per request, not per player. The gate only lets known IDs through, so each is found
+        List<Stat<?>> stats = new ArrayList<>(statIds.size());
+        for (String id : statIds) {
+            stats.add(statOf(id).orElseThrow());
+        }
 
         List<PlayerStats> playerStats = new ArrayList<>(online.size());
         for (P player : online) {
