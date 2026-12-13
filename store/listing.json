@@ -1,0 +1,56 @@
+{
+  "name": "Scoreline – Player Stats in the Tab List",
+  "summary": "Shows playtime, deaths and any other statistic for every online player right in the TAB list. Configurable columns and server-friendly.",
+  "gallery": [
+    {
+      "file": "images/six-columns.png",
+      "title": "Six stat columns in the TAB list",
+      "description": "Playtime, deaths and any other statistic for every online player. Turn the mouse wheel to see everyone on a full server."
+    },
+    {
+      "file": "images/choose-columns.png",
+      "title": "Choose your columns",
+      "description": "Up to six, each with its own button. The settings open from the mod list; no other mod is needed."
+    },
+    {
+      "file": "images/stat-picker.png",
+      "title": "Pick from every statistic",
+      "description": "General stats, items, blocks and mobs. A white bar marks the column's current stat."
+    },
+    {
+      "file": "images/search.png",
+      "title": "Find a stat by typing",
+      "description": "Type part of a name, a type or an ID. Each tab shows how many matches it has."
+    },
+    {
+      "file": "images/scoreboard.png",
+      "title": "Works with scoreboard objectives",
+      "description": "An objective shown in the TAB list, here \"Kills\", keeps its place right after the name."
+    },
+    {
+      "file": "images/header-icon-name-type.png",
+      "title": "Header style: icon, name and type",
+      "description": "The default for item, block and mob columns: the item's icon, then what is counted and how, such as \"Diamond Ore: Times Mined\". Mobs have no icon."
+    },
+    {
+      "file": "images/header-name-type.png",
+      "title": "Header style: name and type",
+      "description": "Column headers as text only, such as \"Diamond Ore: Times Mined\". One of three styles you can choose in the settings."
+    },
+    {
+      "file": "images/header-icon-type.png",
+      "title": "Header style: icon and type",
+      "description": "The icon stands in for the name: a diamond ore block, then \"Times Mined\". Keeps headers short when you show many columns. Mobs have no icon, so they keep their name."
+    },
+    {
+      "file": "images/any-server.png",
+      "title": "Join any server",
+      "description": "On a server without Scoreline you see the player list without stat columns."
+    },
+    {
+      "file": "images/server-tab.png",
+      "title": "Server settings while you host",
+      "description": "In singleplayer or when you open your world to LAN, you set how often the stats in the TAB list refresh, for you and your guests. Changes apply as soon as you save."
+    }
+  ]
+}
