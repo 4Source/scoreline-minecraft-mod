@@ -1,0 +1,9 @@
+[
+  { "key": "b01", "time": 1.01, "memoryBytes": 48 },
+  { "key": "b02[players=50]", "time": 1.05, "memory": 1.25 },
+  { "key": "b02[players=10]", "time": 1.1, "memory": 1 },
+  { "key": "b04", "time": 1.1, "memory": 1 },
+  { "key": "b05", "time": 1.1, "memory": 1.1 },
+  { "key": "b03", "time": 0.84, "memory": 1 },
+  { "key": "b06", "time": 1, "memory": 1 }
+]

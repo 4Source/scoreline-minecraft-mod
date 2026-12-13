@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "benchmarks": {
+    "b01": {"id": "b01", "name": "tick hidden", "class": "ScorelineClient", "package": "client", "parameters": "", "area": "Client"},
+    "b02[players=10]": {"id": "b02", "name": "sort rows", "class": "TabViewModel", "package": "client.ui.tabview", "parameters": "players=10", "area": "TAB list"},
+    "b02[players=50]": {"id": "b02", "name": "sort rows", "class": "TabViewModel", "package": "client.ui.tabview", "parameters": "players=50", "area": "TAB list"},
+    "b03": {"id": "b03", "name": "format value", "class": "StatText", "package": "client.ui.text", "parameters": "", "area": "Texts"},
+    "b04": {"id": "b04", "name": "encode request", "class": "StatsRequest", "package": "net.payload", "parameters": "", "area": "Network"},
+    "b05": {"id": "b05", "name": "old answer", "class": "StatsAnswer", "package": "server", "parameters": "", "area": "Server"},
+    "b06": {"id": "b06", "name": "new answer", "class": "StatsAnswer", "package": "server", "parameters": "", "area": "Server"}
+  },
+  "points": [
+    {
+      "kind": "release", "name": "v1.0.0", "commit": "1111111111111111111111111111111111111111", "comparedWith": "", "date": "2026-01-10",
+      "values": {
+        "b01": {"time": 100, "measuredTime": 100, "memory": 0, "code": "aaaaaaaaaaaa"},
+        "b02[players=10]": {"time": 200, "measuredTime": 200, "memory": 400, "code": "aaaaaaaaaaaa"},
+        "b02[players=50]": {"time": 1000, "measuredTime": 1000, "memory": 2000, "code": "aaaaaaaaaaaa"},
+        "b03": {"time": 50, "measuredTime": 50, "memory": 100, "code": "aaaaaaaaaaaa"},
+        "b05": {"time": 300, "measuredTime": 300, "memory": 600, "code": "aaaaaaaaaaaa"}
+      }
+    },
+    {
+      "kind": "nightly", "name": "", "commit": "2222222222222222222222222222222222222222", "comparedWith": "1111111111111111111111111111111111111111", "date": "2026-01-20",
+      "values": {
+        "b01": {"time": 102, "measuredTime": 90, "memory": 0, "code": "aaaaaaaaaaaa"},
+        "b02[players=10]": {"time": 400, "steadyTime": 200, "measuredTime": 380, "memory": 900, "steadyMemory": 400, "code": "bbbbbbbbbbbb"},
+        "b02[players=50]": {"time": 3000, "steadyTime": 1000, "measuredTime": 2900, "memory": 6000, "steadyMemory": 2000, "code": "bbbbbbbbbbbb"},
+        "b03": {"time": 51, "measuredTime": 60, "memory": 100, "code": "aaaaaaaaaaaa"},
+        "b05": {"time": 330, "measuredTime": 310, "memory": 660, "code": "aaaaaaaaaaaa"}
+      }
+    },
+    {
+      "kind": "release", "name": "v1.1.0", "commit": "2222222222222222222222222222222222222222", "comparedWith": "v1.0.0", "date": "2026-02-01",
+      "values": {
+        "b01": {"time": 101, "measuredTime": 95, "memory": 48, "code": "aaaaaaaaaaaa"},
+        "b02[players=10]": {"time": 440, "steadyTime": 220, "measuredTime": 410, "memory": 900, "steadyMemory": 400, "code": "bbbbbbbbbbbb"},
+        "b02[players=50]": {"time": 3000, "steadyTime": 1000, "measuredTime": 2800, "memory": 7500, "steadyMemory": 2500, "code": "bbbbbbbbbbbb"},
+        "b03": {"time": 40, "measuredTime": 45, "memory": 100, "code": "aaaaaaaaaaaa"},
+        "b04": {"time": 20, "measuredTime": 20, "memory": 64, "code": "aaaaaaaaaaaa"}
+      }
+    },
+    {
+      "kind": "nightly", "name": "", "commit": "3333333333333333333333333333333333333333", "comparedWith": "2222222222222222222222222222222222222222", "date": "2026-02-10",
+      "values": {
+        "b01": {"time": 101, "measuredTime": 99, "memory": 48, "code": "aaaaaaaaaaaa"},
+        "b02[players=10]": {"time": 440, "steadyTime": 220, "measuredTime": 420, "memory": 900, "steadyMemory": 400, "code": "bbbbbbbbbbbb"},
+        "b02[players=50]": {"time": 3150, "steadyTime": 1050, "measuredTime": 3000, "memory": 7500, "steadyMemory": 2500, "code": "bbbbbbbbbbbb"},
+        "b03": {"time": 42, "measuredTime": 44, "timeCode": "aaaaaaaaaaaa", "memory": 200, "steadyMemory": 100, "code": "bbbbbbbbbbbb"},
+        "b04": {"time": 22, "measuredTime": 25, "memory": 64, "code": "aaaaaaaaaaaa"},
+        "b06": {"time": 500, "measuredTime": 500, "memory": 800, "code": "aaaaaaaaaaaa"}
+      }
+    }
+  ]
+}

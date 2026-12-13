@@ -69,6 +69,10 @@ jobs:
           pip install -r docs/requirements.txt
           mkdocs build --strict
 
+      # The performance page's calculations, with the test runner of the Node that the runner has installed
+      - name: Docs scripts' tests
+        run: node --test "docs-tests/**/*.test.mjs"
+
       # A failing game test makes the run exit non-zero; the smoke test with the built jar runs nightly and before a release
       - name: Game tests
         run: ./gradlew :neoforge:runGameTestServer

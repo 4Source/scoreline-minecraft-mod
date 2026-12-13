@@ -8,8 +8,11 @@ name: Docs
 #   docs did not change is merged into the newest version (DocsVersions in tools decides). Until v1.0 only that version
 #   (and dev) is kept; older ones are deleted. Then the release is added to update.json, the file
 #   NeoForge's update check reads; publishing the draft (publish.yml, after approval) is what announces the version.
+#   Last, its benchmark results are added to performance.json, which the performance page draws.
 # - a push to master that changes the docs: the docs as dev, for checking before a release.
 # - by hand: the chosen branch as dev. GitHub offers the button only once this file is on master.
+# - by the nightly run of thorough-checks.yml, with its number in nightly_run: adds that run's benchmark results to
+#   performance.json; the docs stay as they are.
 on:
   release:
     types: [published]
@@ -20,18 +23,26 @@ on:
       - 'mkdocs.yml'
       - 'CHANGELOG.md'
   workflow_dispatch:
+    inputs:
+      nightly_run:
+        description: 'Only add the benchmark results of this nightly run (its number); empty: deploy the docs as dev'
+        type: string
+        default: ''
 
 # Writing to gh-pages uses the GitHub App's token, not this workflow's
 permissions:
   contents: read
 
-# Never two deploys at once: both would push to gh-pages
+# Never two deploys at once: both would push to gh-pages. All of them wait: by default a newer run cancels the one that
+# waits, and a nightly run could cancel a release
 concurrency:
   group: docs
   cancel-in-progress: false
+  queue: max
 
 jobs:
   deploy:
+    if: ${{ !inputs.nightly_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -173,11 +184,104 @@ jobs:
           git commit -m "chore(release): update.json for $TAG"
           git push origin gh-pages
 
+  # Adds a release's or a nightly run's results to performance.json at gh-pages' root, which the performance page draws
+  performance-history:
+    needs: [deploy, update-json]
+    # Both are skipped for a nightly run
+    if: ${{ !cancelled() && (inputs.nightly_run || needs.update-json.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Reads the nightly run's artifact
+      actions: read
+    env:
+      ORG_GRADLE_PROJECT_spark_curseforge_file_id: ""
+    steps:
+      # Commits as the release workflow's GitHub App, so the repository has one bot
+      - name: Create the App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Check out the release's tag or master
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # Fetched again to get the pushes of the jobs above
+      - name: Check out gh-pages next to it
+        run: |
+          git fetch origin gh-pages
+          git worktree add -B gh-pages build/gh-pages origin/gh-pages
+
+      # Every release up to this one, oldest first: one whose draft was given up, or whose job failed, is made up for,
+      # because the next one was measured against it. Releases that are already in the history change nothing
+      - name: Add the release
+        if: github.event_name == 'release'
+        run: |
+          for tag in $(git tag --list 'v*' --merged HEAD --sort=version:refname); do
+            # Releases from before the performance page have no results
+            git cat-file -e "$tag:perf-release.json" 2> /dev/null || continue
+            git show "$tag:perf-release.json" > build/run.json
+            echo "$tag"
+            ./gradlew -q :tools:performanceHistory \
+              --args="release build/gh-pages/performance.json build/run.json $tag $(git log -1 --format=%cs "$tag")"
+          done
+
+      - name: Download the nightly run's results
+        if: ${{ inputs.nightly_run }}
+        uses: actions/download-artifact@v8
+        with:
+          name: nightly-performance
+          path: build/nightly
+          run-id: ${{ inputs.nightly_run }}
+          github-token: ${{ github.token }}
+
+      - name: Add the nightly run
+        if: ${{ inputs.nightly_run }}
+        run: |
+          ./gradlew -q :tools:performanceHistory \
+            --args="nightly build/gh-pages/performance.json build/nightly/run.json $(date -u +%F)"
+
+      - name: Commit and push performance.json
+        env:
+          WHAT: ${{ github.event.release.tag_name || format('the nightly run {0}', inputs.nightly_run) }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          cd build/gh-pages
+          git add performance.json
+          if git diff --cached --quiet; then
+            echo "The history already has it: nothing to push"
+            exit 0
+          fi
+          user_id=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git commit -m "chore(perf): benchmark results of $WHAT"
+          git push origin gh-pages
+
   # Publishes gh-pages as the jobs above left it. Pages' source is "GitHub Actions", so this job is what changes the site
   publish:
-    needs: [deploy, update-json]
-    # update-json runs only for a release; skipped, it does not stop the publish
-    if: ${{ !cancelled() && needs.deploy.result == 'success' && needs.update-json.result != 'failure' }}
+    needs: [deploy, update-json, performance-history]
+    # A skipped job does not stop the publish. Neither does a failed performance-history: a release's docs and
+    # update.json do not wait for its point, which the next release or a rerun adds
+    if: >-
+      ${{ !cancelled() && ((needs.deploy.result == 'success' && needs.update-json.result != 'failure')
+      || needs.performance-history.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -10,14 +10,18 @@ eclipse-formatter = "4.41"
 pitest-core = "1.30.2"
 pitest-junit5 = "1.2.3"
 batik = "1.20"
+asm = "9.8"
 
 [libraries]
 # Unit tests; jupiter and the launcher take their version from the BOM
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
-# Reads compiled classes for the benchmark rule check
-asm = "org.ow2.asm:asm:9.8"
+# Read compiled classes: the benchmark rule check, and tools' fingerprints of the benchmarks, which also need the
+# instructions as objects (asm-tree) and as text (asm-util)
+asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
+asm-tree = { module = "org.ow2.asm:asm-tree", version.ref = "asm" }
+asm-util = { module = "org.ow2.asm:asm-util", version.ref = "asm" }
 # NeoForge and Fabric both bundle Mixin and MixinExtras, so common only compiles against them. Keep them at the
 # versions the loaders ship: https://github.com/neoforged/NeoForge/blob/26.3.x/gradle.properties
 sponge-mixin = "net.fabricmc:sponge-mixin:0.17.3+mixin.0.8.7"

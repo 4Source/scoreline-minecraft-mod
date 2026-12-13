@@ -155,6 +155,16 @@ buildJar() {
     ls -t $project/$jarGlob | head -n 1
 }
 
+# Writes the fingerprint of every benchmark in the project $1 to $2/benchmarks.txt, after the jar that runs was built:
+# the benchmarks' history (tools, PerformanceHistoryMain) tells from it which benchmarks themselves changed. Always with
+# the new code's tools, because the baseline may not have the command.
+writeBenchmarkCode() {
+    ./gradlew -q :tools:performanceHistory --args="code $1/common/build/classes/java/jmh $2/benchmarks.txt" || {
+        echo "Performance comparison failed: the benchmarks of $1 could not be read"
+        exit 1
+    }
+}
+
 # A baseline from before the benchmarks existed has no common/src/jmh: its folder stays empty and PerfCompareMain reports "no baseline"
 baselineHasBenchmarks=false
 fallback=false
@@ -179,6 +189,7 @@ if [ -d "$baselineSrc/common/src/jmh" ]; then
             exit 1
         }
     fi
+    writeBenchmarkCode "$baselineSrc" "$perf/baseline"
 else
     echo "Baseline $ref has no benchmarks: only the new code is measured"
 fi
@@ -186,6 +197,7 @@ newJar=$(buildJar .) || {
     echo "Performance comparison failed: the benchmarks of the new code do not build"
     exit 1
 }
+writeBenchmarkCode . "$perf/new"
 
 # Passes the output of a benchmark run through; ends the run when it printed nothing for $stallSeconds s
 # $1 the jar, which the host JVM's and its forks' command lines contain
