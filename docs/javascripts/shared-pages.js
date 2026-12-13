@@ -78,8 +78,9 @@
       target = findEntry(entry.version + '.');
     }
     if (target && target.id) {
-      history.replaceState(null, '', '#' + target.id);
-      target.scrollIntoView();
+      // A real anchor navigation, unlike history.replaceState with scrollIntoView: it makes the heading the CSS :target,
+      // the only element Material keeps clear of the sticky header. replace adds no step to the browser's history
+      location.replace('#' + target.id);
     }
   }
 
