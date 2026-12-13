@@ -7,7 +7,7 @@ hide:
 
 How long Scoreline's code takes and how much memory it uses, measured by benchmarks for every release and, when the code changed, every night.
 
-<div id="performance" data-repository="https://github.com/4Source/scoreline-minecraft-mod">
+<div id="benchmark-history" data-repository="https://github.com/4Source/scoreline-minecraft-mod">
   <p>The charts need JavaScript.</p>
 </div>
 
