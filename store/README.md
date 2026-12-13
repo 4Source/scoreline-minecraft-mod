@@ -19,6 +19,19 @@ A release tag therefore also holds the listing that belongs to that version.
   one image, which is always the first of the gallery.
 - Keep each image below 5 MiB, the limit of Modrinth's gallery.
 
+## Sections of the description
+
+| Section | What belongs in it |
+| --- | --- |
+| Pitch | One short paragraph without a heading, then the beta note until 1.0 |
+| What you get | At most six bullets. A new feature joins a bullet or replaces one, and links to its docs page where that helps |
+| Where to install it | What players see with the mod on the server, the client or both |
+| For server admins | Setup, limits and who can see which stats |
+| Planned | At most three items, each removed once it is released |
+
+Limitations belong in the docs. The stores have their own fields for the wiki and source links and show the changelog with
+each file, so the description does not repeat them.
+
 ## Updating the stores
 
 - **CurseForge:** by hand on the project's edit page, once the release is published. Its upload API only takes files.
