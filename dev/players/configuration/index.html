@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://4source.github.io/scoreline-minecraft-mod/dev/players/configuration/">
       
       
-        <link rel="prev" href="../../features/tab-list/">
+        <link rel="prev" href="../../features/choosing-columns/">
       
       
         <link rel="next" href="../../admins/configuration/">
@@ -472,6 +472,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../features/choosing-columns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing columns
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -611,10 +639,32 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#time-format" class="md-nav__link">
+  <a href="#timeFormat" class="md-nav__link">
     <span class="md-ellipsis">
       
         Time format
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#headerStyle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Column headers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#statColumns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stat columns
       
     </span>
   </a>
@@ -860,10 +910,32 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#time-format" class="md-nav__link">
+  <a href="#timeFormat" class="md-nav__link">
     <span class="md-ellipsis">
       
         Time format
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#headerStyle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Column headers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#statColumns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stat columns
       
     </span>
   </a>
@@ -902,8 +974,15 @@
 <p>These settings live in <code>config/scoreline-client.json</code> in your game folder; <a href="../../config-files/">config files</a> says how Scoreline reads and writes it. The server's settings are on the <a href="../../admins/configuration/">server configuration</a> page.</p>
 <h2 id="the-settings-screen">The settings screen<a class="headerlink" href="#the-settings-screen" title="Permanent link">&para;</a></h2>
 <p>Open it from the mod list: <strong>Mods → Scoreline → Config</strong>, in the main menu or in the pause menu. The screen has a tab per area; so far there is the <strong>General</strong> tab, and the <strong>Server</strong> tab while you host a world (see below).</p>
-<p>The settings screen needs <a href="https://docs.isxander.dev/yet-another-config-lib">YACL (Yet Another Config Lib)</a>, an optional download. Without it Scoreline works the same, the Config button stays disabled, and you change the settings by editing <code>config/scoreline-client.json</code> while the game is closed.</p>
-<h2 id="time-format">Time format<a class="headerlink" href="#time-format" title="Permanent link">&para;</a></h2>
+<p><img alt="The settings screen's General tab: the settings with the stat columns opened, and the description panel beside them" src="../../assets/settings-screen.png" /></p>
+<ul>
+<li><strong>Description:</strong> the panel on the right describes the setting you point at: what it does, an example of the chosen value where there is one, its default, the version it arrived in and its key in the file. The button beside its name opens the setting on this site. In a narrow window there is no panel, and the description appears as a tooltip.</li>
+<li><strong>Reset:</strong> the arrow button at the end of a row sets that setting back to its default.</li>
+<li><strong>Search:</strong> type part of a setting's name, description, key or version. Each tab's title shows how many settings match there. The button at the end of the field clears the search.</li>
+<li><strong>Save:</strong> changes take effect when you press <strong>Save</strong>, which shows how many there are; until then, a changed setting and its tab are marked with an asterisk, such as <em>Time format*</em>. Save keeps the screen open.</li>
+<li><strong>Done</strong> (or Escape) leaves the screen. With unsaved changes it first asks whether to save them, discard them or keep editing.</li>
+</ul>
+<h2 id="timeFormat">Time format<a class="headerlink" href="#timeFormat" title="Permanent link">&para;</a></h2>
 <p>How time stats, such as the playtime, are written in the TAB list.</p>
 <ul>
 <li><strong>Labeled</strong> writes whole units, each with its letter, and switches to larger units as the time grows: hours, minutes and seconds below a day, days and hours below a year, then years and days.</li>
@@ -952,7 +1031,7 @@
 </tr>
 </tbody>
 </table>
-<p>The settings screen shows each choice with its example for one hour and thirty minutes.</p>
+<p>The settings screen's description panel shows the chosen format with an example of one hour and thirty minutes.</p>
 <!-- generated timeFormat -->
 
 <table>
@@ -977,8 +1056,67 @@
 </table>
 <!-- /generated -->
 
+<h2 id="headerStyle">Column headers<a class="headerlink" href="#headerStyle" title="Permanent link">&para;</a></h2>
+<p>How the header of an item, block or mob column names its stat. General stats, such as <em>Jumps</em>, always show their name.</p>
+<ul>
+<li><strong>Icon, name and type</strong> shows everything: the diamond ore icon, then <em>Diamond Ore: Times Mined</em>.</li>
+<li><strong>Name and type</strong> leaves the icon out.</li>
+<li><strong>Icon and type</strong> shows the icon, then <em>Times Mined</em>. It is the narrowest, so the header more often fits its column and need not scroll.</li>
+</ul>
+<p>Mobs, and blocks without an item, have no icon, so they always show name and type. The TAB list page has <a href="../../features/tab-list/#column-headers">a picture of each style</a>.</p>
+<!-- generated headerStyle -->
+
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Key</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Since</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Column headers</td>
+<td><code>headerStyle</code></td>
+<td><code>icon_name_and_type</code> (Icon, name and type)</td>
+<td><code>icon_name_and_type</code> (Icon, name and type), <code>name_and_type</code> (Name and type), <code>icon_and_type</code> (Icon and type)</td>
+<td>v0.5</td>
+</tr>
+</tbody>
+</table>
+<!-- /generated -->
+
+<h2 id="statColumns">Stat columns<a class="headerlink" href="#statColumns" title="Permanent link">&para;</a></h2>
+<p>Which stats the TAB list shows as columns, from left to right. In the settings screen, click <strong>Stat columns</strong> to open the group with one button per column; <a href="../../features/choosing-columns/">choosing columns</a> explains it.</p>
+<p>In the file, the setting is one list with a <a href="../../features/choosing-columns/#stat-ids">stat ID</a> per column. An empty ID, <code>""</code>, leaves its column empty and the others in their places. A shorter list is filled up with empty columns, and of a longer one only the first six count.</p>
+<!-- generated statColumns -->
+
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Key</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Since</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stat columns</td>
+<td><code>statColumns</code></td>
+<td><code>["minecraft.custom:minecraft.play_time","minecraft.custom:minecraft.deaths","","","",""]</code></td>
+<td>a list of 6 stat IDs such as <code>minecraft.custom:minecraft.play_time</code>, each at most once; an empty ID leaves its column empty</td>
+<td>v0.5</td>
+</tr>
+</tbody>
+</table>
+<!-- /generated -->
+
 <h2 id="hosting-a-world-the-server-tab">Hosting a world: the Server tab<a class="headerlink" href="#hosting-a-world-the-server-tab" title="Permanent link">&para;</a></h2>
-<p>In singleplayer, and while you host a LAN world, your game runs its own server. The settings screen then also shows the <strong>Server</strong> tab with that server's settings. A change there takes effect at once and reaches your LAN guests too. The <a href="../../admins/configuration/">server configuration</a> explains each of them.</p>
+<p>In singleplayer, and while you host a LAN world, your game runs its own server. The settings screen then also shows the <strong>Server</strong> tab with that server's settings. A change there takes effect when you save, and reaches your LAN guests too. The <a href="../../admins/configuration/">server configuration</a> explains each of them.</p>
 <p>On someone else's server, LAN worlds included, you see only your own settings.</p>
 
 

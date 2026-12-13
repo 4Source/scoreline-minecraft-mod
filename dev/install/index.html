@@ -569,6 +569,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../features/choosing-columns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing columns
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -957,9 +985,9 @@
 </table>
 <p>Players without Scoreline can still join a server that has it, and players with Scoreline can join servers without it.</p>
 <h3 id="for-players">For players<a class="headerlink" href="#for-players" title="Permanent link">&para;</a></h3>
-<p>For the settings screen, also install <a href="https://docs.isxander.dev/yet-another-config-lib">YACL (Yet Another Config Lib)</a>. It is optional: without it Scoreline works the same, and its settings are changed in its <a href="../config-files/">config file</a>. A server never needs YACL.</p>
+<p>Put the jar into your game's <code>mods</code> folder; Scoreline needs no other mod. Its <a href="../players/configuration/#the-settings-screen">settings screen</a> opens from the mod list, and there you <a href="../features/choosing-columns/">choose the columns</a> of your TAB list.</p>
 <h3 id="for-server-admins">For server admins<a class="headerlink" href="#for-server-admins" title="Permanent link">&para;</a></h3>
-<p>Put the jar into the server's <code>mods</code> folder and restart the server. It works without any setup: the server answers the stat requests of players who have Scoreline. To tune it for your server, see the <a href="../admins/configuration/">server configuration</a>.</p>
+<p>Put the jar into the server's <code>mods</code> folder and restart the server. It works without any setup: the server answers the stat requests of players who have Scoreline. Each of them chooses their own columns, so they can see any statistic of every online player. To tune it for your server, see the <a href="../admins/configuration/">server configuration</a>.</p>
 <h2 id="update-check">Update check<a class="headerlink" href="#update-check" title="Permanent link">&para;</a></h2>
 <p>At every start, NeoForge asks the Scoreline website whether a newer version exists, and shows it in the mod list. The request goes to <code>https://4source.github.io/scoreline-minecraft-mod/update.json</code> and carries nothing but the versions of Java, NeoForge, FancyModLoader and Scoreline.</p>
 <p>To switch it off, set <code>versionCheck = false</code> in <code>config/fml.toml</code> in the client or server folder. This is NeoForge's own setting, so it switches the update check off for every mod, not only for Scoreline.</p>

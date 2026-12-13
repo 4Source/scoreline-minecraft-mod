@@ -552,6 +552,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../features/choosing-columns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing columns
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -928,10 +956,11 @@
 <li>Scoreline's default, given on the configuration pages.</li>
 </ol>
 <p>This goes setting by setting. A setting that a modpack update adds to <code>defaultconfigs/</code> therefore also reaches players whose own file already exists but lacks that setting.</p>
-<p>When the file in <code>config/</code> is missing, Scoreline writes it with the values from steps 2 and 3.</p>
+<p>At every start, Scoreline writes the file in <code>config/</code> when it is missing, lacks a setting or holds a value that had to be corrected, so the file always shows every setting with the value in use. A file that already does stays as it is.</p>
+<p>A value from <code>defaultconfigs/</code> is therefore written to the player's own file at the next start. If the modpack changes that default later, players who already have the setting in their file keep the old value.</p>
 <h2 id="changing-a-file-by-hand">Changing a file by hand<a class="headerlink" href="#changing-a-file-by-hand" title="Permanent link">&para;</a></h2>
 <p>Scoreline reads its files when it starts: the client file when the game starts, the server file when the server or world starts. Close the game or stop the server before you edit, then start it again.</p>
-<p>A change in the settings screen writes the whole file. Edits made by hand while the game was running are lost then.</p>
+<p>Saving a change in the settings screen writes the whole file. Edits made by hand while the game was running are lost then.</p>
 <h2 id="when-something-is-wrong">When something is wrong<a class="headerlink" href="#when-something-is-wrong" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -944,13 +973,18 @@
 <tbody>
 <tr>
 <td>A value is outside the allowed values</td>
-<td>Uses the nearest allowed value and logs a warning</td>
-<td>Choose an allowed value; until then the file keeps your value</td>
+<td>Uses the nearest allowed value, writes it to the file and logs a warning</td>
+<td>Choose an allowed value if you want another one</td>
 </tr>
 <tr>
 <td>A value cannot be read, such as text where a number belongs</td>
-<td>Uses the default and logs a warning</td>
+<td>Uses the default, writes it to the file and logs a warning</td>
 <td>Set the value again</td>
+</tr>
+<tr>
+<td>A stat is listed twice in <a href="../players/configuration/#statColumns"><code>statColumns</code></a></td>
+<td>Keeps it in the first column, empties the later one and logs a warning</td>
+<td>Choose another stat for the empty column</td>
 </tr>
 <tr>
 <td>The file is not valid JSON</td>
@@ -964,7 +998,6 @@
 </tr>
 </tbody>
 </table>
-<p>The file keeps what you wrote until the settings screen saves it, which writes the values Scoreline uses.</p>
 
 
 

@@ -465,10 +465,43 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-config-button-in-the-mod-list-is-greyed-out" class="md-nav__link">
+  <a href="#a-column-shows-only" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Config button in the mod list is greyed out
+        A column shows only "–"
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-column-is-missing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A column is missing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-stat-columns-buttons-are-greyed-out" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The stat columns' buttons are greyed out
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-mouse-wheel-does-not-change-the-hotbar-slot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The mouse wheel does not change the hotbar slot
       
     </span>
   </a>
@@ -583,6 +616,34 @@
     
   
     The TAB list
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../features/choosing-columns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing columns
   
 
     
@@ -924,10 +985,43 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-config-button-in-the-mod-list-is-greyed-out" class="md-nav__link">
+  <a href="#a-column-shows-only" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Config button in the mod list is greyed out
+        A column shows only "–"
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-column-is-missing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A column is missing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-stat-columns-buttons-are-greyed-out" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The stat columns' buttons are greyed out
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-mouse-wheel-does-not-change-the-hotbar-slot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The mouse wheel does not change the hotbar slot
       
     </span>
   </a>
@@ -994,15 +1088,24 @@
 <p><strong>Fix:</strong> ask the server's admin to <a href="../install/">install</a> Scoreline. In singleplayer and on a LAN world you host, your game is the server, so this does not happen there.</p>
 <h2 id="the-stats-change-only-every-now-and-then">The stats change only every now and then<a class="headerlink" href="#the-stats-change-only-every-now-and-then" title="Permanent link">&para;</a></h2>
 <p><strong>Cause:</strong> the server sets how often your game asks for fresh stats while you hold TAB: once a second by default. Between two answers the list shows the last values.</p>
-<p><strong>Fix:</strong> none needed on your side. A server admin can shorten the <a href="../admins/configuration/#refresh-interval">refresh interval</a>.</p>
-<h2 id="the-config-button-in-the-mod-list-is-greyed-out">The Config button in the mod list is greyed out<a class="headerlink" href="#the-config-button-in-the-mod-list-is-greyed-out" title="Permanent link">&para;</a></h2>
-<p><strong>Cause:</strong> the settings screen needs <a href="https://docs.isxander.dev/yet-another-config-lib">YACL (Yet Another Config Lib)</a>, which is not installed.</p>
-<p><strong>Fix:</strong> install YACL, or change the settings in <a href="../config-files/"><code>config/scoreline-client.json</code></a> while the game is closed.</p>
+<p><strong>Fix:</strong> none needed on your side. A server admin can shorten the <a href="../admins/configuration/#refreshIntervalMillis">refresh interval</a>.</p>
+<h2 id="a-column-shows-only">A column shows only "–"<a class="headerlink" href="#a-column-shows-only" title="Permanent link">&para;</a></h2>
+<p><strong>Cause:</strong> the server sends no value for this stat. Either it does not know the stat, for example one of a mod that only your game has, or it runs a Scoreline older than v0.5, which answers only play time and deaths.</p>
+<p><strong>Fix:</strong> <a href="../features/choosing-columns/">choose another stat</a> for the column, or ask the server's admin to update Scoreline. A "–" for a moment after you press TAB is normal: the first values are still on their way.</p>
+<h2 id="a-column-is-missing">A column is missing<a class="headerlink" href="#a-column-is-missing" title="Permanent link">&para;</a></h2>
+<p><strong>Cause:</strong> the list is too wide for your screen, so columns are left out from the right. Or your game does not know the column's stat, for example because the mod it belongs to was removed; the log then has a warning with the stat's ID.</p>
+<p><strong>Fix:</strong> put the stats that matter most into the first columns, or choose the shorter digital or decimal <a href="../players/configuration/#timeFormat">time format</a> or a smaller GUI scale. For an unknown stat, <a href="../features/choosing-columns/">choose another one</a> or install its mod again.</p>
+<h2 id="the-stat-columns-buttons-are-greyed-out">The stat columns' buttons are greyed out<a class="headerlink" href="#the-stat-columns-buttons-are-greyed-out" title="Permanent link">&para;</a></h2>
+<p><strong>Cause:</strong> you opened the settings screen from the main menu. The game knows its items only once you are in a world, and the stat picker needs them.</p>
+<p><strong>Fix:</strong> join a world or a server, then open the settings screen from the pause menu.</p>
+<h2 id="the-mouse-wheel-does-not-change-the-hotbar-slot">The mouse wheel does not change the hotbar slot<a class="headerlink" href="#the-mouse-wheel-does-not-change-the-hotbar-slot" title="Permanent link">&para;</a></h2>
+<p><strong>Cause:</strong> while the TAB list is shown, the wheel <a href="../features/tab-list/#many-players-and-small-screens">scrolls the list</a>, also when all players fit.</p>
+<p><strong>Fix:</strong> release TAB, or use the number keys.</p>
 <h2 id="the-settings-screen-has-no-server-tab">The settings screen has no Server tab<a class="headerlink" href="#the-settings-screen-has-no-server-tab" title="Permanent link">&para;</a></h2>
 <p><strong>Cause:</strong> the Server tab shows the settings of the server your game runs itself, so it appears only in singleplayer and while you host a LAN world.</p>
 <p><strong>Fix:</strong> on someone else's server, its admin changes the <a href="../admins/configuration/">server configuration</a>.</p>
 <h2 id="a-change-in-the-config-file-is-lost-or-ignored">A change in the config file is lost or ignored<a class="headerlink" href="#a-change-in-the-config-file-is-lost-or-ignored" title="Permanent link">&para;</a></h2>
-<p><strong>Cause:</strong> Scoreline reads its files only when it starts, and a change in the settings screen writes the whole file. An edit made while the game ran is therefore ignored until the next start, or overwritten by the settings screen. A value Scoreline cannot use is replaced by an allowed one, with a warning in the log.</p>
+<p><strong>Cause:</strong> Scoreline reads its files only when it starts, and saving in the settings screen writes the whole file. An edit made while the game ran is therefore ignored until the next start, or overwritten by the settings screen. A value Scoreline cannot use is replaced by an allowed one, in the file too, with a warning in the log.</p>
 <p><strong>Fix:</strong> close the game or stop the server, edit the file, start again, and check the log for a warning from Scoreline. The <a href="../config-files/">config files</a> page has the rules.</p>
 <h2 id="another-mods-changes-to-the-player-list-are-gone">Another mod's changes to the player list are gone<a class="headerlink" href="#another-mods-changes-to-the-player-list-are-gone" title="Permanent link">&para;</a></h2>
 <p><strong>Cause:</strong> Scoreline draws its own player list in place of Minecraft's, so what other mods change in Minecraft's list, such as ping numbers or styling, does not appear in it.</p>

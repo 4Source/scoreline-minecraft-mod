@@ -472,6 +472,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../features/choosing-columns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing columns
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -687,7 +715,7 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#refresh-interval" class="md-nav__link">
+  <a href="#refreshIntervalMillis" class="md-nav__link">
     <span class="md-ellipsis">
       
         Refresh interval
@@ -698,7 +726,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#request-burst" class="md-nav__link">
+  <a href="#budgetCapacity" class="md-nav__link">
     <span class="md-ellipsis">
       
         Request burst
@@ -838,7 +866,7 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#refresh-interval" class="md-nav__link">
+  <a href="#refreshIntervalMillis" class="md-nav__link">
     <span class="md-ellipsis">
       
         Refresh interval
@@ -849,7 +877,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#request-burst" class="md-nav__link">
+  <a href="#budgetCapacity" class="md-nav__link">
     <span class="md-ellipsis">
       
         Request burst
@@ -878,16 +906,16 @@
 
 <h1 id="server-configuration">Server configuration<a class="headerlink" href="#server-configuration" title="Permanent link">&para;</a></h1>
 <p>These settings live in <code>config/scoreline-server.json</code> in the server folder, which the server writes with the defaults at its first start; <a href="../../config-files/">config files</a> says how Scoreline reads and writes it. The players' own settings are on the <a href="../../players/configuration/">client configuration</a> page.</p>
-<p>A dedicated server reads the file when it starts, so restart the server after editing it. In singleplayer and on the host of a LAN world, the settings screen's <a href="../../players/configuration/#hosting-a-world-the-server-tab">Server tab</a> changes these settings while the world runs.</p>
-<h2 id="refresh-interval">Refresh interval<a class="headerlink" href="#refresh-interval" title="Permanent link">&para;</a></h2>
+<p>A dedicated server reads the file when it starts, so restart the server after editing it. In singleplayer and on the host of a LAN world, the settings screen's <a href="../../players/configuration/#hosting-a-world-the-server-tab">Server tab</a> changes these settings while the world runs, as soon as you save.</p>
+<h2 id="refreshIntervalMillis">Refresh interval<a class="headerlink" href="#refreshIntervalMillis" title="Permanent link">&para;</a></h2>
 <p>How often a player with Scoreline asks for fresh stats while holding TAB. The server tells each player the interval when they join, and their game asks that often.</p>
 <ul>
 <li><strong>Shorter</strong> shows changes sooner, and costs the server more: one answer per player holding TAB and interval. 50 ms is one game tick; stats change at most that often, so a shorter interval would show nothing new.</li>
 <li><strong>Longer</strong> saves work on a busy server; the TAB list then shows values that are up to one interval old.</li>
 </ul>
 <p>The limits only rule out values that cannot work; whether your server handles an interval for its number of players is your call.</p>
-<p>The server also enforces the interval, so a modified game cannot ask more often: each player may send one request per interval, plus the <a href="#request-burst">request burst</a>. It allows requests slightly more often than the interval, 1 % (at least 1 ms), so network delay never makes a player's regular request too early. A request beyond that is not answered, and the player's TAB list keeps its last values until the next answer.</p>
-<p>A change made in the Server tab reaches every player with Scoreline at once. Players with a Scoreline older than v0.4 ask at most once a second.</p>
+<p>The server also enforces the interval, so a modified game cannot ask more often: each player may send one request per interval, plus the <a href="#budgetCapacity">request burst</a>. It allows requests slightly more often than the interval, 1 % (at least 1 ms), so network delay never makes a player's regular request too early. A request beyond that is not answered, and the player's TAB list keeps its last values until the next answer.</p>
+<p>A change saved in the Server tab reaches every player with Scoreline at once. Players with a Scoreline older than v0.4 ask at most once a second.</p>
 <!-- generated refreshIntervalMillis -->
 
 <table>
@@ -912,7 +940,7 @@
 </table>
 <!-- /generated -->
 
-<h2 id="request-burst">Request burst<a class="headerlink" href="#request-burst" title="Permanent link">&para;</a></h2>
+<h2 id="budgetCapacity">Request burst<a class="headerlink" href="#budgetCapacity" title="Permanent link">&para;</a></h2>
 <p>How many requests one player may send in a row before the refresh interval limits them.</p>
 <p>A player's game asks once when TAB is pressed and then once per interval while it stays held. Pressing TAB again and again asks each time, and network delay can bring two requests in quick succession. The burst lets these extra requests through, so the TAB list shows fresh values on each press. Each unused request returns after one interval, so a player who keeps to the interval always has the whole burst.</p>
 <ul>

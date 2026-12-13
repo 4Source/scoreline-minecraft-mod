@@ -2,38 +2,42 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/</loc>
-         <lastmod>2026-12-06</lastmod>
+         <lastmod>2026-12-13</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/changelog/</loc>
-         <lastmod>2026-12-06</lastmod>
+         <lastmod>2026-12-13</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/common-issues/</loc>
-         <lastmod>2026-12-06</lastmod>
+         <lastmod>2026-12-13</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/config-files/</loc>
-         <lastmod>2026-12-06</lastmod>
+         <lastmod>2026-12-13</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/download/</loc>
-         <lastmod>2026-12-06</lastmod>
+         <lastmod>2026-12-13</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/install/</loc>
-         <lastmod>2026-12-06</lastmod>
+         <lastmod>2026-12-13</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/admins/configuration/</loc>
-         <lastmod>2026-12-06</lastmod>
+         <lastmod>2026-12-13</lastmod>
+    </url>
+    <url>
+         <loc>https://4source.github.io/scoreline-minecraft-mod/dev/features/choosing-columns/</loc>
+         <lastmod>2026-12-13</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/features/tab-list/</loc>
-         <lastmod>2026-12-06</lastmod>
+         <lastmod>2026-12-13</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/players/configuration/</loc>
-         <lastmod>2026-12-06</lastmod>
+         <lastmod>2026-12-13</lastmod>
     </url>
 </urlset>
