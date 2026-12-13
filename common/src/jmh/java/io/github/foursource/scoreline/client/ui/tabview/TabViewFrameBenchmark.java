@@ -248,6 +248,14 @@ public class TabViewFrameBenchmark {
         return frame(frame);
     }
 
+    // B-41: making the cells' texts getting slower (a formatter created per cell, a text made twice), which B-03 does not show, as its texts are kept between frames
+    @Benchmark
+    public TabListFrame<String> b41_frameWithNewTexts(Typical frame, Blackhole blackhole) {
+        frame.canvas.blackhole = blackhole;
+        frame.state.forgetTexts();
+        return frame(frame);
+    }
+
     /**
      * Default client settings, loaded from a new temporary folder, so a benchmark never reads or writes a real config file. Any warning fails the setup: with no file there is nothing to warn about.
      */
@@ -323,6 +331,11 @@ public class TabViewFrameBenchmark {
         /** Null in setup, which paints without a blackhole. */
         @Nullable
         Blackhole blackhole;
+
+        @Override
+        public void startLayer() {
+            consume(0);
+        }
 
         @Override
         public void fill(int left, int top, int right, int bottom, int color) {

@@ -45,6 +45,11 @@ public class GuiCanvas implements TabListCanvas<FormattedCharSequence> {
     }
 
     @Override
+    public void startLayer() {
+        graphics.nextStratum();
+    }
+
+    @Override
     public void fill(int left, int top, int right, int bottom, int color) {
         graphics.fill(left, top, right, bottom, color);
     }

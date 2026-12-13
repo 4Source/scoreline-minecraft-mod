@@ -45,6 +45,8 @@ public class TabListPainterTest {
 
     record NoScissor() {}
 
+    record Layer() {}
+
     /** A canvas that keeps every drawing call in order. */
     private static final class RecordingCanvas implements TabListCanvas<String> {
         final List<Object> calls = new ArrayList<>();
@@ -87,6 +89,11 @@ public class TabListPainterTest {
         @Override
         public void disableScissor() {
             calls.add(new NoScissor());
+        }
+
+        @Override
+        public void startLayer() {
+            calls.add(new Layer());
         }
     }
 
@@ -200,12 +207,10 @@ public class TabListPainterTest {
                 // The list's background, from a border pixel above the header row to the bottom of the last row
                 new Fill(backgroundLeft(slot), 11 - 1, backgroundRight(slot), 20 + 9, LIST_BACKGROUND),
                 // The header row
-                new Scissor(layout.statLeft(0), 11, layout.statLeft(0) + 30, 20), new Text("Play Time", layout.statLeft(0), 11, GREY), new NoScissor(),
-                new Scissor(layout.statLeft(1), 11, layout.statLeft(1) + 20, 20), new Text("Deaths", layout.statLeft(1), 11, GREY), new NoScissor(),
+                new Text("Play Time", layout.statLeft(0), 11, GREY), new Text("Deaths", layout.statLeft(1), 11, GREY),
                 // The row
-                new Fill(100, 20, 100 + slot, 28, ROW_BACKGROUND), new Head(A, 100, 20), new Scissor(layout.nameLeft(), 20, layout.nameLeft() + 40, 29), new Text("alex", layout.nameLeft(), 20, WHITE),
-                new NoScissor(), new Text("abcde", layout.statLeft(0) + 30 - 5, 20, WHITE), new Text("abc", layout.statLeft(1) + 20 - 3, 20, WHITE),
-                new Sprite(ListSprite.PING_5, layout.pingLeft(), 20, 10, 8));
+                new Fill(100, 20, 100 + slot, 28, ROW_BACKGROUND), new Layer(), new Head(A, 100, 20), new Text("alex", layout.nameLeft(), 20, WHITE),
+                new Text("abcde", layout.statLeft(0) + 30 - 5, 20, WHITE), new Text("abc", layout.statLeft(1) + 20 - 3, 20, WHITE), new Sprite(ListSprite.PING_5, layout.pingLeft(), 20, 10, 8));
         assertEquals(expected, frame.paint());
 
         Frame withoutHeads = new Frame();
@@ -257,11 +262,8 @@ public class TabListPainterTest {
         TabListLayout layout = frame.layout;
         List<Object> calls = frame.paint();
         assertAll(() -> assertTrue(layout.hasHeaderRow(), "hasHeaderRow"),
-                () -> assertEquals(
-                        List.of(new Scissor(layout.statLeft(0), 11, layout.statLeft(0) + 30, 20), new Text("Play Time", layout.statLeft(0), 11, GREY), new NoScissor(),
-                                new Scissor(layout.statLeft(1), 11, layout.statLeft(1) + 20, 20), new Text("Deaths", layout.statLeft(1), 11, GREY), new NoScissor()),
-                        calls.subList(1, 7), "header row"),
-                () -> assertEquals(new Fill(100, 20, 100 + layout.slotWidth(), 28, ROW_BACKGROUND), calls.get(7), "the row right after the headers"),
+                () -> assertEquals(List.of(new Text("Play Time", layout.statLeft(0), 11, GREY), new Text("Deaths", layout.statLeft(1), 11, GREY)), calls.subList(1, 3), "header row"),
+                () -> assertEquals(new Fill(100, 20, 100 + layout.slotWidth(), 28, ROW_BACKGROUND), calls.get(3), "the row right after the headers"),
                 () -> assertEquals(List.of(), callsOf(calls, Line.class), "no line below the header row"));
 
         Layout withoutColumns = new Layout();
@@ -314,8 +316,7 @@ public class TabListPainterTest {
         Frame small = new Frame();
         MeasuredText<String> five = wide('5', 5);
         small.rows = List.of(scoreRow(five, 5));
-        List<Object> clipped = List.of(new Scissor(left, 20, left + 21, 29), new Text(five.text(), left + 21 - 5, 20, WHITE), new NoScissor());
-        assertTrue(Collections.indexOfSubList(small.paint(), clipped) >= 0, "5 px right-aligned and clipped");
+        assertTrue(small.paint().contains(new Text(five.text(), left + 21 - 5, 20, WHITE)), "5 px right-aligned");
 
         Frame exact = new Frame();
         MeasuredText<String> sixteen = wide('6', 16);
@@ -480,24 +481,22 @@ public class TabListPainterTest {
     }
 
     /**
-     * Bug: the heading over the gap, unclipped, drawn only with stat columns, or drawn when the layout left it out
+     * Bug: the heading over the gap, drawn only with stat columns, or drawn when the layout left it out
      */
     @Test
     void t344_objectiveHeading() {
         Frame frame = objectiveHeading(10, true, List.of(30, 20));
         TabListLayout layout = frame.layout;
         int left = layout.objectiveLeft();
-        List<Object> heading = List.of(new Scissor(left + 1, 11, left + 21, 20), new Text("o".repeat(10), left + 1, 11, GREY), new NoScissor());
+        Text heading = new Text("o".repeat(10), left + 1, 11, GREY);
         List<Object> calls = frame.paint();
-        assertAll(() -> assertEquals(heading, calls.subList(1, 4), "heading first in the header row"),
-                () -> assertEquals(new Scissor(layout.statLeft(0), 11, layout.statLeft(0) + 30, 20), calls.get(4), "stat headers after it"));
+        assertAll(() -> assertEquals(heading, calls.get(1), "heading first in the header row"),
+                () -> assertEquals(new Text("Play Time", layout.statLeft(0), 11, GREY), calls.get(2), "stat headers after it"));
 
         Frame alone = objectiveHeading(10, true, List.of());
         List<Object> aloneCalls = alone.paint();
         int aloneLeft = alone.layout.objectiveLeft();
-        assertAll(
-                () -> assertEquals(List.of(new Scissor(aloneLeft + 1, 11, aloneLeft + 21, 20), new Text("o".repeat(10), aloneLeft + 1, 11, GREY), new NoScissor()), aloneCalls.subList(1, 4),
-                        "without stat columns: the heading"),
+        assertAll(() -> assertEquals(new Text("o".repeat(10), aloneLeft + 1, 11, GREY), aloneCalls.get(1), "without stat columns: the heading"),
                 () -> assertEquals(1, callsOf(aloneCalls, Text.class).stream().filter(t -> t.color() == GREY).count(), "without stat columns: the heading alone"));
 
         List<Text> leftOut = callsOf(objectiveHeading(10, false, List.of(30, 20)).paint(), Text.class);
@@ -535,13 +534,11 @@ public class TabListPainterTest {
 
         Item icon = new Item("minecraft:diamond_ore", left, 11);
         int iconIndex = calls.indexOf(icon);
-        int scissorIndex = calls.indexOf(new Scissor(left, 11, left + 30, 20));
         // The icon's 9 px written out, so a wrong HEADER_ICON_WIDTH shows up here
         assertAll(() -> assertEquals(List.of(icon), callsOf(calls, Item.class), "one icon, at the first header's left"),
                 () -> assertTrue(calls.contains(new Text("Play Time", left + 9, 11, GREY)), "the text after the icon"),
                 () -> assertTrue(calls.contains(new Text("Deaths", layout.statLeft(1), 11, GREY)), "a header without icon at its column's left"),
-                () -> assertTrue(0 <= scissorIndex && scissorIndex < iconIndex, "the icon clipped to its column"),
-                () -> assertEquals(List.of(), callsOf(calls.subList(scissorIndex + 1, iconIndex), NoScissor.class), "the column's clip still on at the icon"));
+                () -> assertTrue(iconIndex < calls.indexOf(new Text("Play Time", left + 9, 11, GREY)), "the icon drawn before the text"));
 
         Frame withoutIcons = new Frame();
         assertEquals(List.of(), callsOf(withoutIcons.paint(), Item.class), "no icon without one");
@@ -608,5 +605,81 @@ public class TabListPainterTest {
      */
     private static List<Sprite> scrollSprites(List<Object> calls) {
         return callsOf(calls, Sprite.class).stream().filter(s -> s.sprite() == ListSprite.SCROLLER || s.sprite() == ListSprite.SCROLLER_BACKGROUND).toList();
+    }
+
+    /** The parts of the list drawn inside a clip, each as the calls from its scissor to the end of it. */
+    private static List<List<Object>> clippedParts(List<Object> calls) {
+        List<List<Object>> parts = new ArrayList<>();
+        for (int i = 0; i < calls.size(); i++) {
+            if (calls.get(i) instanceof Scissor) {
+                parts.add(calls.subList(i, i + calls.subList(i, calls.size()).indexOf(new NoScissor()) + 1));
+            }
+        }
+        return parts;
+    }
+
+    /**
+     * Bug: a draw call per text, as each clip starts one, or a text drawn over its neighbour
+     */
+    @Test
+    void t594_onlyWhatIsTooWideIsClipped() {
+        for (int tooWide = 0; tooWide <= 1; tooWide++) {
+            // The default layout's rooms: name 40, objective 21 of which its heading gets 20, the first stat column 30 of which the icon takes 9
+            MeasuredText<String> name = wide('n', 40 + tooWide);
+            MeasuredText<String> score = wide('5', 16 + tooWide);
+            MeasuredText<String> heading = wide('o', 20 + tooWide);
+            MeasuredText<String> header = wide('h', 21 + tooWide);
+            Frame frame = objectiveHeading(0, true, List.of(30, 20));
+            frame.objectiveHeader = heading;
+            frame.headers = List.of(header, text("Deaths"));
+            frame.headerIcons = List.of("minecraft:diamond_ore", "");
+            frame.rows = List.of(new FrameRow<>(A, name, false, new ObjectiveCell.Score<>(score, 5), List.of(text("abcde"), text("abc")), ListSprite.PING_5));
+            TabListLayout layout = frame.layout;
+            int objective = layout.objectiveLeft();
+            int stat = layout.statLeft(0);
+
+            List<List<Object>> expected = tooWide == 0 ? List.of()
+                    : List.of(List.of(new Scissor(objective + 1, 11, objective + 21, 20), new Text(heading.text(), objective + 1, 11, GREY), new NoScissor()),
+                            List.of(new Scissor(stat, 11, stat + 30, 20), new Item("minecraft:diamond_ore", stat, 11), new Text(header.text(), stat + 9, 11, GREY), new NoScissor()),
+                            List.of(new Scissor(layout.nameLeft(), 20, layout.nameLeft() + 40, 29), new Text(name.text(), layout.nameLeft(), 20, WHITE), new NoScissor()),
+                            List.of(new Scissor(objective, 20, objective + 21, 29), new Text(score.text(), objective + 5, 20, WHITE), new NoScissor()));
+            List<Object> calls = frame.paint();
+            assertEquals(expected, clippedParts(calls), tooWide + " px too wide");
+            assertEquals(expected.size(), callsOf(calls, NoScissor.class).size(), "clips ended, " + tooWide + " px too wide");
+        }
+    }
+
+    /**
+     * Bug: a row's background drawn over another row's text, or a layer, and with it more draw calls, per row
+     */
+    @Test
+    void t595_rowsInLayers() {
+        Frame frame = new Frame();
+        Layout layout = new Layout();
+        layout.rowCount = 12;
+        layout.playerCount = 12;
+        frame.layout = layout.build();
+        List<FrameRow<String>> rows = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            rows.add(row(false, text("p" + i), ObjectiveCell.empty()));
+        }
+        frame.rows = rows;
+
+        List<Object> calls = frame.paint();
+
+        int firstLayer = calls.indexOf(new Layer());
+        List<Fill> fills = callsOf(calls, Fill.class);
+        List<Integer> layerBeforeRow = new ArrayList<>();
+        int row = 0;
+        for (int i = 0; i < calls.size(); i++) {
+            if (calls.get(i) instanceof Head) {
+                if (calls.get(i - 1) instanceof Layer) {
+                    layerBeforeRow.add(row);
+                }
+                row++;
+            }
+        }
+        assertAll(() -> assertEquals(13, fills.size(), "the list's background and one per row"), () -> assertEquals(fills, callsOf(calls.subList(0, firstLayer), Fill.class), "all before the rows"),
+                () -> assertEquals(List.of(0, 5, 10), layerBeforeRow, "rows that start a layer"), () -> assertEquals(3, callsOf(calls, Layer.class).size(), "layers"));
     }
 }
