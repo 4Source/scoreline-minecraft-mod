@@ -3,3 +3,9 @@
 #   scripts/accept-regression.sh 'ProtocolBenchmark.encodeHello (time)' 'the hello carries the stat definitions now'
 # in the pull request that causes the regression. The pull request, nightly and release comparisons then report it as
 # ACCEPTED instead of failing; the release commit empties the list (comment lines stay).
+TabViewFrameBenchmark.b03_typicalFrame[players=1] (allocation)	the TAB list shows six stat columns instead of two
+TabViewFrameBenchmark.b03_typicalFrame[players=20] (allocation)	the TAB list shows six stat columns instead of two
+TabViewFrameBenchmark.b03_typicalFrame[players=50] (allocation)	the TAB list shows six stat columns instead of two
+TabViewFrameBenchmark.b04_worstFrame (allocation)	the TAB list shows six stat columns instead of two
+ScorelineClientBenchmark.b28_tickSending (allocation)	a request asks for six stat columns instead of two
+ScorelineServerBenchmark.b24_answerLargestRequest (allocation)	the server answers all 16 requested stats instead of the two it knew
