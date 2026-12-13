@@ -46,7 +46,8 @@ public class TabView {
         if (reader.checkFontChanged()) {
             state.forgetTexts();
         }
-        TabListPainter.paint(state.decideFrame(reader.read(overlay, screenWidth, graphics.guiHeight(), scoreboard, displayObjective)), reader.colors(), reader, new GuiCanvas(graphics, minecraft));
+        TabListPainter.paint(state.decideFrame(reader.read(overlay, screenWidth, graphics.guiHeight(), scoreboard, displayObjective)), reader.colors(), reader.texts(),
+                new GuiCanvas(graphics, minecraft));
     }
 
     /**
