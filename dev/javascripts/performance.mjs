@@ -400,7 +400,8 @@ async function load(url) {
   return history;
 }
 
-const container = document.getElementById('performance');
+// Not "performance": MkDocs gives the page's heading that ID
+const container = document.getElementById('benchmark-history');
 if (container) {
   const url = historyUrl();
   try {

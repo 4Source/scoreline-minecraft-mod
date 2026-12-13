@@ -77,7 +77,7 @@
   --performance-better: #5fe08a;
 }
 
-#performance {
+#benchmark-history {
   /* The columns follow the room this element has, not the window's */
   container-type: inline-size;
   font-size: 0.7rem;
