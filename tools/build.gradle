@@ -1,4 +1,4 @@
-// Development tools: the performance comparison, the release version, the logo export, update.json and the configuration reference.
+// Development tools: the performance comparison, the benchmarks' history, the release version, the logo export, update.json and the configuration reference.
 // Plain Java, no Minecraft, no ModDevGradle. Only the source set configReference uses the mod's code: common's compiled settings
 // classes, which are plain Java; main uses nothing of the mod, so the release jobs' tasks never compile common.
 // Deliberately without the multiloader-* plugins: they would treat this module as part of the mod.
@@ -28,6 +28,9 @@ dependencies {
     configReferenceImplementation(project(path: ':common', configuration: 'commonClasses'))
     configReferenceImplementation(libs.gson)
     implementation(libs.gson)
+    implementation(libs.asm)
+    implementation(libs.asm.tree)
+    implementation(libs.asm.util)
     implementation(libs.batik.transcoder)
     implementation(libs.batik.codec)
     testImplementation(platform(libs.junit.bom))
@@ -58,7 +61,7 @@ tasks.named('test') {
 
 // Coverage gate: 100% of lines and branches, in total and for each class. Only the launchers are left out: each only
 // calls System.exit with its tool's result, which a unit test cannot run.
-def launchers = ['**/PerfCompareLauncher.class', '**/NextVersionLauncher.class', '**/LogoExportLauncher.class', '**/UpdateJsonLauncher.class',
+def launchers = ['**/PerfCompareLauncher.class', '**/PerformanceHistoryLauncher.class', '**/NextVersionLauncher.class', '**/LogoExportLauncher.class', '**/UpdateJsonLauncher.class',
                  '**/ConfigurationReferenceLauncher.class', '**/DocsVersionsLauncher.class']
 def measured = files(sourceSets.main.output.classesDirs, sourceSets.configReference.output.classesDirs).asFileTree.matching { exclude launchers }
 
@@ -98,6 +101,17 @@ tasks.register('comparePerformance', JavaExec) {
     mainClass = 'io.github.foursource.scoreline.tools.perf.PerfCompareLauncher'
     workingDir = rootProject.projectDir
     args('build/perf/baseline', 'build/perf/new')
+}
+
+// Runs one command of the benchmarks' history; PerformanceHistoryMain names them. compare-performance.sh takes the
+// benchmarks' fingerprints from it, the workflows write run.json and performance.json with it. The command and its
+// arguments come with --args; paths are relative to the root.
+tasks.register('performanceHistory', JavaExec) {
+    description = "Runs one command of the benchmarks' history, for example --args='code <class folder> <output file>'."
+    group = 'verification'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.foursource.scoreline.tools.perf.PerformanceHistoryLauncher'
+    workingDir = rootProject.projectDir
 }
 
 // Renders the logo's SVG masters in docs/assets/ to PNG: the mod list's icon and banner and the favicon, which are committed so the
@@ -152,7 +166,7 @@ pitest {
     mainSourceSets = [sourceSets.main, sourceSets.configReference]
     jvmArgs = configReferenceFiles.collect { name, file -> "-D${name}=${file.absolutePath}".toString() }
     targetClasses = ['io.github.foursource.scoreline.tools.*']
-    excludedClasses = ['io.github.foursource.scoreline.tools.perf.PerfCompareLauncher', 'io.github.foursource.scoreline.tools.release.NextVersionLauncher', 'io.github.foursource.scoreline.tools.release.LogoExportLauncher', 'io.github.foursource.scoreline.tools.release.UpdateJsonLauncher', 'io.github.foursource.scoreline.tools.docs.ConfigurationReferenceLauncher', 'io.github.foursource.scoreline.tools.release.DocsVersionsLauncher']
+    excludedClasses = ['io.github.foursource.scoreline.tools.perf.PerfCompareLauncher', 'io.github.foursource.scoreline.tools.perf.PerformanceHistoryLauncher', 'io.github.foursource.scoreline.tools.release.NextVersionLauncher', 'io.github.foursource.scoreline.tools.release.LogoExportLauncher', 'io.github.foursource.scoreline.tools.release.UpdateJsonLauncher', 'io.github.foursource.scoreline.tools.docs.ConfigurationReferenceLauncher', 'io.github.foursource.scoreline.tools.release.DocsVersionsLauncher']
     targetTests = ['io.github.foursource.scoreline.tools.*']
     enableDefaultIncrementalAnalysis = false
     outputFormats = ['HTML', 'XML']
