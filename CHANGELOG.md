@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.5.0 - 2026-12-13
+
+### Features
+
+- **fuzzy-query:** Implement fuzzy search scoring and ranking
+- **settings:** Add the settings screen's state, layout and docs links
+- **settings:** Replace YACL's screen with Scoreline's own
+- **stats:** Add unique stat list setting
+- **tabview:** Show any stat as a column
+- **tabview:** Implement mouse wheel scrolling for tab list
+- **stat-picker:** Implement stat picker UI and functionality
+- **settings:** Implement stat column picker functionality
+- **release:** Publish v0.5 as beta and extend the client check
+
+### Fixes
+
+- **docs:** Open the changelog at a version anchor in dev too
+- **client:** Write negative decimal times with their sign
+- **docs:** Keep the changelog entry's heading below the sticky header
+
+### Other
+
+- **spec:** Publish the draft release after an approval of its own
+- Publish the draft release after the maintainer's approval
+- **spec:** Decide v0.5: six columns, a scroll bar and a column header style
+- **plan:** Add v0.5 implementation plan
+- **docs:** Keep a version's docs only from v1.0 on
+- Give each setting's heading its key as id
+- Remove YACL
+- **client-check:** Photograph a settings list longer than the screen
+- **tabview:** Update player entry structure and sorting
+- **lang:** Check that language files match the code
+- **neoforge:** Add a server with mock players to join by hand
+- **client-check:** Run every step in one client
+- Describe the stat picker, scrolling and the own settings screen
+- **client:** Write decimal times without a StringBuilder
+- **server:** Check stat IDs without a regular expression
+- **perf:** Accept the allocation of six stat columns
+- **store:** Keep the store listing in the repository
+- **store:** Give the description fixed sections
+- **spec:** Update the store listing with each release
+- **plan:** Add Task 10, performance before the v0.5 release
+- **tabview:** Keep the stat cells' texts between frames
+- **server:** Look each stat up only once
+- **tabview:** Draw the list in layers and clip only what is too wide
+- **tabview:** Keep both icon caches in GuiCanvas
+- **perf:** Accept only the rows that do more work
+- **tabview:** Make the game's texts in a class of their own
+- **perf:** Make the frame benchmark's texts as the game does
+- **perf:** Accept the frame benchmark's real texts
+- **plan:** Tick the comparison with v0.4.0
 ## 0.4.0 - 2026-12-06
 
 ### Features

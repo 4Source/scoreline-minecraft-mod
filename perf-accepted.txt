@@ -3,16 +3,3 @@
 #   scripts/accept-regression.sh 'ProtocolBenchmark.encodeHello (time)' 'the hello carries the stat definitions now'
 # in the pull request that causes the regression. The pull request, nightly and release comparisons then report it as
 # ACCEPTED instead of failing; the release commit empties the list (comment lines stay).
-TabViewFrameBenchmark.b03_typicalFrame[players=1] (time)	a fixed cost per column, and the benchmark now shows six columns instead of two and makes its texts with Minecraft's own code
-ScorelineClientBenchmark.b28_tickSending (time)	the benchmark now requests six stats instead of two; once per refresh interval while TAB is held
-ScorelineServerBenchmark.b24_answerLargestRequest (time)	the benchmark now asks for 16 known stats, where v0.4 answered two; each value costs less than before
-TabViewFrameBenchmark.b03_typicalFrame[players=1] (allocation)	a fixed cost per column, and the benchmark now shows six columns instead of two and makes its texts with Minecraft's own code
-ScorelineClientBenchmark.b28_tickSending (allocation)	the benchmark now requests six stats instead of two; once per refresh interval while TAB is held
-ScorelineServerBenchmark.b24_answerLargestRequest (allocation)	the benchmark now asks for 16 known stats, where v0.4 answered two; each value costs less than before
-ScorelineClientBenchmark.b26_tickShown (time)	every 20th call sends a request, so it carries a twentieth of b28
-TabViewFrameBenchmark.b03_typicalFrame[players=20] (time)	the benchmark now makes its texts with Minecraft's own code instead of plain strings
-TabViewFrameBenchmark.b03_typicalFrame[players=50] (time)	the benchmark now makes its texts with Minecraft's own code instead of plain strings
-TabViewFrameBenchmark.b04_worstFrame (time)	the benchmark now makes its texts with Minecraft's own code instead of plain strings
-TabViewFrameBenchmark.b03_typicalFrame[players=20] (allocation)	the benchmark now makes its texts with Minecraft's own code instead of plain strings
-TabViewFrameBenchmark.b03_typicalFrame[players=50] (allocation)	the benchmark now makes its texts with Minecraft's own code instead of plain strings
-TabViewFrameBenchmark.b04_worstFrame (allocation)	the benchmark now makes its texts with Minecraft's own code instead of plain strings
