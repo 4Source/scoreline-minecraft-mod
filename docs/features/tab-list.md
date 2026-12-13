@@ -2,21 +2,39 @@
 
 Hold TAB (or the key you chose for "List Players") and Scoreline shows its own player list in place of Minecraft's. It looks and sorts like Minecraft's list, with stat columns between each player's name and their ping.
 
-![The TAB list with an objective column "Kills" and the two stat columns](../assets/tab-view.png)
+![The TAB list with six stat columns, scrolled down a few rows, with the scroll bar at its right edge](../assets/tab-view.png)
 
 ## What it shows
 
-- **Stat columns:** *Time Played* and *Number of Deaths*. Time is written in the time format you chose in the [client configuration](../players/configuration.md#timeFormat): labeled (`01 h 30 m 00 s`) by default, digital (`01:30:00`) or decimal (`1.50 h`, as on Minecraft's statistics screen). Choosing other columns comes in a later version.
-- **Header row:** the stat names above their columns. A scoreboard objective shown in the list gets its display name as a heading too, if the server gave it one.
+- **Stat columns:** up to six, which [you choose](choosing-columns.md) from all of Minecraft's statistics; *Time Played* and *Number of Deaths* until you do. Time is written in the time format you chose in the [client configuration](../players/configuration.md#timeFormat): labeled (`01 h 30 m 00 s`) by default, digital (`01:30:00`) or decimal (`1.50 h`, as on Minecraft's statistics screen). Distances and all other values are written as on the statistics screen.
+- **Header row:** the stat names above their columns, see [column headers](#column-headers). It stays at the top while you scroll. A scoreboard objective shown in the list gets its display name as a heading too, if the server gave it one.
 - **Scoreboard objective:** shown right after the name, as a number or as hearts, as in Minecraft's list. Players without a score, and spectators, show none.
-- **Up to date:** while the list is open, the values are refreshed at the interval the server sets, once a second by default. A column shows "–" until the first values arrive.
+- **Up to date:** while the list is open, the values are refreshed at the interval the server sets, once a second by default. A column shows "–" until the first values arrive, and for a stat the server sends no value for.
 - **Everything else as in Minecraft:** the server's header and footer, team colours, display names, ping, player heads (only on servers in online mode) and the order of the players, spectators last.
 
 On a server without Scoreline the list has no stat columns.
 
+## Column headers
+
+A general stat has its own name, such as *Jumps*. The stat of an item, block or mob is named by what it counts and how, such as *Diamond Ore: Times Mined*. You choose how these headers look with the [column headers](../players/configuration.md#headerStyle) setting:
+
+**Icon, name and type** (the default)
+
+![Headers "Diamond Ore: Times Mined" after the block's icon, and "Zombie: Killed"](../assets/header-icon-name-and-type.png)
+
+**Name and type**
+
+![Headers "Diamond Ore: Times Mined" without an icon, and "Zombie: Killed"](../assets/header-name-and-type.png)
+
+**Icon and type**, the narrowest
+
+![Headers "Times Mined" after the diamond ore's icon, and "Zombie: Killed"](../assets/header-icon-and-type.png)
+
+Mobs, and blocks without an item such as fire, have no icon, so their headers always show name and type.
+
 ## Many players and small screens
 
-The list has at most 20 rows and never draws over the edge of the screen. If not all players fit, the last row says how many more there are, for example "+26 more". Scrolling through the list comes in a later version.
+The list has at most 20 rows and never draws over the edge of the screen. If not all players fit, turn the mouse wheel while you hold TAB: the list scrolls one player per step, and the scroll bar at its right edge shows where you are. While the list is shown, the wheel does not change your hotbar slot.
 
 Nothing is squeezed: a name or heading too long for its column scrolls slowly back and forth instead. If the screen is too narrow for every column, columns are left out from the right.
 

@@ -6,7 +6,13 @@ These settings live in `config/scoreline-client.json` in your game folder; [conf
 
 Open it from the mod list: **Mods → Scoreline → Config**, in the main menu or in the pause menu. The screen has a tab per area; so far there is the **General** tab, and the **Server** tab while you host a world (see below).
 
-The settings screen needs [YACL (Yet Another Config Lib)](https://docs.isxander.dev/yet-another-config-lib), an optional download. Without it Scoreline works the same, the Config button stays disabled, and you change the settings by editing `config/scoreline-client.json` while the game is closed.
+![The settings screen's General tab: the settings with the stat columns opened, and the description panel beside them](../assets/settings-screen.png)
+
+- **Description:** the panel on the right describes the setting you point at: what it does, an example of the chosen value where there is one, its default, the version it arrived in and its key in the file. The button beside its name opens the setting on this site. In a narrow window there is no panel, and the description appears as a tooltip.
+- **Reset:** the arrow button at the end of a row sets that setting back to its default.
+- **Search:** type part of a setting's name, description, key or version. Each tab's title shows how many settings match there. The button at the end of the field clears the search.
+- **Save:** changes take effect when you press **Save**, which shows how many there are; until then, a changed setting and its tab are marked with an asterisk, such as *Time format\**. Save keeps the screen open.
+- **Done** (or Escape) leaves the screen. With unsaved changes it first asks whether to save them, discard them or keep editing.
 
 ## Time format { #timeFormat }
 
@@ -24,7 +30,7 @@ How time stats, such as the playtime, are written in the TAB list.
 | 30 days | `30 d 00 h` | `720:00:00` | `30.00 d` |
 | 2 years 147 days | `2 y 147 d` | `21,048:00:00` | `2.40 y` |
 
-The settings screen shows each choice with its example for one hour and thirty minutes.
+The settings screen's description panel shows the chosen format with an example of one hour and thirty minutes.
 
 <!-- generated timeFormat -->
 
@@ -36,6 +42,14 @@ The settings screen shows each choice with its example for one hour and thirty m
 
 ## Column headers { #headerStyle }
 
+How the header of an item, block or mob column names its stat. General stats, such as *Jumps*, always show their name.
+
+- **Icon, name and type** shows everything: the diamond ore icon, then *Diamond Ore: Times Mined*.
+- **Name and type** leaves the icon out.
+- **Icon and type** shows the icon, then *Times Mined*. It is the narrowest, so the header more often fits its column and need not scroll.
+
+Mobs, and blocks without an item, have no icon, so they always show name and type. The TAB list page has [a picture of each style](../features/tab-list.md#column-headers).
+
 <!-- generated headerStyle -->
 
 | Name | Key | Default | Allowed values | Since |
@@ -45,6 +59,10 @@ The settings screen shows each choice with its example for one hour and thirty m
 <!-- /generated -->
 
 ## Stat columns { #statColumns }
+
+Which stats the TAB list shows as columns, from left to right. In the settings screen, click **Stat columns** to open the group with one button per column; [choosing columns](../features/choosing-columns.md) explains it.
+
+In the file, the setting is one list with a [stat ID](../features/choosing-columns.md#stat-ids) per column. An empty ID, `""`, leaves its column empty and the others in their places. A shorter list is filled up with empty columns, and of a longer one only the first six count.
 
 <!-- generated statColumns -->
 
@@ -56,6 +74,6 @@ The settings screen shows each choice with its example for one hour and thirty m
 
 ## Hosting a world: the Server tab
 
-In singleplayer, and while you host a LAN world, your game runs its own server. The settings screen then also shows the **Server** tab with that server's settings. A change there takes effect at once and reaches your LAN guests too. The [server configuration](../admins/configuration.md) explains each of them.
+In singleplayer, and while you host a LAN world, your game runs its own server. The settings screen then also shows the **Server** tab with that server's settings. A change there takes effect when you save, and reaches your LAN guests too. The [server configuration](../admins/configuration.md) explains each of them.
 
 On someone else's server, LAN worlds included, you see only your own settings.

@@ -2,7 +2,7 @@
 
 These settings live in `config/scoreline-server.json` in the server folder, which the server writes with the defaults at its first start; [config files](../config-files.md) says how Scoreline reads and writes it. The players' own settings are on the [client configuration](../players/configuration.md) page.
 
-A dedicated server reads the file when it starts, so restart the server after editing it. In singleplayer and on the host of a LAN world, the settings screen's [Server tab](../players/configuration.md#hosting-a-world-the-server-tab) changes these settings while the world runs.
+A dedicated server reads the file when it starts, so restart the server after editing it. In singleplayer and on the host of a LAN world, the settings screen's [Server tab](../players/configuration.md#hosting-a-world-the-server-tab) changes these settings while the world runs, as soon as you save.
 
 ## Refresh interval { #refreshIntervalMillis }
 
@@ -15,7 +15,7 @@ The limits only rule out values that cannot work; whether your server handles an
 
 The server also enforces the interval, so a modified game cannot ask more often: each player may send one request per interval, plus the [request burst](#budgetCapacity). It allows requests slightly more often than the interval, 1 % (at least 1 ms), so network delay never makes a player's regular request too early. A request beyond that is not answered, and the player's TAB list keeps its last values until the next answer.
 
-A change made in the Server tab reaches every player with Scoreline at once. Players with a Scoreline older than v0.4 ask at most once a second.
+A change saved in the Server tab reaches every player with Scoreline at once. Players with a Scoreline older than v0.4 ask at most once a second.
 
 <!-- generated refreshIntervalMillis -->
 

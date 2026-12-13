@@ -73,6 +73,7 @@ nav:
   - Common issues: common-issues.md
   - Features:
       - The TAB list: features/tab-list.md
+      - Choosing columns: features/choosing-columns.md
   - Players:
       - Configuration: players/configuration.md
   - Server admins:
