@@ -60,3 +60,257 @@
   padding-top: 0.2rem;
   padding-bottom: 0.2rem;
 }
+
+/* The performance page. One colour per measure for lines and dots, at least 3:1 to the background and different for the
+   common kinds of colour blindness. Red and green only for a percentage, at least 4.5:1; its sign says the same. */
+[data-md-color-scheme="default"] {
+  --performance-time: #2a6fc9;
+  --performance-memory: #b3690a;
+  --performance-worse: #c62828;
+  --performance-better: #1a7f45;
+}
+
+[data-md-color-scheme="slate"] {
+  --performance-time: #4a8fe7;
+  --performance-memory: #c98500;
+  --performance-worse: #ff7b72;
+  --performance-better: #5fe08a;
+}
+
+#performance {
+  /* The columns follow the room this element has, not the window's */
+  container-type: inline-size;
+  font-size: 0.7rem;
+  line-height: 1.45;
+}
+
+.performance-time {
+  color: var(--performance-time);
+}
+
+.performance-memory {
+  color: var(--performance-memory);
+}
+
+.performance-worse {
+  color: var(--performance-worse);
+}
+
+.performance-better {
+  color: var(--performance-better);
+}
+
+.performance-muted {
+  color: var(--md-default-fg-color--light);
+}
+
+/* For screen readers only */
+.performance-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.performance-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em 1.6em;
+  align-items: center;
+  margin-bottom: 1em;
+  padding: 0.7em 0.9em;
+  background-color: var(--md-code-bg-color);
+}
+
+.performance-controls select {
+  padding: 0.2em 0.4em;
+  border: 1px solid var(--md-default-fg-color--light);
+  background-color: var(--md-default-bg-color);
+  color: var(--md-default-fg-color);
+  font: inherit;
+}
+
+.performance-controls input {
+  accent-color: var(--md-accent-fg-color);
+  vertical-align: middle;
+}
+
+/* The list scrolls by itself, so the charts stay in view */
+.performance-list {
+  position: relative;
+  max-height: 16rem;
+  margin-bottom: 1.2em;
+  overflow-y: auto;
+}
+
+.performance-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8.6em 8.6em;
+  gap: 0.8em;
+  align-items: center;
+  width: 100%;
+  padding: 0.4em 0.6em;
+  text-align: left;
+}
+
+button.performance-row {
+  cursor: pointer;
+}
+
+button.performance-row:hover {
+  background-color: var(--md-code-bg-color);
+}
+
+button.performance-row[aria-pressed="true"] {
+  background-color: var(--md-code-bg-color);
+  box-shadow: inset 3px 0 var(--md-accent-fg-color);
+}
+
+button.performance-row:focus-visible {
+  outline: 2px solid var(--md-accent-fg-color);
+  outline-offset: -2px;
+}
+
+.performance-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: var(--md-default-bg-color);
+}
+
+.performance-area {
+  margin-top: 0.7em;
+  padding: 0 0.6em;
+  color: var(--md-accent-fg-color);
+}
+
+.performance-sub {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 0.85em;
+}
+
+.performance-value {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4em;
+  gap: 0.4em;
+  align-items: center;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.performance-title {
+  font-size: 1.15em;
+  font-weight: 700;
+}
+
+.performance-box {
+  margin: 0.7em 0;
+  padding: 0.8em;
+  background-color: var(--md-code-bg-color);
+}
+
+.performance-chart {
+  display: block;
+  margin-top: 0.3em;
+}
+
+.performance-chart text {
+  fill: var(--md-default-fg-color--light);
+  font-size: 11px;
+}
+
+.performance-chart text.performance-release {
+  fill: var(--md-default-fg-color);
+}
+
+.performance-grid {
+  stroke: var(--md-default-fg-color--lightest);
+}
+
+.performance-release-line {
+  stroke: var(--md-default-fg-color--lighter);
+  stroke-dasharray: 3 3;
+}
+
+.performance-line {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.performance-dot {
+  fill: currentcolor;
+  stroke: currentcolor;
+  stroke-width: 2;
+}
+
+/* Where the old benchmark's line ends: empty, so the line does not show through */
+.performance-end {
+  fill: var(--md-code-bg-color);
+}
+
+.performance-reach {
+  fill: transparent;
+}
+
+/* A point is a link, but has its line's colour and not that of links */
+.md-typeset .performance-point,
+.md-typeset .performance-point:hover {
+  color: inherit;
+  outline: none;
+}
+
+.performance-point:hover .performance-dot,
+.performance-point:focus-visible .performance-dot {
+  stroke-width: 5;
+}
+
+.performance-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.4em;
+}
+
+.performance-tooltip {
+  position: fixed;
+  z-index: 5;
+  max-width: min(20rem, calc(100vw - 16px));
+  padding: 0.6em 0.8em;
+  border: 1px solid var(--md-default-fg-color--lighter);
+  background-color: var(--md-default-bg-color);
+  box-shadow: var(--md-shadow-z2);
+  pointer-events: none;
+}
+
+.performance-tooltip > :first-child {
+  font-weight: 700;
+}
+
+/* On a phone the small lines stand above their percentages, so the names keep enough room */
+@container (max-width: 26rem) {
+  .performance-row {
+    grid-template-columns: minmax(0, 1fr) 5em 5em;
+  }
+
+  .performance-value {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+@container (min-width: 40rem) {
+  .performance-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: 1.2rem;
+    align-items: start;
+  }
+
+  .performance-list {
+    max-height: 30rem;
+  }
+}
