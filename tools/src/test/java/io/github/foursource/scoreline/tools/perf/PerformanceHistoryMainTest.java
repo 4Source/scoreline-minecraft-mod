@@ -63,4 +63,52 @@ public class PerformanceHistoryMainTest {
         assertEquals(2, run("code", classes, file));
         assertEquals("cannot read or write " + file + ": NoSuchFileException", err());
     }
+
+    /** The folder that {@code compare-performance.sh} leaves, with one benchmark and one round. */
+    private Path perfFolder() throws Exception {
+        Path perf = Files.createDirectories(dir.resolve("perf"));
+        for (String version : new String[] { "baseline", "new" }) {
+            Path folder = Files.createDirectories(perf.resolve(version));
+            Files.writeString(folder.resolve("benchmarks.txt"), "io.github.foursource.scoreline.client.ABenchmark.b01_a\t0123456789ab\n");
+            Files.writeString(Files.createDirectories(folder.resolve("round-1")).resolve("jmh.json"), """
+                    [{"benchmark": "io.github.foursource.scoreline.client.ABenchmark.b01_a", "primaryMetric": {"score": 10.0, "scoreUnit": "ns/op"},
+                      "secondaryMetrics": {"gc.alloc.rate.norm": {"score": 24.0, "scoreUnit": "B/op"}}}]
+                    """);
+        }
+        return perf;
+    }
+
+    // T-620: the marker is ignored
+    @Test
+    public void t620_runWritesTheMedians() throws Exception {
+        Path perf = perfFolder();
+        Path file = dir.resolve("run.json");
+        assertEquals(0, run("run", perf, "v0.4.0", TestRuns.commit("c"), file), err());
+        PerformanceRun written = PerformanceRun.fromJson(Files.readString(file));
+        assertEquals("v0.4.0", written.baseline());
+        assertEquals(TestRuns.commit("c"), written.commit());
+        assertFalse(written.ownBenchmarks());
+        assertEquals(TestRuns.side(10, 24, "0123456789ab"), written.measurements().getFirst().current());
+
+        Files.createFile(perf.resolve("fallback"));
+        assertEquals(0, run("run", perf, "v0.4.0", TestRuns.commit("c"), file), err());
+        assertTrue(PerformanceRun.fromJson(Files.readString(file)).ownBenchmarks());
+    }
+
+    // T-620: an empty run is published
+    @Test
+    public void t620_runRefusesMissingResults() throws Exception {
+        Path perf = perfFolder();
+        Path file = dir.resolve("run.json");
+        Files.delete(perf.resolve("new").resolve("benchmarks.txt"));
+        assertEquals(2, run("run", perf, "v0.4.0", TestRuns.commit("c"), file));
+        assertTrue(err().endsWith("benchmarks.txt: NoSuchFileException"), err());
+
+        Files.delete(perf.resolve("new").resolve("round-1").resolve("jmh.json"));
+        Files.delete(perf.resolve("baseline").resolve("round-1").resolve("jmh.json"));
+        Files.createFile(perf.resolve("new").resolve("benchmarks.txt"));
+        assertEquals(2, run("run", perf, "v0.4.0", TestRuns.commit("c"), file));
+        assertEquals(perf + ": no round has results", err());
+        assertFalse(Files.exists(file));
+    }
 }

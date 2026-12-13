@@ -51,6 +51,17 @@ public record Metric(String name, Kind kind, String unit, List<Double> samples) 
 
     /** @return the key that matches this metric with the other version's: name and kind */
     public String key() {
+        return key(name, kind);
+    }
+
+    /**
+     * Finds a metric's counterpart of the other kind.
+     *
+     * @param name the metric's name
+     * @param kind its kind
+     * @return the {@link #key()} of the metric with this name and kind
+     */
+    static String key(String name, Kind kind) {
         return name + " (" + kind.label() + ")";
     }
 }
