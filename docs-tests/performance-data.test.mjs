@@ -206,3 +206,15 @@ test('T-661 a tooltip says what is known and nothing else', () => {
   assert.deepEqual(data.pointText(line, 2, 'memory'), ['v1.1.0', '7.50 KB', '+25 % since Jan 20']);
   assert.deepEqual(data.pointText(line, 3, 'time'), ['Nightly run, Feb 10, 2026', 'About 3.15 µs', '+5 % since v1.1.0', 'Measured in this run: 3.00 µs']);
 });
+
+test('T-724 the page has one element for the charts', () => {
+  // T-724: MkDocs gives a heading the same ID, so the script draws into the heading and finds no repository
+  const file = (name) => readFileSync(new URL(`../docs/${name}`, import.meta.url), 'utf8');
+  const page = file('performance.md');
+  const [, id] = page.match(/<div id="([^"]+)" data-repository="https:/);
+  // As MkDocs makes them from the text
+  const headings = [...page.matchAll(/^#+ (.+)$/gm)].map(([, text]) => text.toLowerCase().replace(/[^\w\s-]/g, '').trim().replace(/[\s-]+/g, '-'));
+  assert.ok(headings.length > 0 && !headings.includes(id), `${id} is also the ID of a heading`);
+  assert.ok(file('javascripts/performance.mjs').includes(`getElementById('${id}')`), 'the script looks for another element');
+  assert.ok(file('stylesheets/extra.css').includes(`\n#${id} {`), 'the styles are for another element');
+});
