@@ -4,7 +4,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import io.github.foursource.scoreline.server.ServerSettings;
@@ -33,8 +32,7 @@ public final class LoadTest {
     static final int DRAIN_TICKS = 5;
     /** One tick of a server at 20 ticks per second. */
     private static final long TICK_NANOS = 50_000_000;
-
-    private static final List<String> STATS = List.of(Protocol.PLAY_TIME, Protocol.DEATHS);
+    private static final List<String> STATS = List.of("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths");
 
     private LoadTest() {}
 

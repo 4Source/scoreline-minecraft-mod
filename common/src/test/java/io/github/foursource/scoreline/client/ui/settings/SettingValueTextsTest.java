@@ -2,10 +2,15 @@ package io.github.foursource.scoreline.client.ui.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.Optional;
+import java.util.function.Function;
+
 import org.junit.jupiter.api.Test;
 
 import io.github.foursource.scoreline.client.ClientSettings;
 import io.github.foursource.scoreline.client.TimeFormat;
+import io.github.foursource.scoreline.client.ui.text.StatColumn;
+import io.github.foursource.scoreline.client.ui.text.StatValueKind;
 import io.github.foursource.scoreline.server.ServerSettings;
 import io.github.foursource.scoreline.settings.Setting.EnumSetting;
 import net.minecraft.network.chat.Component;
@@ -36,13 +41,30 @@ public class SettingValueTextsTest {
     }
 
     /**
-     * Bug: an example written by hand into the language file, which drifts from what the format writes, or the example of another format or duration
+     * Bug: an example written by hand into the language file, which drifts from what the format writes, or the example of another format or duration; the example back on the button, or one shown for
+     * a setting without one
      */
     @Test
-    void t455_timeFormatShowsTheExampleItWrites() {
-        assertEquals(Component.translatable(SettingValueTexts.CHOICE_WITH_EXAMPLE_KEY, Component.translatable("scoreline.setting.timeFormat.digital"), "01:30:00"),
-                SettingValueTexts.of(ClientSettings.TIME_FORMAT, TimeFormat.DIGITAL));
-        assertEquals(Component.translatable(SettingValueTexts.CHOICE_WITH_EXAMPLE_KEY, Component.translatable("scoreline.setting.timeFormat.labeled"), "01 h 30 m 00 s"),
-                SettingValueTexts.of(ClientSettings.TIME_FORMAT, TimeFormat.LABELED));
+    void t455_timeFormatHasTheExampleItWrites() {
+        assertEquals(Component.translatable("scoreline.setting.timeFormat.digital"), SettingValueTexts.of(ClientSettings.TIME_FORMAT, TimeFormat.DIGITAL));
+        assertEquals(Optional.of("01:30:00"), SettingValueTexts.exampleOf(TimeFormat.DIGITAL));
+        assertEquals(Optional.of("01 h 30 m 00 s"), SettingValueTexts.exampleOf(TimeFormat.LABELED));
+        assertEquals(Optional.empty(), SettingValueTexts.exampleOf(true));
+        assertEquals(Optional.empty(), SettingValueTexts.exampleOf(5));
+    }
+
+    /**
+     * Bug: the button showing a key, a blank, or a crash for a removed mod's stat
+     */
+    @Test
+    void t530_statNamedAsItsHeaderOrNoneOrItsId() {
+        StatColumn diamondOreMined = new StatColumn("minecraft.mined:minecraft.diamond_ore", "block.minecraft.diamond_ore", "stat_type.minecraft.mined", "minecraft:diamond_ore", StatValueKind.COUNT);
+        // Knows one stat only, as a game without the mod that added the other
+        Function<String, Optional<StatColumn>> lookUp = statId -> Optional.of(diamondOreMined).filter(column -> column.statId().equals(statId));
+
+        assertEquals(Component.translatable("scoreline.picker.none"), SettingValueTexts.ofStat("", lookUp));
+        assertEquals(Component.literal("minecraft.mined:somemod.ore"), SettingValueTexts.ofStat("minecraft.mined:somemod.ore", lookUp));
+        assertEquals(Component.translatable(StatColumn.NAME_AND_TYPE_KEY, Component.translatable("block.minecraft.diamond_ore"), Component.translatable("stat_type.minecraft.mined")),
+                SettingValueTexts.ofStat("minecraft.mined:minecraft.diamond_ore", lookUp));
     }
 }

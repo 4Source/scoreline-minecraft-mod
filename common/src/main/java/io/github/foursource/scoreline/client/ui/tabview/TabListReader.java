@@ -13,11 +13,14 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.PlayerTabOverlay;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.numbers.NumberFormat;
 import net.minecraft.network.chat.numbers.StyledFormat;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Util;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.ReadOnlyScoreInfo;
@@ -31,7 +34,7 @@ import net.minecraft.world.scores.Scoreboard;
  * Also the game's {@link TabListTexts}: it turns literal and translated texts into the game's texts, measured with its font.
  * <p>
  * Reading code: it needs a running client, so it has no unit tests and makes no decisions of its own. Used on the render thread only. Between frames it keeps only the font measurements of the
- * layout's smallest widths and the translated texts made without arguments, until {@link #forget} is called.
+ * layout's smallest widths and the translated texts made without arguments or from keys alone, until {@link #forget} is called, and the item stacks of the header icons.
  */
 public class TabListReader implements TabListTexts<FormattedCharSequence> {
     // Texts whose widths in the game's font are the layout's smallest widths (LayoutMetrics): measured rather than fixed in pixels, so they follow the font
@@ -57,6 +60,10 @@ public class TabListReader implements TabListTexts<FormattedCharSequence> {
      * Texts with arguments and literal texts are not kept, as their content changes.
      */
     private final Map<String, MeasuredText<FormattedCharSequence>> translatableCache = new HashMap<>();
+    /** The texts of {@link #translatableOfKeys}, by key, name key and type key: nested, so finding one builds no joined key. Kept until {@link #forget}. */
+    private final Map<String, Map<String, Map<String, MeasuredText<FormattedCharSequence>>>> translatableOfKeysCache = new HashMap<>();
+    /** The stack drawn for each header icon, by item ID, so no frame makes one anew. An item does not change with the resources, so {@link #forget} keeps them. */
+    private final Map<String, ItemStack> itemStackCache = new HashMap<>();
 
     /**
      * Creates the reader; nothing is measured until the first frame.
@@ -116,10 +123,9 @@ public class TabListReader implements TabListTexts<FormattedCharSequence> {
                 }
             }
 
-            players.add(new PlayerEntry<>(
-                    new ListedPlayer(playerInfo.getProfile().id(), playerInfo.getTabListOrder(), playerInfo.getGameMode() == GameType.SPECTATOR,
-                            playerInfo.getTeam() == null ? "" : playerInfo.getTeam().getName(), playerInfo.getProfile().name()),
-                    new MeasuredText<>(text, font.width(text)), playerInfo.getLatency(), health, number));
+            players.add(new PlayerEntry<>(playerInfo.getProfile().id(), playerInfo.getTabListOrder(), playerInfo.getGameMode() == GameType.SPECTATOR,
+                    playerInfo.getTeam() == null ? "" : playerInfo.getTeam().getName(), playerInfo.getProfile().name(), new MeasuredText<>(text, font.width(text)), playerInfo.getLatency(), health,
+                    number));
         }
 
         // The server's header and footer, wrapped to the list's available width as in vanilla
@@ -152,7 +158,7 @@ public class TabListReader implements TabListTexts<FormattedCharSequence> {
 
     /**
      * Makes a text in the player's language and measures it with the game's font. One without arguments is kept by its key until {@link #forget}, so a stat header is made once per language; one with
-     * arguments, such as "+N more", is made anew on each call.
+     * arguments, such as the health, is made anew on each call.
      */
     @Override
     public MeasuredText<FormattedCharSequence> translatable(String key, Object... args) {
@@ -166,6 +172,27 @@ public class TabListReader implements TabListTexts<FormattedCharSequence> {
             FormattedCharSequence sequence = Component.translatable(key, args).getVisualOrderText();
             return new MeasuredText<>(sequence, minecraft.font.width(sequence));
         }
+    }
+
+    /**
+     * Makes a text from three translation keys and measures it with the game's font. Kept until {@link #forget}, so each stat header is made once per language.
+     */
+    @Override
+    public MeasuredText<FormattedCharSequence> translatableOfKeys(String key, String nameKey, String typeKey) {
+        return translatableOfKeysCache.computeIfAbsent(key, k -> new HashMap<>()).computeIfAbsent(nameKey, k -> new HashMap<>()).computeIfAbsent(typeKey, k -> {
+            FormattedCharSequence sequence = Component.translatable(key, Component.translatable(nameKey), Component.translatable(typeKey)).getVisualOrderText();
+            return new MeasuredText<>(sequence, minecraft.font.width(sequence));
+        });
+    }
+
+    /**
+     * The stack to draw for an item, made the first time the item is asked for and kept.
+     *
+     * @param itemId the item's ID, for example {@code minecraft:diamond_ore}
+     * @return the item's stack, the same one on every call
+     */
+    public ItemStack itemStack(String itemId) {
+        return itemStackCache.computeIfAbsent(itemId, id -> new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(id))));
     }
 
     /**
@@ -183,6 +210,7 @@ public class TabListReader implements TabListTexts<FormattedCharSequence> {
     public void forget() {
         isMetricsStale = true;
         translatableCache.clear();
+        translatableOfKeysCache.clear();
     }
 
     /** Measures the layout's smallest widths and the width of a space with the game's font. */

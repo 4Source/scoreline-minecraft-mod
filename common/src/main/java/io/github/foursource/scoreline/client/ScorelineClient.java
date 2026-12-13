@@ -15,8 +15,8 @@ import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
  * events here, and the TAB view reports each frame it draws. Every method runs on the client thread, which both ticks and draws, so the state needs no synchronization.
  */
 public class ScorelineClient {
-    /** The stats every request asks for, as the wiring chose them; copied once, so a request allocates no new list and the caller cannot change it later. */
-    private final List<String> requestStatIds;
+    /** The settings whose columns each request asks for; read when a request is due, so a change counts from the next one. */
+    private final ClientSettings settings;
 
     /** Decides when a request is sent; knows whether the current server has the mod. */
     private final RequestTimer requestTimer;
@@ -37,14 +37,13 @@ public class ScorelineClient {
      * Creates the client side with no server known yet, so nothing is sent before a hello arrives.
      *
      * @param connection the client's connection to the server, as the loader sees it
-     * @param requestStatIds the stat IDs every request asks for, in the order the server should answer them; copied, so later changes to the list have no effect
-     * @throws NullPointerException if the list or one of its IDs is {@code null}
+     * @param settings the client's settings, already loaded
      */
-    public ScorelineClient(ServerConnection connection, List<String> requestStatIds) {
+    public ScorelineClient(ServerConnection connection, ClientSettings settings) {
         this.requestTimer = new RequestTimer();
         this.connection = connection;
         this.stats = new ClientStats();
-        this.requestStatIds = List.copyOf(requestStatIds);
+        this.settings = settings;
     }
 
     /**
@@ -92,9 +91,12 @@ public class ScorelineClient {
 
         // The timer treats "shown" as it treated "TAB held" before: a new showing asks at once, a continued one once per interval
         if (requestTimer.shouldSend(shown, nowMillis)) {
-            // The client startup check searches the log for this line: on a server without Scoreline it must never appear
-            ScorelineCommon.PAYLOAD_LOG.debug("Client sent: stats_request statIds={}", requestStatIds);
-            connection.sendToServer(new StatsRequestPayload(requestStatIds));
+            List<String> requestIds = settings.statColumnIds();
+            if (!requestIds.isEmpty()) {
+                // The client startup check searches the log for this line: on a server without Scoreline it must never appear
+                ScorelineCommon.PAYLOAD_LOG.debug("Client sent: stats_request statIds={}", requestIds);
+                connection.sendToServer(new StatsRequestPayload(requestIds));
+            }
         }
     }
 
@@ -131,10 +133,20 @@ public class ScorelineClient {
      */
     public boolean onTabViewDrawn() {
         // Decided before the flag is set, or every frame would look like a continued showing
-        boolean result = !drawnDuringPreviousTick && !drawnSinceLastTick;
+        boolean result = !isTabViewShown();
         drawnSinceLastTick = true;
 
         return result;
+    }
+
+    /**
+     * Whether the TAB view is shown: it drew a frame since the last tick or during the previous one. Looking back one tick keeps it shown right after a tick, before the next frame is drawn; after the
+     * list closes, it counts as shown until a whole tick passed without a frame.
+     *
+     * @return {@code true} while the list is shown, so the mouse wheel belongs to it
+     */
+    public boolean isTabViewShown() {
+        return drawnSinceLastTick || drawnDuringPreviousTick;
     }
 
     /**

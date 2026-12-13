@@ -1,7 +1,5 @@
 package io.github.foursource.scoreline.client.ui.tabview;
 
-import static io.github.foursource.scoreline.net.Protocol.DEATHS;
-import static io.github.foursource.scoreline.net.Protocol.PLAY_TIME;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -13,7 +11,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -23,9 +24,11 @@ import org.junit.jupiter.api.io.TempDir;
 
 import io.github.foursource.scoreline.client.FakeServerConnection;
 import io.github.foursource.scoreline.client.ClientSettings;
+import io.github.foursource.scoreline.client.ColumnHeaderStyle;
 import io.github.foursource.scoreline.client.CountFormat;
 import io.github.foursource.scoreline.client.ScorelineClient;
 import io.github.foursource.scoreline.client.TimeFormat;
+import io.github.foursource.scoreline.client.ui.text.StatColumn;
 import io.github.foursource.scoreline.client.ui.text.StatFormatters;
 import io.github.foursource.scoreline.client.ui.text.StatValueKind;
 import io.github.foursource.scoreline.net.Protocol;
@@ -41,15 +44,28 @@ public class TabListStateTest {
     /** The hello a server with default settings sends. */
     private static final HelloPayload HELLO = new HelloPayload(Protocol.VERSION, REFRESH_MILLIS);
 
-    private static final ListedPlayer A = player(1, "a");
-    private static final ListedPlayer B = player(2, "b");
-    private static final ListedPlayer C = player(3, "c");
+    private static final PlayerEntry<String> A = player(1, "a");
+    private static final PlayerEntry<String> B = player(2, "b");
+    private static final PlayerEntry<String> C = player(3, "c");
 
     /** Written out rather than read from the class, so a wrong constant shows up here. */
     private static final String MISSING = "–";
     /** The stat columns' translation keys, which the fake returns as the headers' texts. */
     private static final String PLAY_TIME_KEY = "stat.minecraft.play_time";
     private static final String DEATHS_KEY = "stat.minecraft.deaths";
+    private static final String JUMPS_KEY = "stat.minecraft.jump";
+
+    private static final String DEATHS = "minecraft.custom:minecraft.deaths";
+    private static final String PLAY_TIME = "minecraft.custom:minecraft.play_time";
+    private static final String JUMPS = "minecraft.custom:minecraft.jump";
+    private static final String DIAMOND_ORE_MINED = "minecraft.mined:minecraft.diamond_ore";
+    /** A stat of a block no mod registered, which the catalog does not know. */
+    private static final String UNKNOWN = "minecraft.mined:somemod.ore";
+
+    /** The columns the fake catalog knows, as {@code StatCatalog} would give them; {@link #UNKNOWN} is not among them. */
+    private static final Map<String, StatColumn> KNOWN_COLUMNS = Map.of(PLAY_TIME, new StatColumn(PLAY_TIME, PLAY_TIME_KEY, null, null, StatValueKind.TIME), DEATHS,
+            new StatColumn(DEATHS, DEATHS_KEY, null, null, StatValueKind.COUNT), JUMPS, new StatColumn(JUMPS, JUMPS_KEY, null, null, StatValueKind.COUNT), DIAMOND_ORE_MINED,
+            new StatColumn(DIAMOND_ORE_MINED, "block.minecraft.diamond_ore", "stat_type.minecraft.mined", "minecraft:diamond_ore", StatValueKind.COUNT));
 
     @TempDir
     Path dir;
@@ -57,20 +73,33 @@ public class TabListStateTest {
     private ScorelineClient client;
     private ClientSettings settings;
     private TabListState state;
+    /** How often the fake catalog was asked for each ID, over every state of the test. */
+    private final Map<String, Integer> lookUps = new HashMap<>();
 
-    /** A client without a hello yet, default settings, and a state with vanilla's order and the fixed columns. */
+    /** A client without a hello yet, default settings (play time and deaths), and a state with vanilla's order. */
     @BeforeEach
     void setUp() {
-        client = new ScorelineClient(new FakeServerConnection(), StatColumn.FIXED_STAT_IDS);
         settings = ClientSettings.load(dir, dir.resolve("defaultconfigs"), warning -> {
             throw new AssertionError("unexpected settings warning: " + warning);
         });
+        client = new ScorelineClient(new FakeServerConnection(), settings);
         state = newState();
     }
 
-    /** A fresh state on the shared client and settings, with vanilla's order and the fixed columns. */
+    /** A fresh state on the shared client and settings, with the fake catalog and vanilla's order. */
     private TabListState newState() {
-        return new TabListState(client, new StatFormatters(settings), new VanillaTabListOrder(), StatColumn.FIXED);
+        return new TabListState(client, settings, this::lookUp, new StatFormatters(settings), TabListOrder.VANILLA);
+    }
+
+    /**
+     * The fake catalog: counts the lookup and gives the column of a known ID.
+     *
+     * @param statId the stat's ID
+     * @return the column from {@link #KNOWN_COLUMNS}, or empty for any other ID
+     */
+    private Optional<StatColumn> lookUp(String statId) {
+        lookUps.merge(statId, 1, Integer::sum);
+        return Optional.ofNullable(KNOWN_COLUMNS.get(statId));
     }
 
     /** The texts of a frame's stat headers. */
@@ -97,28 +126,71 @@ public class TabListStateTest {
         }
     }
 
-    private static ListedPlayer player(long id, String name) {
-        return new ListedPlayer(new UUID(0, id), 0, false, "", name);
+    /**
+     * A player with tab-list order 0, no team, not a spectator, with its profile name as display name, 1 px per character, latency 0, health 0 and no number.
+     *
+     * @param id the low bits of the player's UUID
+     * @param name the profile name
+     * @return the player's entry
+     */
+    private static PlayerEntry<String> player(long id, String name) {
+        return new PlayerEntry<>(new UUID(0, id), 0, false, "", name, new MeasuredText<>(name, name.length()), 0, 0, null);
     }
 
-    private static ListedPlayer spectator(ListedPlayer player) {
-        return new ListedPlayer(player.id(), player.tabListOrder(), true, player.teamName(), player.profileName());
+    /**
+     * The same player in spectator mode, its other fields unchanged.
+     *
+     * @param player the player
+     * @return the player's entry as a spectator
+     */
+    private static PlayerEntry<String> spectator(PlayerEntry<String> player) {
+        return new PlayerEntry<>(player.id(), player.tabListOrder(), true, player.teamName(), player.profileName(), player.name(), player.latencyMillis(), player.health(), player.number());
     }
 
-    /** The player's entry with its profile name as display name, 1 px per character, latency 0, health 0 and no number. */
-    private static PlayerEntry<String> entry(ListedPlayer player) {
+    /**
+     * The player's entry with its profile name as display name, 1 px per character, latency 0, health 0 and no number.
+     *
+     * @param player the player
+     * @return the entry
+     */
+    private static PlayerEntry<String> entry(PlayerEntry<String> player) {
         return entry(player, player.profileName().length(), 0, null);
     }
 
-    private static PlayerEntry<String> entry(ListedPlayer player, int nameWidth, int health, @Nullable MeasuredText<String> number) {
-        return new PlayerEntry<>(player, new MeasuredText<>(player.profileName(), nameWidth), 0, health, number);
+    /**
+     * The player with its profile name as display name, latency 0 and the given width, health and number.
+     *
+     * @param player the player
+     * @param nameWidth the display name's width in pixels
+     * @param health the score of a health objective
+     * @param number the score of a number objective, or {@code null} without one
+     * @return the entry
+     */
+    private static PlayerEntry<String> entry(PlayerEntry<String> player, int nameWidth, int health, @Nullable MeasuredText<String> number) {
+        return new PlayerEntry<>(player.id(), player.tabListOrder(), player.isSpectator(), player.teamName(), player.profileName(), new MeasuredText<>(player.profileName(), nameWidth), 0, health,
+                number);
     }
 
-    private static PlayerEntry<String> withLatency(ListedPlayer player, int latencyMillis) {
-        return new PlayerEntry<>(player, new MeasuredText<>(player.profileName(), player.profileName().length()), latencyMillis, 0, null);
+    /**
+     * The player's entry with its profile name as display name, 1 px per character, the given latency, health 0 and no number.
+     *
+     * @param player the player
+     * @param latencyMillis the ping in milliseconds
+     * @return the entry
+     */
+    private static PlayerEntry<String> withLatency(PlayerEntry<String> player, int latencyMillis) {
+        return new PlayerEntry<>(player.id(), player.tabListOrder(), player.isSpectator(), player.teamName(), player.profileName(),
+                new MeasuredText<>(player.profileName(), player.profileName().length()), latencyMillis, 0, null);
     }
 
-    private static PlayerEntry<String> withHealth(ListedPlayer player, int health) {
+    /**
+     * The player's entry with its profile name as display name, 1 px per character, latency 0, the given health and no number.
+     *
+     * @param player the player
+     * @param health the score of a health objective
+     * @return the entry
+     */
+    private static PlayerEntry<String> withHealth(PlayerEntry<String> player, int health) {
         return entry(player, player.profileName().length(), health, null);
     }
 
@@ -198,7 +270,7 @@ public class TabListStateTest {
         TabListFrame<String> frame = state.decideFrame(input.build());
 
         assertEquals(List.of("a", "b", "c"), profileNames(frame.rows()));
-        assertEquals(List.of("c", "a", "b"), input.players.stream().map(e -> e.player().profileName()).toList());
+        assertEquals(List.of("c", "a", "b"), input.players.stream().map(PlayerEntry::profileName).toList());
     }
 
     /**
@@ -231,23 +303,6 @@ public class TabListStateTest {
         TabListFrame<String> frame = state.decideFrame(new Input().build());
 
         assertAll(() -> assertEquals(List.of(), headerTexts(frame), "headers"), () -> assertEquals(List.of(), frame.rows().getFirst().stats(), "stats"));
-    }
-
-    /**
-     * Bug: the state still showing the fixed columns instead of those passed in, or keeping the caller's list by reference
-     */
-    @Test
-    void t350_showsTheColumnsPassedIn() {
-        List<StatColumn> columns = new ArrayList<>(List.of(StatColumn.custom(DEATHS, StatValueKind.COUNT)));
-        TabListState own = new TabListState(client, new StatFormatters(settings), new VanillaTabListOrder(), columns);
-        client.onHello(HELLO);
-
-        TabListFrame<String> before = own.decideFrame(new Input().build());
-        columns.add(StatColumn.custom(PLAY_TIME, StatValueKind.TIME));
-        TabListFrame<String> after = own.decideFrame(new Input().build());
-
-        assertAll(() -> assertEquals(List.of(DEATHS_KEY), headerTexts(before), "headers"), () -> assertEquals(List.of(DEATHS_KEY), headerTexts(after), "headers after the caller's change"),
-                () -> assertEquals(1, after.rows().getFirst().stats().size(), "stats after the caller's change"));
     }
 
     /**
@@ -368,12 +423,12 @@ public class TabListStateTest {
      */
     @Test
     void t313_scrollFromLargestOverflow() {
-        // The last of 25 in sorted order is 300 px wide but below "+N more"
+        // The last of 25 in sorted order is 300 px wide but below the last row
         Input wide = new Input();
         wide.screenWidth = 320;
         wide.players = manyPlayers(25, 10);
         PlayerEntry<String> last = wide.players.getLast();
-        wide.players.set(24, entry(last.player(), 300, 0, null));
+        wide.players.set(24, entry(last, 300, 0, null));
         wide.nowMillis = 12_345;
         TabListFrame<String> wideFrame = state.decideFrame(wide.build());
         assertAll(() -> assertFalse(profileNames(wideFrame.shownRows()).contains("p24"), "p24 not shown"),
@@ -452,14 +507,14 @@ public class TabListStateTest {
     }
 
     /**
-     * Bug: all players drawn over "+N more", an off-by-one in the shown rows, or a crash on an empty list
+     * Bug: a row lost to "+N more", an off-by-one in the shown rows, or a crash on an empty list
      */
     @Test
     void t315_shownRowsAndEmptyList() {
         Input many = new Input();
         many.players = manyPlayers(21, 3);
         TabListFrame<String> frame = state.decideFrame(many.build());
-        assertAll(() -> assertEquals(21, frame.rows().size(), "rows"), () -> assertEquals(frame.rows().subList(0, 19), frame.shownRows(), "shownRows"));
+        assertAll(() -> assertEquals(21, frame.rows().size(), "rows"), () -> assertEquals(frame.rows().subList(0, 20), frame.shownRows(), "shownRows"));
 
         Input none = new Input();
         none.players = List.of();
@@ -531,5 +586,146 @@ public class TabListStateTest {
         List<String> labeled = state.decideFrame(input.build()).rows().getFirst().stats().stream().map(MeasuredText::text).toList();
 
         assertAll(() -> assertEquals(List.of("1.50 h", "12"), decimal, "DECIMAL"), () -> assertEquals(List.of("01 h 30 m 00 s", "12"), labeled, "LABELED"));
+    }
+
+    /**
+     * Bug: a left-out column shifting the values of the next one
+     */
+    @Test
+    void t498_unknownColumnLeftOut() {
+        settings.set(ClientSettings.STAT_COLUMNS, List.of(JUMPS, UNKNOWN, DEATHS, "", "", ""));
+        client.onHello(HELLO);
+        // The server knows the stat the client does not, so its value must not land in the next column
+        client.onStatsResponse(new StatsResponsePayload(List.of(JUMPS, UNKNOWN, DEATHS), List.of(new PlayerStats(A.id(), List.of(42L, 99L, 3L)))));
+        Input input = new Input();
+        input.players = List.of(entry(A));
+
+        TabListFrame<String> frame = state.decideFrame(input.build());
+
+        assertAll(() -> assertEquals(List.of(JUMPS_KEY, DEATHS_KEY), headerTexts(frame), "headers"),
+                () -> assertEquals(List.of("42", "3"), frame.rows().getFirst().stats().stream().map(MeasuredText::text).toList(), "values"),
+                () -> assertEquals(List.of("", ""), frame.headerIcons(), "headerIcons"));
+    }
+
+    /**
+     * Bug: an icon without room; a style change not shown until the columns change
+     */
+    @Test
+    void t499_iconWidthFollowsTheStyle() {
+        settings.set(ClientSettings.HEADER_STYLE, ColumnHeaderStyle.ICON_NAME_AND_TYPE);
+        settings.set(ClientSettings.STAT_COLUMNS, List.of(DIAMOND_ORE_MINED, "", "", "", "", ""));
+        client.onHello(HELLO);
+        String headerText = "block.minecraft.diamond_ore: stat_type.minecraft.mined";
+        Input input = new Input();
+        input.texts.withFormat(StatColumn.NAME_AND_TYPE_KEY, "%s: %s").withWidth(headerText, 50);
+
+        TabListFrame<String> withIcon = state.decideFrame(input.build());
+        settings.set(ClientSettings.HEADER_STYLE, ColumnHeaderStyle.NAME_AND_TYPE);
+        TabListFrame<String> withoutIcon = state.decideFrame(input.build());
+
+        // The icon's 9 px written out, so a wrong HEADER_ICON_WIDTH shows up here
+        assertAll(() -> assertEquals(List.of(headerText), headerTexts(withIcon), "with icon: headers"),
+                () -> assertEquals(List.of("minecraft:diamond_ore"), withIcon.headerIcons(), "with icon: headerIcons"),
+                () -> assertEquals(List.of(50 + 9), withIcon.layout().statWidths(), "with icon: column width"),
+                () -> assertEquals(List.of(headerText), headerTexts(withoutIcon), "without icon: headers"), () -> assertEquals(List.of(""), withoutIcon.headerIcons(), "without icon: headerIcons"),
+                () -> assertEquals(List.of(50), withoutIcon.layout().statWidths(), "without icon: column width"));
+    }
+
+    /**
+     * Bug: columns looked up every frame, or a change not shown
+     */
+    @Test
+    void t500_columnsLookedUpOnlyWhenTheyChange() {
+        client.onHello(HELLO);
+
+        state.decideFrame(new Input().build());
+        state.decideFrame(new Input().build());
+        Map<String, Integer> afterTwoFrames = Map.copyOf(lookUps);
+
+        settings.set(ClientSettings.STAT_COLUMNS, List.of(PLAY_TIME, DEATHS, JUMPS, "", "", ""));
+        TabListFrame<String> changed = state.decideFrame(new Input().build());
+        Map<String, Integer> afterChange = Map.copyOf(lookUps);
+        state.decideFrame(new Input().build());
+
+        assertAll(() -> assertEquals(Map.of(PLAY_TIME, 1, DEATHS, 1), afterTwoFrames, "two frames, the default columns"),
+                () -> assertEquals(List.of(PLAY_TIME_KEY, DEATHS_KEY, JUMPS_KEY), headerTexts(changed), "the frame after the change"),
+                () -> assertEquals(1, afterChange.get(JUMPS), "the new ID looked up once"), () -> assertEquals(afterChange, lookUps, "no lookup in the frame after"));
+    }
+
+    /**
+     * The frame of 50 players "p00" to "p49" on the shared state; the screen has room for 20 of them.
+     *
+     * @return the decided frame
+     */
+    private TabListFrame<String> fiftyPlayersFrame() {
+        Input input = new Input();
+        input.players = manyPlayers(50, 10);
+        return state.decideFrame(input.build());
+    }
+
+    /** Lets two ticks pass without a frame, after which the list counts as closed. */
+    private void closeList() {
+        client.onTick(0);
+        client.onTick(50);
+    }
+
+    /**
+     * Bug: the direction reversed, a scroll past an end kept, or the wheel taken while the list is closed
+     */
+    @Test
+    void t508_wheelMovesTheShownList() {
+        fiftyPlayersFrame();
+        assertTrue(state.onScroll(-3), "shown: wheel down taken");
+        assertEquals(3, fiftyPlayersFrame().layout().firstPlayer(), "3 rows down");
+
+        assertTrue(state.onScroll(10), "shown: wheel up taken");
+        assertEquals(0, fiftyPlayersFrame().layout().firstPlayer(), "stops at the top");
+        assertTrue(state.onScroll(-1), "shown: wheel down at the top taken");
+        assertEquals(1, fiftyPlayersFrame().layout().firstPlayer(), "the steps past the top are forgotten");
+
+        closeList();
+        assertFalse(state.onScroll(-3), "closed: wheel left to the game");
+        // The client hears of the opening frame here, so the state's next frame continues the showing and keeps its position
+        client.onTabViewDrawn();
+        assertEquals(1, fiftyPlayersFrame().layout().firstPlayer(), "nothing moved while closed");
+    }
+
+    /**
+     * Bug: the list reopening scrolled, so the top players seem gone
+     */
+    @Test
+    void t509_reopenedListStartsAtTheTop() {
+        fiftyPlayersFrame();
+        state.onScroll(-5);
+        assertEquals(5, fiftyPlayersFrame().layout().firstPlayer(), "scrolled to 5");
+        assertEquals(5, fiftyPlayersFrame().layout().firstPlayer(), "kept while the list stays open");
+
+        closeList();
+
+        assertEquals(0, fiftyPlayersFrame().layout().firstPlayer(), "reopened");
+    }
+
+    /**
+     * Bug: the header row scrolled away with the players, or a player drawn over it
+     */
+    @Test
+    void t511_headersStayWhileScrolling() {
+        client.onHello(HELLO);
+        Input input = new Input();
+        input.players = manyPlayers(50, 10);
+        input.serverHeader = List.of(new MeasuredText<>("header", 6));
+        TabListFrame<String> top = state.decideFrame(input.build());
+        state.onScroll(-30);
+        TabListFrame<String> bottom = state.decideFrame(input.build());
+
+        assertAll(() -> assertEquals(0, top.layout().firstPlayer(), "first frame: firstPlayer"), () -> assertEquals(30, bottom.layout().firstPlayer(), "scrolled: firstPlayer"),
+                () -> assertEquals(List.of(PLAY_TIME_KEY, DEATHS_KEY), headerTexts(bottom), "header texts"), () -> assertEquals(top.headers(), bottom.headers(), "same headers"),
+                () -> assertEquals(input.serverHeader, bottom.serverHeader(), "server's header lines"),
+                () -> assertEquals(top.layout().headerTop(), bottom.layout().headerTop(), "y of the server's header"),
+                // Below the server's one line: 10 + 9 + 1
+                () -> assertEquals(20, top.layout().headerRowTop(), "y of the header row"), () -> assertEquals(20, bottom.layout().headerRowTop(), "scrolled: y of the header row"),
+                () -> assertEquals(20 + 9, bottom.layout().rowTop(0), "the first row right below the header row"),
+                () -> assertEquals("p30", bottom.shownRows().getFirst().name().text(), "first shown row"), () -> assertEquals("p49", bottom.shownRows().getLast().name().text(), "last shown row"),
+                () -> assertEquals(20, bottom.shownRows().size(), "shown rows"));
     }
 }

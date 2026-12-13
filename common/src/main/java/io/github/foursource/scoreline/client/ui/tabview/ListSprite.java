@@ -1,8 +1,8 @@
 package io.github.foursource.scoreline.client.ui.tabview;
 
 /**
- * The sprites the TAB list draws, the same vanilla's list uses and named after them. Plain Java: each one only knows its path in vanilla's GUI atlas, which the drawing code turns into the game's
- * identifier.
+ * The sprites the TAB list draws, the same vanilla's player list and scrolling lists use and named after them. Plain Java: each one only knows its path in vanilla's GUI atlas, which the drawing code
+ * turns into the game's identifier.
  */
 public enum ListSprite {
     /** No latency known yet. */
@@ -33,7 +33,12 @@ public enum ListSprite {
     /** A full heart of health above 20, from the 11th heart on. */
     HEART_ABSORBING_FULL_BLINKING("hud/heart/absorbing_full_blinking"),
     /** A half heart of health above 20, from the 11th heart on. */
-    HEART_ABSORBING_HALF_BLINKING("hud/heart/absorbing_half_blinking");
+    HEART_ABSORBING_HALF_BLINKING("hud/heart/absorbing_half_blinking"),
+
+    /** The scroll bar's handle, as in vanilla's scrolling lists. */
+    SCROLLER("widget/scroller"),
+    /** The scroll bar's track, behind the handle. */
+    SCROLLER_BACKGROUND("widget/scroller_background");
 
     /** Below this latency the connection shows {@link #PING_5}. */
     private static final int PING_5_BELOW_MILLIS = 150;

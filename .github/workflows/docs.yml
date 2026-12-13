@@ -5,7 +5,7 @@ name: Docs
 # the root redirect, so update.json at the branch's root stays. The site changes only when this workflow publishes it:
 # a push to gh-pages from elsewhere shows up with the next run.
 # - a published release: the docs as <major.minor> with the alias latest, which the root redirects to; a release whose
-#   docs did not change is merged into the newest version (DocsVersions in tools decides). Until v0.9 only that version
+#   docs did not change is merged into the newest version (DocsVersions in tools decides). Until v1.0 only that version
 #   (and dev) is kept; older ones are deleted. Then the release is added to update.json, the file
 #   NeoForge's update check reads; publishing the draft (publish.yml, after approval) is what announces the version.
 # - a push to master that changes the docs: the docs as dev, for checking before a release.
@@ -71,7 +71,7 @@ jobs:
           git fetch origin gh-pages:gh-pages || true
 
       # DocsVersions (tools) decides the mike commands: a new version, a patch, a merge into the newest version when
-      # the docs did not change since the previous release, a maintenance release, and the deletes until v0.9
+      # the docs did not change since the previous release, a maintenance release, and the deletes until v1.0
       - name: Set up Java
         if: github.event_name == 'release'
         uses: actions/setup-java@v6
@@ -157,7 +157,7 @@ jobs:
           minecraft=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2)
           printf '%s\n' "$NOTES" > build/changelog.md
           ./gradlew :tools:updateJson \
-            --args="build/gh-pages/update.json $minecraft ${TAG#v} build/changelog.md https://4source.github.io/scoreline-minecraft-mod/latest/download/"
+            --args="build/gh-pages/update.json $minecraft ${TAG#v} build/changelog.md https://4source.github.io/scoreline-minecraft-mod/latest/changelog/"
 
       - name: Commit and push update.json
         env:

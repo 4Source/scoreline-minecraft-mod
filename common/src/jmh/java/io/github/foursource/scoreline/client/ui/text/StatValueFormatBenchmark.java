@@ -8,6 +8,7 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.infra.Blackhole;
 
 import io.github.foursource.scoreline.client.CountFormat;
+import io.github.foursource.scoreline.client.DistanceFormat;
 import io.github.foursource.scoreline.client.StatValueFormatter;
 import io.github.foursource.scoreline.client.TimeFormat;
 
@@ -16,10 +17,10 @@ import io.github.foursource.scoreline.client.TimeFormat;
  */
 @State(Scope.Thread)
 public class StatValueFormatBenchmark {
-    /** One branch of the decimal time format, or the longest count; only {@link #b06_formatEveryBranch} takes it, so B-05 runs once. */
+    /** One branch of the decimal time format or of the distance format, the longest count or the longest tenths; only {@link #b06_formatEveryBranch} takes it, so B-05 runs once. */
     @State(Scope.Thread)
     public static class Branch {
-        @Param({ "seconds", "minutes", "hours", "days", "years", "largestCount" })
+        @Param({ "seconds", "minutes", "hours", "days", "years", "largestCount", "centimetres", "metres", "kilometres", "tenths" })
         public String branch;
 
         StatValueFormatter formatter;
@@ -27,7 +28,7 @@ public class StatValueFormatBenchmark {
 
         @Setup
         public void setUp() {
-            // The largest value of each decimal time unit before the next one takes over, and the longest COUNT
+            // The largest value of each decimal time and distance unit before the next one takes over, the longest COUNT, the longest distance and the longest tenths
             switch (branch) {
             case "seconds" -> set(TimeFormat.DECIMAL, 19, " s");
             case "minutes" -> set(TimeFormat.DECIMAL, 1_199, " min");
@@ -36,6 +37,10 @@ public class StatValueFormatBenchmark {
             // Vanilla stops counting at Integer.MAX_VALUE, about 3.4 years
             case "years" -> set(TimeFormat.DECIMAL, Integer.MAX_VALUE, " y");
             case "largestCount" -> set(CountFormat.GROUPED, Long.MAX_VALUE, "807");
+            case "centimetres" -> set(DistanceFormat.METRIC, 50, " cm");
+            case "metres" -> set(DistanceFormat.METRIC, 50_000, " m");
+            case "kilometres" -> set(DistanceFormat.METRIC, Long.MAX_VALUE, " km");
+            case "tenths" -> set(CountFormat.TENTHS, Long.MIN_VALUE, ".80");
             default -> throw new IllegalStateException("unknown branch " + branch);
             }
         }
@@ -68,7 +73,8 @@ public class StatValueFormatBenchmark {
         blackhole.consume(CountFormat.GROUPED.format(deaths));
     }
 
-    // B-06: one branch made slower alone (the seconds through String.format, the years computing every unit again), or grouping by string inserts
+    // B-06: one branch made slower alone (the seconds through String.format, the years computing every unit again), grouping by string inserts, the decimal format created per call, or
+    // BigDecimal for the tenths
     @Benchmark
     public String b06_formatEveryBranch(Branch input) {
         return input.formatter.format(input.value);

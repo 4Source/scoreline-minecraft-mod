@@ -15,21 +15,27 @@ import org.openjdk.jmh.annotations.State;
 @State(Scope.Thread)
 public class TabListLayoutBenchmark {
     private static final int PLAYERS = 50;
+    /** Halfway down: 20 of the {@link #PLAYERS} fit, so the list scrolls up to row 30. */
+    private static final int SCROLLED_TO = 15;
     private static final LayoutMetrics METRICS = new LayoutMetrics(48, 48, 24);
     private static final List<Integer> HEADER_WIDTHS = List.of(55, 30);
 
     /** A common GUI size (427 × 240) with short names: nothing shrinks. */
     LayoutInput fits;
 
-    /** The narrowest GUI (320 × 240) with long names and an objective: names shrink, stat columns narrow and one is left out, then room is given back. */
+    /** The narrowest GUI (320 × 240) with long names and an objective, scrolled halfway: names shrink, stat columns narrow and one is left out, then room is given back. */
     LayoutInput shrinks;
 
     @Setup
     public void setUp() {
         fits = new LayoutInput(427, 240, 18, 9, true, rows(40, 0, 30), HEADER_WIDTHS, 0, METRICS, 0);
-        shrinks = new LayoutInput(320, 240, 18, 9, true, rows(200, 60, 70), HEADER_WIDTHS, 0, METRICS, 0);
-        if (TabListLayout.compute(shrinks).statWidths().size() != 1) {
+        shrinks = new LayoutInput(320, 240, 18, 9, true, rows(200, 60, 70), HEADER_WIDTHS, 0, METRICS, SCROLLED_TO);
+        TabListLayout shrunk = TabListLayout.compute(shrinks);
+        if (shrunk.statWidths().size() != 1) {
             throw new IllegalStateException("the narrow case should leave out one stat column");
+        }
+        if (!shrunk.hasScrollBar() || shrunk.firstPlayer() != SCROLLED_TO) {
+            throw new IllegalStateException("the narrow case should be scrolled to row " + SCROLLED_TO + ": " + shrunk);
         }
     }
 

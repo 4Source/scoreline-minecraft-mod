@@ -85,6 +85,7 @@ jobs:
           PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
         run: |
           minecraft=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2)
+          type=$(scripts/version-type.sh "$VERSION")
           {
             echo
             echo "## CurseForge upload (publish.yml, job publish-curseforge, after approval)"
@@ -94,7 +95,7 @@ jobs:
             echo "| project | ${PROJECT_ID:-(variable CURSEFORGE_PROJECT_ID not set)} |"
             echo "| file | scoreline-$VERSION+$minecraft-neoforge.jar |"
             echo "| name, version | Scoreline $VERSION, $VERSION |"
-            echo "| version type | alpha until 0.8, beta from 0.9, release from 1.0 |"
+            echo "| version type | $type |"
             echo "| loader, Minecraft, Java | neoforge, $minecraft, 25 |"
             echo "| environments | Client, Server |"
             echo "| changelog | the section shown above |"
@@ -116,7 +117,7 @@ jobs:
           git-cliff --unreleased --tag "v$VERSION" --strip all > build/dry-run/changelog.md
           minecraft=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2)
           ./gradlew --quiet :tools:updateJson \
-            --args="build/dry-run/update.json $minecraft $VERSION build/dry-run/changelog.md https://4source.github.io/scoreline-minecraft-mod/latest/download/" > /dev/null
+            --args="build/dry-run/update.json $minecraft $VERSION build/dry-run/changelog.md https://4source.github.io/scoreline-minecraft-mod/latest/changelog/" > /dev/null
           {
             echo
             echo "## update.json after publishing"

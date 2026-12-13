@@ -13,6 +13,8 @@ public class ListSpriteTest {
     void t322_pathsAndPingThresholds() {
         assertAll(() -> assertEquals("icon/ping_5", ListSprite.PING_5.path(), "PING_5 path"),
                 () -> assertEquals("hud/heart/absorbing_half_blinking", ListSprite.HEART_ABSORBING_HALF_BLINKING.path(), "HEART_ABSORBING_HALF_BLINKING path"),
+                () -> assertEquals("widget/scroller", ListSprite.SCROLLER.path(), "SCROLLER path"),
+                () -> assertEquals("widget/scroller_background", ListSprite.SCROLLER_BACKGROUND.path(), "SCROLLER_BACKGROUND path"),
                 () -> assertEquals(ListSprite.PING_UNKNOWN, ListSprite.forPing(-1), "-1"), () -> assertEquals(ListSprite.PING_5, ListSprite.forPing(0), "0"),
                 () -> assertEquals(ListSprite.PING_5, ListSprite.forPing(149), "149"), () -> assertEquals(ListSprite.PING_4, ListSprite.forPing(150), "150"),
                 () -> assertEquals(ListSprite.PING_4, ListSprite.forPing(299), "299"), () -> assertEquals(ListSprite.PING_3, ListSprite.forPing(300), "300"),

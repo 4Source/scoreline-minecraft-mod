@@ -8,12 +8,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.google.gson.JsonParser;
+
+import io.github.foursource.scoreline.settings.Setting;
 
 public class ServerSettingsTest {
     @TempDir
@@ -144,5 +148,40 @@ public class ServerSettingsTest {
 
         assertFalse(warnings.isEmpty(), "expected a warning for the unreadable file");
         assertTrue(warnings.stream().allMatch(warning -> warning.startsWith("Server: ")), "expected every warning to start with \"Server: \", got " + warnings);
+    }
+
+    /**
+     * Bug: a hello sent twice for one Save; listeners after a refused change
+     */
+    @Test
+    void t563_setOfAMapRunsEachListenerOnce() throws IOException {
+        ServerSettings settings = load();
+        settings.addListener(() -> runs.add("both"), List.of(ServerSettings.REFRESH_INTERVAL, ServerSettings.BUDGET_CAPACITY));
+        settings.addListener(() -> runs.add("budget"), ServerSettings.BUDGET_CAPACITY);
+        Map<Setting<?>, Object> changes = new LinkedHashMap<>();
+        changes.put(ServerSettings.REFRESH_INTERVAL, 2000);
+        changes.put(ServerSettings.BUDGET_CAPACITY, 7);
+
+        settings.set(changes);
+
+        assertEquals(List.of("both", "budget"), runs, "each listener once, in the order added");
+
+        runs.clear();
+        settings.set(changes);
+
+        assertEquals(List.of(), runs, "the same values again");
+
+        // A folder that is not empty takes the file's place, so the next save fails
+        Files.delete(file());
+        Files.createDirectories(file().resolve("blocker"));
+        Map<Setting<?>, Object> failing = new LinkedHashMap<>();
+        failing.put(ServerSettings.REFRESH_INTERVAL, 3000);
+        failing.put(ServerSettings.BUDGET_CAPACITY, 9);
+
+        settings.set(failing);
+
+        assertEquals(List.of(), runs, "after a failed save");
+        assertEquals(2000, settings.get(ServerSettings.REFRESH_INTERVAL), "interval kept");
+        assertEquals(7, settings.get(ServerSettings.BUDGET_CAPACITY), "budget kept");
     }
 }

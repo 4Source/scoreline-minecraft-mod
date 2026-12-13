@@ -11,6 +11,22 @@ public enum CountFormat implements StatValueFormatter {
         public String format(long value) {
             return GROUPED_FORMAT.format(value);
         }
+    },
+    /** A value counted in tenths, with two decimals and no grouping, as vanilla's {@code StatFormatter.DIVIDE_BY_TEN}: 12,345 is {@code 1234.50}. Integers only, so every {@code long} is exact. */
+    TENTHS {
+        @Override
+        public String format(long value) {
+            StringBuilder builder = new StringBuilder();
+            // From the value itself: the whole part of -7 is 0, which has no sign
+            if (value < 0) {
+                builder.append("-");
+            }
+            builder.append(Math.abs(value / 10));
+            builder.append(".");
+            builder.append(Math.abs(value % 10));
+            builder.append(0);
+            return builder.toString();
+        }
     };
 
     /** Vanilla's {@code StatFormatter.DEFAULT}. */

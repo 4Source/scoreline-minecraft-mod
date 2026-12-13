@@ -2,11 +2,11 @@ package io.github.foursource.scoreline;
 
 import io.github.foursource.scoreline.client.ClientSettings;
 import io.github.foursource.scoreline.client.ScorelineClient;
-import io.github.foursource.scoreline.client.ui.tabview.StatColumn;
+import io.github.foursource.scoreline.client.ui.tabview.TabListOrder;
 import io.github.foursource.scoreline.client.ui.tabview.TabListState;
 import io.github.foursource.scoreline.client.ui.tabview.TabView;
 import io.github.foursource.scoreline.client.ui.tabview.TabViewHook;
-import io.github.foursource.scoreline.client.ui.tabview.VanillaTabListOrder;
+import io.github.foursource.scoreline.client.ui.text.StatCatalog;
 import io.github.foursource.scoreline.client.ui.text.StatFormatters;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
@@ -18,7 +18,6 @@ import net.minecraft.util.Util;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
-import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.fml.loading.FMLConfig;
@@ -43,6 +42,9 @@ public final class ScorelineNeoForgeClient {
     /** The client's settings, loaded once at start; the TAB view reads them every frame. */
     private final ClientSettings settings;
 
+    /** Names every stat the client shows; one for the whole game session, so an unknown stat is warned about once. */
+    private final StatCatalog statCatalog;
+
     /**
      * Called by NeoForge when it loads the mod on the client.
      *
@@ -52,18 +54,16 @@ public final class ScorelineNeoForgeClient {
     public ScorelineNeoForgeClient(IEventBus modBus, ModContainer container) {
         settings = ClientSettings.load(FMLPaths.CONFIGDIR.get(), FMLPaths.GAMEDIR.get().resolve(FMLConfig.defaultConfigPath()), ScorelineCommon.LOG::warn);
 
-        client = new ScorelineClient(new NeoForgeServerConnection(), StatColumn.FIXED_STAT_IDS);
+        client = new ScorelineClient(new NeoForgeServerConnection(), settings);
 
-        // YACL is optional: without it the Config button stays disabled. The JVM loads a class when code first uses it,
-        // so behind this check no class that names YACL's types is loaded in a game without YACL.
-        if (ModList.get().isLoaded(Constants.YACL_MOD_ID)) {
-            NeoForgeConfigScreenRegistration.register(container, settings);
-        }
+        statCatalog = new StatCatalog(ScorelineCommon.LOG::warn);
+
+        NeoForgeConfigScreenRegistration.register(container, settings, statCatalog);
 
         // The mixin on Hud cannot be handed objects directly, so the view goes through TabViewHook.
         // Installed at client setup: while NeoForge constructs mods, Minecraft.getInstance() is still null.
         modBus.addListener(FMLClientSetupEvent.class,
-                event -> TabViewHook.install(new TabView(Minecraft.getInstance(), new TabListState(client, new StatFormatters(settings), new VanillaTabListOrder(), StatColumn.FIXED))));
+                event -> TabViewHook.install(new TabView(Minecraft.getInstance(), new TabListState(client, settings, statCatalog::lookUp, new StatFormatters(settings), TabListOrder.VANILLA))));
 
         // A resource reload can change the font or the language, so the view measures its texts again on the next frame
         modBus.addListener(AddClientReloadListenersEvent.class, event -> {

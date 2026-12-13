@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 public class UpdateJsonTest {
-    private static final String HOMEPAGE = "https://4source.github.io/scoreline-minecraft-mod/latest/download/";
+    private static final String HOMEPAGE = "https://4source.github.io/scoreline-minecraft-mod/latest/changelog/";
 
     private static JsonObject update(String current, String minecraft, String mod, String changelog) {
         return JsonParser.parseString(UpdateJson.update(current, minecraft, mod, changelog, HOMEPAGE)).getAsJsonObject();
@@ -91,5 +91,16 @@ public class UpdateJsonTest {
 
         assertEquals(1, json.getAsJsonObject("26.3").size());
         assertEquals("First alpha", json.getAsJsonObject("26.3").get("0.3.0").getAsString());
+    }
+
+    /**
+     * Bug: the update screen, which shows the text as it is, draws a box for each Windows line end and Markdown's marks, or names the version twice
+     */
+    @Test
+    void t543_writesTheChangelogAsPlainText() {
+        String markdown = "## 0.4.0 - 2026-12-06\r\n\r\n### Features\r\n\r\n- **settings:** Add `SettingStore`\r\n- **docs:** See [the page](https://example.org)\r\n\r\n\r\n### Fixes\r\n\r\n- **docs:** Fix it\r\n";
+        JsonObject json = update("", "26.3", "0.4.0", markdown);
+
+        assertEquals("Features:\n- settings: Add SettingStore\n- docs: See the page\n\nFixes:\n- docs: Fix it", json.getAsJsonObject("26.3").get("0.4.0").getAsString());
     }
 }

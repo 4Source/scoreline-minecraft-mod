@@ -17,7 +17,7 @@ import java.util.Objects;
  * The record holds only what {@link #compute} decided. Every other width and every position ({@link #slotWidth()}, {@link #nameLeft()}, {@link #rowTop(int)} …) is derived from it, so they cannot
  * disagree, and the view only adds the alignment of its own texts.
  *
- * @param rowCount how many rows the list has, the "+N more" row included; 0 without players. Shown player <i>i</i> is in row <i>i</i>, "+N more" in row {@code shownPlayers}
+ * @param rowCount how many rows the list has, each with one player; 0 without players. Row <i>r</i> shows player {@code firstPlayer + r}
  * @param showsHeads whether each slot starts with the player's head; false on offline-mode servers, whose skins are not known
  * @param nameWidth the width names are drawn in; a longer name scrolls
  * @param objectiveWidth the width of the objective; 0 without an objective. A number wider than this scrolls
@@ -27,11 +27,10 @@ import java.util.Objects;
  * @param headerRowTop the y of the header row with the headings, or −1 when there is no header row
  * @param hasObjectiveHeader whether the header row shows the objective's heading: it has one and the objective column has content
  * @param firstPlayer the index in {@code rows} of the first player shown, after clamping (see {@link #compute}); the view keeps it for the next frame
- * @param shownPlayers how many players are drawn, from {@code firstPlayer} on
- * @param morePlayers how many players come below the last one shown, summed up as "+N more" in the last row; 0 when all fit, and then there is no "+N more" row
+ * @param playerCount how many players are listed, shown or not
  */
 public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int objectiveWidth, List<Integer> statWidths, int left, int top, int headerRowTop, boolean hasObjectiveHeader,
-        int firstPlayer, int shownPlayers, int morePlayers) {
+        int firstPlayer, int playerCount) {
     /** Space above the list's background (or above the server header's background). With {@link #BACKGROUND_BORDER} the first row starts at y 10, as in vanilla. */
     public static final int TOP_MARGIN = 9;
 
@@ -47,6 +46,9 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
     /** Width of a player's head and the space after it: 8 + 1, as in vanilla. */
     public static final int HEAD_WIDTH = 9;
 
+    /** Width of a stat header's icon and the space after it: 8 + 1. */
+    public static final int HEADER_ICON_WIDTH = 9;
+
     /** Width at a slot's right end for the ping icon and the space before it, as in vanilla. */
     public static final int PING_WIDTH = 13;
 
@@ -55,6 +57,12 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
 
     /** Height of the ping icon, as vanilla draws it: one pixel less than a row. */
     public static final int PING_ICON_HEIGHT = 8;
+
+    /** Width of the scroll bar, as in vanilla's scrolling lists. */
+    public static final int SCROLL_BAR_WIDTH = 6;
+
+    /** Least height of the scroll bar's handle, so it stays visible with very many players; one pixel less than a row, so it also fits the track of a single row. */
+    public static final int MIN_SCROLLER_HEIGHT = 8;
 
     /** Space before each stat column: two spaces of the game's font, so headers that fill their columns still read as separate words. */
     public static final int STAT_GAP = 8;
@@ -129,8 +137,7 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
     }
 
     /**
-     * The y of a row on screen. Rows count what is drawn, not players: row <i>r</i> shows player {@code firstPlayer + r}, and row {@link #shownPlayers} is "+N more" when there is one. Scrolling
-     * changes {@link #firstPlayer}, not this.
+     * The y of a row on screen. Rows count what is drawn, not players: row <i>r</i> shows player {@code firstPlayer + r}. Scrolling changes {@link #firstPlayer}, not this.
      *
      * @param row the row, from 0 for the first one below the header row
      * @return the row's top edge
@@ -156,7 +163,7 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
      * @return 1 pixel below the last row, as in vanilla
      */
     public int footerTop() {
-        return top + rowCount * ROW_HEIGHT + 1;
+        return top + rowsHeight() + 1;
     }
 
     /**
@@ -166,6 +173,43 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
      */
     public boolean hasHeaderRow() {
         return headerRowTop != -1;
+    }
+
+    /**
+     * Whether the list has a scroll bar: only when not all players fit.
+     *
+     * @return {@code true} when more players are listed than there are rows
+     */
+    public boolean hasScrollBar() {
+        return playerCount > rowCount;
+    }
+
+    /**
+     * The y of the scroll bar's handle. It moves in step with {@link #firstPlayer}: at the track's top for the first player, and its bottom reaches the track's when the last player is shown. Only for
+     * a layout that {@link #hasScrollBar() has a scroll bar}: without one no player is out of view, and the position would divide by zero.
+     *
+     * @return the handle's top edge, rounded down
+     */
+    public int scrollerTop() {
+        return top + (rowsHeight() - scrollerHeight()) * firstPlayer / (playerCount - rowCount);
+    }
+
+    /**
+     * The height of the scroll bar's handle: the track's share that the shown players are of all players. Only for a layout that {@link #hasScrollBar() has a scroll bar}.
+     *
+     * @return the height, rounded down, but at least {@link #MIN_SCROLLER_HEIGHT}
+     */
+    public int scrollerHeight() {
+        return Math.max(MIN_SCROLLER_HEIGHT, rowsHeight() * rowCount / playerCount);
+    }
+
+    /**
+     * The height of the player rows on screen together, from {@link #top} down, without the header row. The list's background ends below them, and the scroll bar's track is as high.
+     *
+     * @return {@link #rowCount} times {@link #ROW_HEIGHT}; 0 without players
+     */
+    public int rowsHeight() {
+        return rowCount * ROW_HEIGHT;
     }
 
     /**
@@ -190,7 +234,7 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
      * <li><b>widest name</b>, <b>widest objective</b>, <b>widest value</b> of column <i>c</i>: the largest of that width over all {@code rows}, not only the shown ones; 0 when {@code rows} is
      * empty.</li>
      * <li><b>objective heading</b>: shown when {@code objectiveHeaderWidth > 0} and the widest objective is above 0, so a heading never makes an empty column.</li>
-     * <li><b>players</b> = {@code rows.size() - firstPlayer}: the players from {@code firstPlayer} on, with {@code firstPlayer} as clamped in step 4.</li>
+     * <li><b>players</b> = {@code rows.size()}: every listed player, shown or not.</li>
      * </ul>
      * <h4>1. Stat column widths</h4> Column <i>c</i>'s <b>value width</b> is {@code max(widest value, minStatWidth)}; its <b>normal width</b> is {@code max(value width, header width)}, so a header
      * that has room does not scroll; its <b>narrow width</b> is {@code max(widest value, narrowStatWidth)}. A header wider than the width its column gets scrolls. All columns start at their normal
@@ -214,19 +258,15 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
      * {@code screenHeight - TOP_MARGIN - BACKGROUND_BORDER}, minus {@code headerHeight + 1} when {@code headerHeight > 0}, minus {@code footerHeight + 1} when {@code footerHeight > 0} (vanilla leaves
      * one pixel after each), minus {@link #ROW_HEIGHT} when there is a header row. <b>Most rows</b> = {@code room / ROW_HEIGHT}, rounded down, then at most {@link #MAX_ROWS} and at least 1 (also when
      * the room is 0 or negative).
-     * <h4>4. Rows and "+N more"</h4> First <b>{@code firstPlayer} is clamped</b> to {@code 0 … max(0, rows.size() - most rows)}, so the list stays full: scrolling stops when the last player reaches
-     * the bottom row, and a list that gets shorter while scrolled moves back up. Only this method knows most rows, so the view cannot clamp it; it keeps the returned {@code firstPlayer} for the next
-     * frame. Then {@code rowCount = min(players, most rows)}.
-     * <ul>
-     * <li><b>All players fit</b> ({@code players <= most rows}): every player is shown, {@code shownPlayers = players} and {@code morePlayers} is 0.</li>
-     * <li><b>Too many players</b>: the last row shows "+N more" instead of a player, so {@code shownPlayers = most rows - 1} (0 when most rows is 1), and {@code morePlayers = players - shownPlayers}:
-     * the players below the last one shown. Players before {@code firstPlayer} are not counted; scrolling will show them.</li>
-     * </ul>
+     * <h4>4. Rows</h4> First <b>{@code firstPlayer} is clamped</b> to {@code 0 … max(0, rows.size() - most rows)}, so the list stays full: scrolling stops when the last player reaches the bottom row,
+     * and a list that gets shorter while scrolled moves back up. Only this method knows most rows, so the view cannot clamp it; it keeps the returned {@code firstPlayer} for the next frame. Then
+     * {@code rowCount = min(players, most rows)}, and every row shows a player. With more players than rows there is a {@link #hasScrollBar() scroll bar}; it stands beside the list, so it changes no
+     * width here.
      * <h4>Position</h4> The list is centred: {@code left = (screenWidth - slotWidth()) / 2}, rounded down. The list starts at {@code TOP_MARGIN + BACKGROUND_BORDER}, plus {@code headerHeight + 1}
      * when there is a server header. With a header row, {@code headerRowTop} is that y and {@code top} is one {@link #ROW_HEIGHT} lower; without one, {@code headerRowTop} is −1 and {@code top} is
      * that y.
      * <p>
-     * An empty {@code rows} list gives 0 shown players and no "+N more"; the view then draws only the server's header and footer.
+     * An empty {@code rows} list gives 0 rows and no scroll bar; the view then draws only the server's header and footer.
      *
      * @param input the screen, header and footer, and the measured widths of every row
      * @return the layout
@@ -307,21 +347,17 @@ public record TabListLayout(int rowCount, boolean showsHeads, int nameWidth, int
         final int room = input.screenHeight() - listTop - (input.footerHeight() > 0 ? input.footerHeight() + 1 : 0) - (hasHeaderRow ? ROW_HEIGHT : 0);
         final int mostRows = Math.max(Math.min(room / ROW_HEIGHT, MAX_ROWS), 1);
 
+        final int playerCount = input.rows().size();
         // Keep the first player where the list stays full: scrolling stops at the bottom, and a list that got shorter moves back up.
-        final int firstPlayer = Math.max(0, Math.min(input.firstPlayer(), Math.max(0, input.rows().size() - mostRows)));
-        // When not all fit, "+N more" takes the last row, and N counts only the players below it.
-        final int players = input.rows().size() - firstPlayer;
-        final int rowCount = Math.min(players, mostRows);
-        final int shownPlayers = players > mostRows ? rowCount - 1 : rowCount;
-        final int morePlayers = players - shownPlayers;
+        final int firstPlayer = Math.max(0, Math.min(input.firstPlayer(), Math.max(0, playerCount - mostRows)));
+        final int rowCount = Math.min(playerCount, mostRows);
 
         // Position: centred like vanilla's list, below the server's header; the header row, if any, comes first.
         final int left = (input.screenWidth() - slot.width()) / 2;
         final int headerRowTop = hasHeaderRow ? listTop : -1;
         final int top = hasHeaderRow ? listTop + ROW_HEIGHT : listTop;
 
-        return new TabListLayout(rowCount, input.showHeads(), slot.nameWidth, slot.objectiveWidth, slot.statWidths, left, top, headerRowTop, hasObjectiveHeader, firstPlayer, shownPlayers,
-                morePlayers);
+        return new TabListLayout(rowCount, input.showHeads(), slot.nameWidth, slot.objectiveWidth, slot.statWidths, left, top, headerRowTop, hasObjectiveHeader, firstPlayer, playerCount);
     }
 
     /** A slot's width from its parts: head, name, objective, {@link #STAT_GAP} and width of each stat column, ping. {@link Slot} and the record both sum through here, so they cannot differ. */

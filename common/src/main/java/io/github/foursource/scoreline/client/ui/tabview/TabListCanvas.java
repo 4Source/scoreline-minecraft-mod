@@ -64,6 +64,15 @@ public interface TabListCanvas<T> {
     void drawHead(UUID player, int x, int y);
 
     /**
+     * Draws an item's icon, 8 × 8 pixels.
+     *
+     * @param itemId the item's ID, for example {@code minecraft:diamond_ore}
+     * @param x the icon's left edge
+     * @param y the icon's top edge
+     */
+    void drawItem(String itemId, int x, int y);
+
+    /**
      * Clips everything drawn until {@link #disableScissor()} to a rectangle.
      *
      * @param left the left edge, inclusive

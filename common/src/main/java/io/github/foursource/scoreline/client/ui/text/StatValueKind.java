@@ -6,6 +6,10 @@ package io.github.foursource.scoreline.client.ui.text;
 public enum StatValueKind {
     /** A number of times something happened, for example deaths. */
     COUNT,
+    /** A distance in centimeters, for example walked. */
+    DISTANCE,
+    /** An amount in tenths, for example damage dealt. */
+    TENTHS,
     /** A duration in ticks, for example play time. */
     TIME;
 }

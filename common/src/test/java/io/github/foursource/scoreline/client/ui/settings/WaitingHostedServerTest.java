@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.function.Function;
@@ -68,7 +69,7 @@ public class WaitingHostedServerTest {
     void t430_changeThatRunsGivesNoLog() {
         WaitingHostedServer hosted = hosted(WaitingHostedServerTest::runAtOnce, 5000);
 
-        hosted.set(ServerSettings.REFRESH_INTERVAL, 2000);
+        hosted.set(Map.of(ServerSettings.REFRESH_INTERVAL, 2000));
 
         assertEquals(1, submits, "submits");
         assertEquals(2000, hosted.get(ServerSettings.REFRESH_INTERVAL));
@@ -77,14 +78,14 @@ public class WaitingHostedServerTest {
     }
 
     /**
-     * Bug: a timeout that throws into YACL's save, passes silently, waits a fixed time instead of timeoutMillis, or a change made on the caller's thread instead of handed to submit
+     * Bug: a timeout that throws into the screen's Save, passes silently, waits a fixed time instead of timeoutMillis, or a change made on the caller's thread instead of handed to submit
      */
     @Test
     void t431_timeoutWarnsOnce() {
         WaitingHostedServer hosted = hosted(task -> new CompletableFuture<Void>(), 0);
 
         // A fixed wait of seconds instead of timeoutMillis fails here instead of only making the test slow
-        assertTimeoutPreemptively(Duration.ofSeconds(1), () -> hosted.set(ServerSettings.REFRESH_INTERVAL, 2000));
+        assertTimeoutPreemptively(Duration.ofSeconds(1), () -> hosted.set(Map.of(ServerSettings.REFRESH_INTERVAL, 2000)));
 
         assertEquals(1000, hosted.get(ServerSettings.REFRESH_INTERVAL), "the change was only handed to submit, which never runs it");
         assertEquals(1, warnings.size(), "expected one warning, got " + warnings);
@@ -98,7 +99,7 @@ public class WaitingHostedServerTest {
     void t432_failedTaskLogsItsException() {
         IllegalStateException failure = new IllegalStateException("task failed");
 
-        hosted(task -> CompletableFuture.failedFuture(failure), 5000).set(ServerSettings.REFRESH_INTERVAL, 2000);
+        hosted(task -> CompletableFuture.failedFuture(failure), 5000).set(Map.of(ServerSettings.REFRESH_INTERVAL, 2000));
 
         assertEquals(1, errors.size(), "expected one error, got " + errors);
         assertSame(failure, errors.get(0));
@@ -112,14 +113,14 @@ public class WaitingHostedServerTest {
     void t433_interruptIsKept() {
         Thread.currentThread().interrupt();
 
-        hosted(task -> new CompletableFuture<Void>(), 5000).set(ServerSettings.REFRESH_INTERVAL, 2000);
+        hosted(task -> new CompletableFuture<Void>(), 5000).set(Map.of(ServerSettings.REFRESH_INTERVAL, 2000));
 
         assertTrue(Thread.currentThread().isInterrupted(), "interrupt flag");
         assertEquals(List.of(), errors);
     }
 
     /**
-     * Bug: a change that a stopped server runs on the caller's thread throws into YACL's save
+     * Bug: a change that a stopped server runs on the caller's thread throws into the screen's Save
      */
     @Test
     void t445_changeRunOnCallerThreadThatThrowsIsLogged() {
@@ -128,7 +129,7 @@ public class WaitingHostedServerTest {
             throw failure;
         }, ServerSettings.REFRESH_INTERVAL);
 
-        hosted(WaitingHostedServerTest::runAtOnce, 5000).set(ServerSettings.REFRESH_INTERVAL, 2000);
+        hosted(WaitingHostedServerTest::runAtOnce, 5000).set(Map.of(ServerSettings.REFRESH_INTERVAL, 2000));
 
         assertEquals(1, errors.size(), "expected one error, got " + errors);
         assertSame(failure, errors.get(0));

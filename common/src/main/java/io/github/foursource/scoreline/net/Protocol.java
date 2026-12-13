@@ -23,10 +23,4 @@ public final class Protocol {
 
     /** Most characters one stat ID may have; bounds what a client can make the server decode. */
     public static final int MAX_STAT_ID_LENGTH = 256;
-
-    /** Vanilla's stat name for play time, in ticks (20 per second). */
-    public static final String PLAY_TIME = "minecraft.custom:minecraft.play_time";
-
-    /** Vanilla's stat name for the number of deaths. */
-    public static final String DEATHS = "minecraft.custom:minecraft.deaths";
 }

@@ -66,8 +66,8 @@ public final class GoldenWriter {
 
         // Fixed example data, not the setting's default: a released golden file never changes, even if the default does
         generate(new HelloPayload(Protocol.VERSION, 2000), HelloPayload.STREAM_CODEC, outFolder);
-        generate(new StatsRequestPayload(Arrays.asList(Protocol.PLAY_TIME, Protocol.DEATHS)), StatsRequestPayload.STREAM_CODEC, outFolder);
-        generate(new StatsResponsePayload(Arrays.asList(Protocol.PLAY_TIME, Protocol.DEATHS),
+        generate(new StatsRequestPayload(Arrays.asList("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths")), StatsRequestPayload.STREAM_CODEC, outFolder);
+        generate(new StatsResponsePayload(Arrays.asList("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths"),
                 Arrays.asList(new PlayerStats(new UUID(0xA123456789ABCDEFL, 0xAEDCBA9876543210L), Arrays.asList(72_000L, 3L)),
                         new PlayerStats(new UUID(0xB123456789ABCDEFL, 0xBEDCBA9876543210L), Arrays.asList(4_000_000_000L, 0L)))),
                 StatsResponsePayload.STREAM_CODEC, outFolder);

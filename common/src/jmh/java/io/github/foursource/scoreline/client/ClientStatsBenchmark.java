@@ -31,7 +31,7 @@ public class ClientStatsBenchmark {
 
     @Setup
     public void setUp() {
-        typical = table(List.of(Protocol.PLAY_TIME, Protocol.DEATHS));
+        typical = table(List.of("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths"));
 
         List<String> manyIds = new ArrayList<>(Protocol.MAX_STAT_IDS);
         for (int i = 0; i < Protocol.MAX_STAT_IDS; i++) {
@@ -66,7 +66,7 @@ public class ClientStatsBenchmark {
     // B-09: a copy or a boxed value per lookup beyond the OptionalLong, for example the player's map copied or the values streamed
     @Benchmark
     public OptionalLong b09_valueTypical() {
-        return typical.value(player, Protocol.DEATHS);
+        return typical.value(player, "minecraft.custom:minecraft.deaths");
     }
 
     // B-10: a lookup that scans the player's stats or the table, so its cost grows with players × stats

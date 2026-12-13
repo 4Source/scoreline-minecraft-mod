@@ -14,11 +14,11 @@ Players without Scoreline can still join a server that has it, and players with 
 
 ### For players
 
-For the settings screen, also install [YACL (Yet Another Config Lib)](https://docs.isxander.dev/yet-another-config-lib). It is optional: without it Scoreline works the same, and its settings are changed in its [config file](config-files.md). A server never needs YACL.
+Put the jar into your game's `mods` folder; Scoreline needs no other mod. Its [settings screen](players/configuration.md#the-settings-screen) opens from the mod list, and there you [choose the columns](features/choosing-columns.md) of your TAB list.
 
 ### For server admins
 
-Put the jar into the server's `mods` folder and restart the server. It works without any setup: the server answers the stat requests of players who have Scoreline. To tune it for your server, see the [server configuration](admins/configuration.md).
+Put the jar into the server's `mods` folder and restart the server. It works without any setup: the server answers the stat requests of players who have Scoreline. Each of them chooses their own columns, so they can see any statistic of every online player. To tune it for your server, see the [server configuration](admins/configuration.md).
 
 ## Update check
 

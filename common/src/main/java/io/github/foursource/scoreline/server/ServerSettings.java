@@ -72,17 +72,31 @@ public class ServerSettings {
      * @throws IllegalArgumentException if {@code setting} is not one of {@link #ALL}
      */
     public <T> void set(Setting<T> setting, T value) {
-        T previous = store.get(setting);
-        if (store.set(setting, value)) {
-            if (store.save()) {
-                for (Runnable listener : listeners.getOrDefault(setting, Set.of())) {
-                    listener.run();
-                }
+        boolean changed = store.apply(setting, value);
+        if (changed) {
+            for (Runnable listener : listeners.getOrDefault(setting, Set.of())) {
+                listener.run();
             }
-            else {
-                // Not written, so not applied: the screen shows the old value again
-                store.set(setting, previous);
+        }
+    }
+
+    /**
+     * Changes several settings and saves the file once, all or nothing, then runs each listener of a changed setting once, also when it listens to several of them. Runs none when nothing changed or
+     * the save failed; then every old value stays and the store's warning names the file.
+     *
+     * @param changes each setting with its new value, which must be of the setting's type
+     * @throws IllegalArgumentException if a setting is not one of {@link #ALL}; then nothing is stored
+     */
+    public void set(Map<Setting<?>, Object> changes) {
+        Set<Setting<?>> changed = store.apply(changes);
+        Set<Runnable> settingsListener = new LinkedHashSet<>();
+        for (Setting<?> setting : ALL.settings()) {
+            if (changed.contains(setting)) {
+                settingsListener.addAll(listeners.getOrDefault(setting, Set.of()));
             }
+        }
+        for (Runnable listener : settingsListener) {
+            listener.run();
         }
     }
 

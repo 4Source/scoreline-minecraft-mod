@@ -16,6 +16,7 @@ import io.github.foursource.scoreline.settings.Setting;
 import io.github.foursource.scoreline.settings.Setting.BooleanSetting;
 import io.github.foursource.scoreline.settings.Setting.EnumSetting;
 import io.github.foursource.scoreline.settings.Setting.IntegerSetting;
+import io.github.foursource.scoreline.settings.Setting.UniqueStatListSetting;
 import io.github.foursource.scoreline.settings.SettingList;
 
 /**
@@ -61,6 +62,13 @@ public final class ConfigurationReference {
             defaultValue = defaultChoice(choices, translate);
             allowedValues = allowedChoices(choices, translate);
         }
+        case UniqueStatListSetting stats -> {
+            // As the file writes it, so the reader can copy it
+            defaultValue = "`" + stats.write(stats.defaultValue()) + "`";
+            // The example is the default's first stat, so it is always a valid ID
+            String example = stats.defaultValue().stream().filter(id -> !id.isEmpty()).findFirst().map(id -> " such as `" + id + "`").orElse("");
+            allowedValues = "a list of " + stats.maxEntries() + " stat IDs" + example + ", each at most once; an empty ID leaves its column empty";
+        }
         }
         return "\n| Name | Key | Default | Allowed values | Since |\n| --- | --- | --- | --- | --- |\n| " + text(translate, setting.nameKey()) + " | `" + setting.key() + "` | " + defaultValue + " | "
                 + allowedValues + " | " + setting.since() + " |\n\n";
@@ -74,7 +82,8 @@ public final class ConfigurationReference {
      * @param translate gives the text of a translation key, or {@code null} if there is none
      * @return the updated page; equal to {@code page} when it was up to date
      * @throws IllegalArgumentException listing every problem of the page: a setting without a block, a block for no setting of {@code settings}, a second block for a setting, an opening line inside a
-     * block, a block not closed, a closing line without an opening one, blocks out of definition order, a missing text
+     * block, a block not closed, a closing line without an opening one, blocks out of definition order, a missing text, a block whose nearest heading above lacks the id {@code { #<key> }} the
+     * settings screen links to
      */
     public static String update(String page, SettingList settings, Function<String, String> translate) {
         Map<String, Setting<?>> byKey = new HashMap<>();
@@ -88,6 +97,10 @@ public final class ConfigurationReference {
         List<String> pageOrder = new ArrayList<>();
         // The line of the open block's opening line; 0 while no block is open
         int openLine = 0;
+        // The nearest heading above, which the settings screen links to by the setting's key; null before the first
+        String heading = null;
+        // Inside a fenced code block, where a line starting with # is a comment, such as one of the settings file, not a heading
+        boolean isInFence = false;
 
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i];
@@ -99,6 +112,12 @@ public final class ConfigurationReference {
                 continue;
             }
             String facts = "";
+            if (line.startsWith("```") || line.startsWith("~~~")) {
+                isInFence = !isInFence;
+            }
+            else if (!isInFence && line.startsWith("#")) {
+                heading = line;
+            }
             if (isOpening) {
                 if (openLine > 0) {
                     problems.add("line " + number + ": a block opens inside the block of line " + openLine);
@@ -120,6 +139,10 @@ public final class ConfigurationReference {
                         else {
                             lineByKey.put(key, number);
                             pageOrder.add(key);
+                            String id = "{ #" + key + " }";
+                            if (heading == null || !heading.endsWith(id)) {
+                                problems.add("line " + number + ": the heading above the block of `" + key + "` lacks " + id + ", which the settings screen links to");
+                            }
                             try {
                                 facts = renderFacts(byKey.get(key), translate);
                             }

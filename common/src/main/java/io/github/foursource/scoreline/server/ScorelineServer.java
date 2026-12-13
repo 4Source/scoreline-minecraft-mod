@@ -3,7 +3,6 @@ package io.github.foursource.scoreline.server;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import io.github.foursource.scoreline.ScorelineCommon;
 import io.github.foursource.scoreline.net.Protocol;
@@ -11,6 +10,7 @@ import io.github.foursource.scoreline.net.RequestGate;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+import io.github.foursource.scoreline.settings.Setting.UniqueStatListSetting;
 import net.minecraft.stats.Stat;
 import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 
@@ -46,8 +46,8 @@ public class ScorelineServer<P> {
      * @param settings the server's settings, already loaded
      */
     public ScorelineServer(GameServer<P> server, ServerSettings settings) {
-        this.requestGate = new RequestGate(Set.of(Protocol.PLAY_TIME, Protocol.DEATHS), settings.get(ServerSettings.BUDGET_CAPACITY), settings.get(ServerSettings.REFRESH_INTERVAL),
-                BUDGET_HEADROOM_PERCENT, MIN_HEADROOM_MILLIS);
+        this.requestGate = new RequestGate(id -> statOf(id).isPresent(), settings.get(ServerSettings.BUDGET_CAPACITY), settings.get(ServerSettings.REFRESH_INTERVAL), BUDGET_HEADROOM_PERCENT,
+                MIN_HEADROOM_MILLIS);
         this.server = server;
         this.settings = settings;
     }
@@ -120,8 +120,11 @@ public class ScorelineServer<P> {
         // Every online player, the requester included, so the response is never without rows
         List<P> online = server.getOnlinePlayers();
 
-        // The gate only lets known IDs through, so byName always finds them, and every stat ID is a Stat
-        List<Stat<?>> stats = statIds.stream().<Stat<?>>map(id -> (Stat<?>) ObjectiveCriteria.byName(id).orElseThrow()).toList();
+        // Looked up once per request, not per player. The gate only lets known IDs through, so each is found
+        List<Stat<?>> stats = new ArrayList<>(statIds.size());
+        for (String id : statIds) {
+            stats.add(statOf(id).orElseThrow());
+        }
 
         List<PlayerStats> playerStats = new ArrayList<>(online.size());
         for (P player : online) {
@@ -158,5 +161,21 @@ public class ScorelineServer<P> {
      */
     public void onBudgetCapacityChanged() {
         requestGate.setCapacity(settings.get(ServerSettings.BUDGET_CAPACITY));
+    }
+
+    /**
+     * Looks a stat up by its ID, as the game names it.
+     *
+     * @param id an ID from a request
+     * @return the stat, or empty for a malformed ID, an unknown one, a criterion that is no stat, or an alias whose name differs from {@code id}
+     */
+    private static Optional<Stat<?>> statOf(String id) {
+        if (UniqueStatListSetting.isValidStatId(id)) {
+            Optional<ObjectiveCriteria> criterion = ObjectiveCriteria.byName(id);
+            if (criterion.isPresent() && criterion.get() instanceof Stat<?> stat && stat.getName().equals(id)) {
+                return Optional.of(stat);
+            }
+        }
+        return Optional.empty();
     }
 }

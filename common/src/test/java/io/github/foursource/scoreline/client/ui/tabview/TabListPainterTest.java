@@ -25,7 +25,7 @@ public class TabListPainterTest {
     private static final int SCREEN_WIDTH = 427;
 
     /** The painter's texts: a wrong key draws the bare key instead of these formats. */
-    private static final FakeTexts TEXTS = new FakeTexts().withFormat(TabListPainter.HEALTH_KEY, "health %s").withFormat(TabListPainter.MORE_PLAYERS_KEY, "+%s");
+    private static final FakeTexts TEXTS = new FakeTexts().withFormat(TabListPainter.HEALTH_KEY, "health %s");
 
     // The calls the recording canvas keeps, one record per canvas method, so a test compares whole calls
 
@@ -38,6 +38,8 @@ public class TabListPainterTest {
     record Sprite(ListSprite sprite, int x, int y, int width, int height) {}
 
     record Head(UUID player, int x, int y) {}
+
+    record Item(String itemId, int x, int y) {}
 
     record Scissor(int left, int top, int right, int bottom) {}
 
@@ -73,6 +75,11 @@ public class TabListPainterTest {
         }
 
         @Override
+        public void drawItem(String itemId, int x, int y) {
+            calls.add(new Item(itemId, x, y));
+        }
+
+        @Override
         public void enableScissor(int left, int top, int right, int bottom) {
             calls.add(new Scissor(left, top, right, bottom));
         }
@@ -94,11 +101,11 @@ public class TabListPainterTest {
         int top = 20;
         int headerRowTop = 11;
         boolean hasObjectiveHeader = false;
-        int shownPlayers = 1;
-        int morePlayers = 0;
+        int firstPlayer = 0;
+        int playerCount = 1;
 
         TabListLayout build() {
-            return new TabListLayout(rowCount, showsHeads, nameWidth, objectiveWidth, statWidths, left, top, headerRowTop, hasObjectiveHeader, 0, shownPlayers, morePlayers);
+            return new TabListLayout(rowCount, showsHeads, nameWidth, objectiveWidth, statWidths, left, top, headerRowTop, hasObjectiveHeader, firstPlayer, playerCount);
         }
     }
 
@@ -109,6 +116,8 @@ public class TabListPainterTest {
         long nowMillis = 0;
         List<FrameRow<String>> rows = List.of(row(false, text("alex"), ObjectiveCell.empty()));
         List<MeasuredText<String>> headers = List.of(text("Play Time"), text("Deaths"));
+        /** One per header: the item ID of its icon, or {@code ""} without one. */
+        List<String> headerIcons = List.of("", "");
         MeasuredText<String> objectiveHeader = null;
         List<MeasuredText<String>> serverHeader = List.of();
         List<MeasuredText<String>> serverFooter = List.of();
@@ -116,7 +125,8 @@ public class TabListPainterTest {
 
         List<Object> paint() {
             RecordingCanvas canvas = new RecordingCanvas();
-            TabListPainter.paint(new TabListFrame<>(SCREEN_WIDTH, layout, new TextScroll(maxOverflow, nowMillis), rows, headers, objectiveHeader, serverHeader, serverFooter), colors, TEXTS, canvas);
+            TabListPainter.paint(new TabListFrame<>(SCREEN_WIDTH, layout, new TextScroll(maxOverflow, nowMillis), rows, headers, headerIcons, objectiveHeader, serverHeader, serverFooter), colors,
+                    TEXTS, canvas);
             return canvas.calls;
         }
     }
@@ -417,35 +427,6 @@ public class TabListPainterTest {
     }
 
     /**
-     * Bug: "+N more" missing, made from another key, drawn over a player, or drawn when everyone fits
-     */
-    @Test
-    void t330_morePlayersRow() {
-        Frame frame = new Frame();
-        Layout full = new Layout();
-        full.rowCount = 20;
-        full.shownPlayers = 19;
-        full.morePlayers = 2;
-        frame.layout = full.build();
-        frame.rows = manyRows(21);
-        TabListLayout layout = frame.layout;
-        int y = layout.rowTop(19);
-        List<Head> heads = new ArrayList<>();
-        for (int r = 0; r < 19; r++) {
-            heads.add(new Head(A, 100, layout.rowTop(r)));
-        }
-
-        List<Object> calls = frame.paint();
-
-        assertAll(() -> assertEquals(List.of(new Fill(100, y, 100 + layout.slotWidth(), y + 8, ROW_BACKGROUND), new Text("+2", 100 + (layout.slotWidth() - 2) / 2, y, GREY)),
-                calls.subList(calls.size() - 2, calls.size()), "+2 in the last row"), () -> assertEquals(heads, callsOf(calls, Head.class), "19 players above it"));
-
-        List<Object> everyoneFits = new Frame().paint();
-        assertAll(() -> assertTrue(callsOf(everyoneFits, Text.class).stream().noneMatch(t -> t.text().startsWith("+")), "no +N"),
-                () -> assertEquals(1, callsOf(everyoneFits, Fill.class).stream().filter(f -> f.color() == ROW_BACKGROUND).count(), "one row background"));
-    }
-
-    /**
      * Bug: spectators not faded, the player's text-background setting ignored, or vanilla's row colour changed
      */
     @Test
@@ -471,7 +452,7 @@ public class TabListPainterTest {
         Layout empty = new Layout();
         // As compute gives it for no players, a one-line header and stat columns
         empty.rowCount = 0;
-        empty.shownPlayers = 0;
+        empty.playerCount = 0;
         empty.headerRowTop = 20;
         empty.top = 29;
         frame.layout = empty.build();
@@ -485,27 +466,6 @@ public class TabListPainterTest {
 
         assertEquals(List.of(new Fill(left, 9, right, 10 + 9, LIST_BACKGROUND), new Text("h".repeat(20), 427 / 2 - 10, 10, WHITE), new Fill(left, footerTop - 1, right, footerTop + 9, LIST_BACKGROUND),
                 new Text("f".repeat(20), 427 / 2 - 10, footerTop, WHITE)), frame.paint());
-    }
-
-    /**
-     * Bug: "+N more" hidden when not even one player fits
-     */
-    @Test
-    void t333_morePlayersWhenNoneFits() {
-        Frame frame = new Frame();
-        Layout none = new Layout();
-        none.shownPlayers = 0;
-        none.morePlayers = 30;
-        frame.layout = none.build();
-        frame.rows = manyRows(30);
-        TabListLayout layout = frame.layout;
-        int slot = layout.slotWidth();
-
-        List<Object> calls = frame.paint();
-
-        assertAll(() -> assertEquals(new Fill(backgroundLeft(slot), 10, backgroundRight(slot), 20 + 9, LIST_BACKGROUND), calls.getFirst(), "list background"),
-                () -> assertTrue(calls.contains(new Text("+30", 100 + (slot - 3) / 2, layout.rowTop(0), GREY)), "+30 in the first row"),
-                () -> assertEquals(List.of(), callsOf(calls, Head.class), "no player"));
     }
 
     /** A frame with an objective heading {@code width} px wide, whose layout shows it when {@code hasObjectiveHeader}, with the given stat columns. */
@@ -559,5 +519,94 @@ public class TabListPainterTest {
 
         assertAll(() -> assertTrue(moving.paint().contains(new Text("o".repeat(50), left + 1 - TextScroll.PIXELS_PER_SECOND, 11, GREY)), "moving left"),
                 () -> assertTrue(atEnd.paint().contains(new Text("o".repeat(50), left + 1 - 30, 11, GREY)), "at its end"));
+    }
+
+    /**
+     * Bug: icon drawn over the text, or on a header without one
+     */
+    @Test
+    void t501_headerIconBeforeItsText() {
+        Frame frame = new Frame();
+        frame.headerIcons = List.of("minecraft:diamond_ore", "");
+        TabListLayout layout = frame.layout;
+        int left = layout.statLeft(0);
+
+        List<Object> calls = frame.paint();
+
+        Item icon = new Item("minecraft:diamond_ore", left, 11);
+        int iconIndex = calls.indexOf(icon);
+        int scissorIndex = calls.indexOf(new Scissor(left, 11, left + 30, 20));
+        // The icon's 9 px written out, so a wrong HEADER_ICON_WIDTH shows up here
+        assertAll(() -> assertEquals(List.of(icon), callsOf(calls, Item.class), "one icon, at the first header's left"),
+                () -> assertTrue(calls.contains(new Text("Play Time", left + 9, 11, GREY)), "the text after the icon"),
+                () -> assertTrue(calls.contains(new Text("Deaths", layout.statLeft(1), 11, GREY)), "a header without icon at its column's left"),
+                () -> assertTrue(0 <= scissorIndex && scissorIndex < iconIndex, "the icon clipped to its column"),
+                () -> assertEquals(List.of(), callsOf(calls.subList(scissorIndex + 1, iconIndex), NoScissor.class), "the column's clip still on at the icon"));
+
+        Frame withoutIcons = new Frame();
+        assertEquals(List.of(), callsOf(withoutIcons.paint(), Item.class), "no icon without one");
+    }
+
+    /**
+     * Bug: a scrolling header scrolling its text but not its icon, or the icon's width left out of the overflow
+     */
+    @Test
+    void t501_headerIconScrollsWithItsText() {
+        // 80 px of text and the 9 px icon in a 30 px column overflow by 59; at HOLD_MILLIS + 3000 the scroll has passed that
+        for (long nowMillis : new long[] { 0, TextScroll.HOLD_MILLIS + 1000, TextScroll.HOLD_MILLIS + 3000 }) {
+            int offset = (int) Math.max(0, (nowMillis - TextScroll.HOLD_MILLIS) * TextScroll.PIXELS_PER_SECOND / 1000);
+            int headerOffset = Math.min(offset, 80 + 9 - 30);
+            Frame frame = new Frame();
+            frame.maxOverflow = 100;
+            frame.nowMillis = nowMillis;
+            frame.headers = List.of(wide('h', 80), text("Deaths"));
+            frame.headerIcons = List.of("minecraft:diamond_ore", "");
+            int left = frame.layout.statLeft(0);
+
+            List<Object> calls = frame.paint();
+
+            assertAll(() -> assertTrue(calls.contains(new Item("minecraft:diamond_ore", left - headerOffset, 11)), "icon at " + nowMillis),
+                    () -> assertTrue(calls.contains(new Text("h".repeat(80), left + 9 - headerOffset, 11, GREY)), "text at " + nowMillis));
+        }
+    }
+
+    /**
+     * Bug: the bar drawn without being needed, at another place or size than the layout's, the handle under its track, or the last row kept for "+N more"
+     */
+    @Test
+    void t512_scrollBarBesideTheList() {
+        Layout scrolling = new Layout();
+        scrolling.rowCount = 20;
+        scrolling.playerCount = 50;
+        scrolling.firstPlayer = 15;
+        Frame frame = new Frame();
+        frame.layout = scrolling.build();
+        frame.rows = manyRows(50);
+        TabListLayout layout = frame.layout;
+        int barLeft = backgroundRight(layout.slotWidth()) + 1;
+        List<Head> heads = new ArrayList<>();
+        for (int r = 0; r < 20; r++) {
+            heads.add(new Head(A, 100, layout.rowTop(r)));
+        }
+
+        List<Object> calls = frame.paint();
+
+        // Sizes written out: the bar is 6 px wide, the track 20 × 9 = 180 px high, the handle 180 × 20 / 50 = 72 px, halfway down its 108 px of room
+        assertAll(
+                () -> assertEquals(List.of(new Sprite(ListSprite.SCROLLER_BACKGROUND, barLeft, 20, 6, 180), new Sprite(ListSprite.SCROLLER, barLeft, 20 + 54, 6, 72)), scrollSprites(calls),
+                        "the track, then the handle on top"),
+                () -> assertEquals(heads, callsOf(calls, Head.class), "a player in every row"),
+                () -> assertTrue(callsOf(calls, Text.class).stream().noneMatch(t -> t.text().contains("more") || t.text().startsWith("+")), "no +N more"),
+                () -> assertEquals(List.of(), scrollSprites(new Frame().paint()), "no bar when everyone fits"));
+    }
+
+    /**
+     * The scroll bar's sprites, in drawing order.
+     *
+     * @param calls every drawing call of a frame
+     * @return the track's and the handle's sprites among them
+     */
+    private static List<Sprite> scrollSprites(List<Object> calls) {
+        return callsOf(calls, Sprite.class).stream().filter(s -> s.sprite() == ListSprite.SCROLLER || s.sprite() == ListSprite.SCROLLER_BACKGROUND).toList();
     }
 }

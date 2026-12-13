@@ -19,7 +19,7 @@ import net.minecraft.resources.Identifier;
  * {@code DecoderException} for more than {@link Protocol#MAX_STAT_IDS} IDs or an ID longer than {@link Protocol#MAX_STAT_ID_LENGTH} characters; Minecraft then drops the connection, as for any
  * malformed packet.
  *
- * @param statIds the vanilla stat names the client wants, for example {@link Protocol#PLAY_TIME}
+ * @param statIds the vanilla stat names the client wants
  */
 public record StatsRequestPayload(List<String> statIds) implements CustomPacketPayload {
     /**

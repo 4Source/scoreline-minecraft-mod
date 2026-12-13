@@ -5,9 +5,13 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.Map.Entry;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
@@ -20,10 +24,10 @@ import com.google.gson.JsonParser;
 /**
  * The values of one config file, a JSON object with one entry per setting.
  * <p>
- * A bad value is corrected with a warning. A file that cannot be read keeps every setting at its default and is never written, so the admin's text survives until they fix or delete it. Keys this
- * version does not know are kept and written back, so a newer version's settings survive a downgrade.
+ * A bad value is corrected with a warning, and the file is written at load whenever it differs from the values in use, so it always shows them. A file that cannot be read keeps every setting at its
+ * default and is never written, so the admin's text survives until they fix or delete it. Keys this version does not know are kept and written back, so a newer version's settings survive a downgrade.
  * <p>
- * {@link #get} is safe from any thread; {@link #set} and {@link #save} are called on one thread per store.
+ * {@link #get} is safe from any thread; {@link #apply} is called on one thread per store.
  */
 public final class SettingStore {
     /** The config file, read by {@link #load} and written by {@link #save}. */
@@ -61,8 +65,9 @@ public final class SettingStore {
     /**
      * Loads a config file. Each setting takes its value from {@code file}, else from {@code defaultsFile}, else its own default.
      * <p>
-     * A missing file is written at once, with its parent folders. A file that cannot be read (an I/O error, malformed JSON, an empty file, or a top level that is not an object) gives one warning
-     * naming it. An existing file is never written here. Never throws for a bad file.
+     * The file is written at once, with its parent folders, when it differs from the values in use: when it is missing, lacks a key, or held a value that was corrected. A file that already holds
+     * them, in any key order, is not written, so its formatting stays. A file that cannot be read (an I/O error, malformed JSON, an empty file, or a top level that is not an object) gives one warning
+     * naming it and is never written. Never throws for a bad file.
      *
      * @param file the config file
      * @param defaultsFile the modpack's defaults for this file; only read. Missing is normal; unreadable gives one warning naming it and is skipped
@@ -94,20 +99,18 @@ public final class SettingStore {
 
         boolean isFileReadable = false;
         JsonObject unknownKeys = new JsonObject();
+        // The file as read; stays empty for a missing file, which therefore always differs from what the store writes
+        JsonObject configs = new JsonObject();
         // notExists, not !exists: a file whose existence cannot be checked is treated as unreadable below instead of being overwritten
         if (Files.notExists(file)) {
             isFileReadable = true;
-            SettingStore store = new SettingStore(file, settings, warn, values, unknownKeys, isFileReadable);
-            // A failed write already warned; the defaults still apply
-            store.save();
-            return store;
         }
         else {
             Consumer<String> fileWarn = message -> warn.accept(file + ": " + message);
             Optional<JsonObject> object = readObject(file, fileWarn);
             if (object.isPresent()) {
                 isFileReadable = true;
-                JsonObject configs = object.get();
+                configs = object.get();
 
                 Map<String, Setting<?>> byKey = new HashMap<>();
                 for (Setting<?> setting : settings.settings()) {
@@ -128,7 +131,13 @@ public final class SettingStore {
             }
         }
 
-        return new SettingStore(file, settings, warn, values, unknownKeys, isFileReadable);
+        SettingStore store = new SettingStore(file, settings, warn, values, unknownKeys, isFileReadable);
+        // A missing key or a corrected value makes them differ; equals ignores the key order, so a file the admin arranged differently keeps its text
+        if (isFileReadable && !configs.equals(store.toJson())) {
+            // A failed write already warned; the values still apply
+            store.save();
+        }
+        return store;
     }
 
     /**
@@ -152,6 +161,69 @@ public final class SettingStore {
     }
 
     /**
+     * Changes one setting and saves the file. Stores the nearest allowed value; if that differs from the current one, saves the file, and if the save fails, puts the old value back (the save's
+     * warning names the file).
+     *
+     * @param setting one of this store's settings
+     * @param value the new value
+     * @param <T> the setting's value type
+     * @return whether the value changed and was saved
+     * @throws IllegalArgumentException if the setting was not given to {@link #load}
+     */
+    public <T> boolean apply(Setting<T> setting, T value) {
+        T previous = get(setting);
+        if (set(setting, value)) {
+            if (save()) {
+                return true;
+            }
+            else {
+                // Not written, so not applied: the screen shows the old value again
+                set(setting, previous);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Changes several settings of this file and saves it once, all or nothing. Stores the nearest allowed value of each; when at least one changed, saves the file, and if the save fails, puts every
+     * previous value back (the save's warning names the file).
+     *
+     * @param changes each setting with its new value, which must be of the setting's type
+     * @return the settings whose value changed and was saved, in the order of {@code changes}; empty when none changed or the save failed
+     * @throws IllegalArgumentException if a setting was not given to {@link #load}; then nothing is stored
+     */
+    public Set<Setting<?>> apply(Map<Setting<?>, Object> changes) {
+        for (Setting<?> setting : changes.keySet()) {
+            if (!values.containsKey(setting)) {
+                throw new IllegalArgumentException("Unknown setting: " + setting.key());
+            }
+        }
+
+        Map<Setting<?>, Object> previous = new HashMap<>();
+        Set<Setting<?>> changed = new LinkedHashSet<>();
+        for (Entry<Setting<?>, Object> entry : changes.entrySet()) {
+            Setting<?> setting = entry.getKey();
+            Object value = entry.getValue();
+            previous.put(setting, get(setting));
+
+            if (setUnchecked(setting, value)) {
+                changed.add(setting);
+            }
+        }
+
+        if (!changed.isEmpty()) {
+            if (!save()) {
+                for (Setting<?> setting : changed) {
+                    setUnchecked(setting, previous.get(setting));
+                }
+                return Set.of();
+            }
+        }
+
+        return Collections.unmodifiableSet(changed);
+    }
+
+    /**
      * Stores the allowed value nearest to {@code value}, in memory only; {@link #save} writes it.
      *
      * @param setting one of the settings given to {@link #load}
@@ -160,14 +232,45 @@ public final class SettingStore {
      * @return whether the stored value changed
      * @throws IllegalArgumentException if the setting was not given to {@link #load}
      */
-    public <T> boolean set(Setting<T> setting, T value) {
+    private <T> boolean set(Setting<T> setting, T value) {
         // Checked first, so an unknown setting is not added beside the file's settings
         if (!values.containsKey(setting)) {
-            throw new IllegalArgumentException("Unknown setting");
+            throw new IllegalArgumentException("Unknown setting: " + setting.key());
         }
         T normalized = setting.normalize(value);
         Object previous = values.put(setting, normalized);
         return !normalized.equals(previous);
+    }
+
+    /**
+     * {@link #set} for a value whose type the map of {@link #apply(Map)} cannot express.
+     *
+     * @param setting one of this store's settings
+     * @param value the new value, of the setting's type
+     * @param <T> the setting's value type
+     * @return whether the stored value changed
+     */
+    @SuppressWarnings("unchecked")
+    private <T> boolean setUnchecked(Setting<T> setting, Object value) {
+        // Safe: callers pass each setting a value of its own type
+        return set(setting, (T) value);
+    }
+
+    /**
+     * The file's content as {@link #save} writes it.
+     *
+     * @return the known settings with their current values in definition order, then the unknown keys in the order read
+     */
+    private JsonObject toJson() {
+        // JsonObject keeps insertion order: the known settings first, then the unknown keys
+        JsonObject json = new JsonObject();
+        for (Setting<?> setting : settings.settings()) {
+            json.add(setting.key(), writeValue(setting));
+        }
+        for (Map.Entry<String, JsonElement> entry : unknownKeys.entrySet()) {
+            json.add(entry.getKey(), entry.getValue());
+        }
+        return json;
     }
 
     /**
@@ -178,20 +281,13 @@ public final class SettingStore {
      *
      * @return whether the file was written; {@code false}, with a warning, after an I/O error or after a load that could not read the file
      */
-    public boolean save() {
+    private boolean save() {
         if (!isFileReadable) {
             warn.accept("File " + file + " is not readable and therefore can not be written");
             return false;
         }
 
-        // JsonObject keeps insertion order: the known settings first, then the unknown keys
-        JsonObject json = new JsonObject();
-        for (Setting<?> setting : settings.settings()) {
-            json.add(setting.key(), writeValue(setting));
-        }
-        for (Map.Entry<String, JsonElement> entry : unknownKeys.entrySet()) {
-            json.add(entry.getKey(), entry.getValue());
-        }
+        JsonObject json = toJson();
         try {
             Files.createDirectories(file.getParent());
             // In the same folder, so the move stays on one file system and can be atomic

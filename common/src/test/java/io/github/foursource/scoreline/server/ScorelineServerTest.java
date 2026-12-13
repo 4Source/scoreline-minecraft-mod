@@ -1,7 +1,5 @@
 package io.github.foursource.scoreline.server;
 
-import static io.github.foursource.scoreline.net.Protocol.DEATHS;
-import static io.github.foursource.scoreline.net.Protocol.PLAY_TIME;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -33,6 +31,8 @@ import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.stats.Stat;
 import net.minecraft.stats.Stats;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 
 public class ScorelineServerTest {
     private static final int CAP = ServerSettings.BUDGET_CAPACITY.defaultValue();
@@ -45,8 +45,21 @@ public class ScorelineServerTest {
 
     private static final String UNKNOWN = "x:unknown";
 
+    /** A block stat, which the server answered only from v0.5 on. */
+    private static final String STONE_MINED = "minecraft.mined:minecraft.stone";
+
+    private static final String DEATHS = "minecraft.custom:minecraft.deaths";
+    private static final String PLAY_TIME = "minecraft.custom:minecraft.play_time";
+
+    /** The name of {@link #notAStat}: the form of a stat ID, though no stat type has it. */
+    private static final String NOT_A_STAT = "scoreline.test:not.a_stat";
+
     private static Stat<?> playTime;
     private static Stat<?> deaths;
+    private static Stat<?> stoneMined;
+
+    /** A criterion that is not a {@link Stat}, with a name of the stat form, as a mod could create one; it puts itself into vanilla's criteria cache. */
+    private static ObjectiveCriteria notAStat;
 
     @TempDir
     Path dir;
@@ -71,6 +84,9 @@ public class ScorelineServerTest {
         Bootstrap.bootStrap();
         playTime = Stats.CUSTOM.get(Stats.PLAY_TIME);
         deaths = Stats.CUSTOM.get(Stats.DEATHS);
+        stoneMined = Stats.BLOCK_MINED.get(Blocks.STONE);
+        // ObjectiveCriteria's constructor is protected, so the test makes a subclass of its own, as a mod would
+        notAStat = new ObjectiveCriteria(NOT_A_STAT) {};
     }
 
     @BeforeEach
@@ -474,5 +490,41 @@ public class ScorelineServerTest {
         settings.set(ServerSettings.REFRESH_INTERVAL, 50);
 
         assertEquals(List.of(true), answered);
+    }
+
+    /**
+     * Bug: the server still answering only play time and deaths, so a chosen column stays "–"
+     */
+    @Test
+    void t558_answersABlockStat() {
+        FakePlayer miner = new FakePlayer(A_ID, new HashSet<>(Set.of(HelloPayload.TYPE, StatsResponsePayload.TYPE)), Map.of(stoneMined, 64, deaths, 3));
+        game.online.clear();
+        game.online.add(miner);
+        server.onJoin(miner);
+
+        Optional<StatsResponsePayload> answer = server.onStatsRequest(miner, List.of(STONE_MINED, DEATHS), 0);
+
+        assertEquals(Optional.of(response(List.of(STONE_MINED, DEATHS), new PlayerStats(A_ID, List.of(64L, 3L)))), answer);
+    }
+
+    /**
+     * Bug: an ID that Identifier rejects reaching byName, whose exception drops the requester's connection; an alias answered under a second ID; a criterion that is not a Stat cast and throwing; an
+     * unknown ID or a scoreboard criterion answered
+     */
+    @Test
+    void t559_answersOnlyKnownStatsByTheirOwnName() {
+        joinA();
+        // Checked here, so the case cannot pass because the criterion was never created
+        assertEquals(Optional.of(notAStat), ObjectiveCriteria.byName(NOT_A_STAT));
+        List<String> requested = List.of("minecraft.custom:Minecraft.jump", // upper case: Identifier throws
+                "minecraft.custom:minecraft.no_such_stat", // valid form, no such stat
+                "custom:minecraft.jump", // an alias byName resolves to the jump stat
+                NOT_A_STAT, // a criterion that is not a stat
+                "dummy", // a scoreboard criterion
+                DEATHS);
+
+        Optional<StatsResponsePayload> answer = server.onStatsRequest(a, requested, 0);
+
+        assertEquals(Optional.of(response(List.of(DEATHS), new PlayerStats(A_ID, List.of(3L)))), answer);
     }
 }

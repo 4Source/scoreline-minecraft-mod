@@ -14,7 +14,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -99,7 +102,7 @@ public class SettingStoreTest {
     }
 
     /**
-     * Bug: values read but the defaults returned
+     * Bug: values read but the defaults returned; a flag read as false whatever the file says
      */
     @Test
     void t352_valuesRead() throws IOException {
@@ -107,6 +110,8 @@ public class SettingStoreTest {
 
         assertFalse(store.get(B));
         assertEquals(7, store.get(I));
+
+        assertTrue(load("{\"flag\": true}", B).get(B), "true read as true");
         assertEquals(List.of(), warnings);
     }
 
@@ -164,17 +169,15 @@ public class SettingStoreTest {
     }
 
     /**
-     * Bug: a missing key warned about, or {@code load} rewriting the file
+     * Bug: a missing key warned about, or left out of the file
      */
     @Test
-    void t356_missingKeyKeepsDefaultSilently() throws IOException {
-        String json = "{\"interval\": 5}";
-
-        SettingStore store = load(json, B, I);
+    void t356_missingKeyWrittenSilently() throws IOException {
+        SettingStore store = load("{\"interval\": 5}", B, I);
 
         assertTrue(store.get(B));
         assertEquals(List.of(), warnings);
-        assertEquals(json, Files.readString(file()));
+        assertEquals(JsonParser.parseString("{\"flag\": true, \"interval\": 5}"), readFile(file()));
     }
 
     /**
@@ -191,9 +194,8 @@ public class SettingStoreTest {
         assertEquals(1, warnings.size());
         assertTrue(warnings.getFirst().startsWith(file().toString()), "the warning names the file: " + warnings.getFirst());
 
-        store.set(I, 9);
-
-        assertFalse(store.save());
+        assertFalse(store.apply(I, 9));
+        assertEquals(2, store.get(I), "the change not applied");
         assertEquals(2, warnings.size());
         assertArrayEquals(bytes, Files.readAllBytes(file()));
     }
@@ -220,9 +222,7 @@ public class SettingStoreTest {
     void t358_unknownKeysKept() throws IOException {
         SettingStore store = load("{\"interval\": 9, \"future\": {\"a\": 1}, \"flag\": false}", B, I);
 
-        store.set(I, 10);
-
-        assertTrue(store.save());
+        assertTrue(store.apply(I, 10));
         JsonObject saved = readFile(file());
         // The known settings in definition order, then the unknown keys
         assertEquals(List.of("flag", "interval", "future"), List.copyOf(saved.keySet()));
@@ -232,54 +232,23 @@ public class SettingStoreTest {
     }
 
     /**
-     * Bug: {@code set} storing the raw value, or reporting a change that did not happen
+     * Bug: {@code apply} storing the raw value, or reporting a change that did not happen; a flag stored as false whatever was applied
      */
     @Test
-    void t359_setNormalizesAndReportsChange() throws IOException {
-        SettingStore store = load("{}", I);
+    void t359_applyNormalizesAndReportsChange() throws IOException {
+        SettingStore store = load("{\"flag\": false}", B, I);
 
-        assertTrue(store.set(I, 99));
+        assertTrue(store.apply(I, 99));
         assertEquals(60, store.get(I));
 
-        assertFalse(store.set(I, 60));
+        assertFalse(store.apply(I, 60));
+
+        assertTrue(store.apply(B, true));
+        assertTrue(store.get(B), "true stored as true");
     }
 
     /**
-     * Bug: {@code set} writing the file, so the screen's setters each write once
-     */
-    @Test
-    void t360_setDoesNotWrite() throws IOException {
-        SettingStore store = SettingStore.load(file(), defaultsFile(), list(B), warnings::add);
-
-        store.set(B, false);
-        assertFalse(store.get(B));
-        store.set(B, true);
-        assertTrue(store.get(B));
-        store.set(B, false);
-
-        assertTrue(SettingStore.load(file(), defaultsFile(), list(B), warnings::add).get(B));
-    }
-
-    /**
-     * Bug: an exception escaping {@code save}, or the value reverted
-     */
-    @Test
-    void t361_failedSaveKeepsValue() throws IOException {
-        // Loaded from a missing file, which is written without a warning
-        SettingStore store = SettingStore.load(file(), defaultsFile(), list(B, I), warnings::add);
-        // A folder that is not empty takes the file's place, so no move can replace it
-        Files.delete(file());
-        Files.createDirectories(file().resolve("blocker"));
-
-        store.set(I, 9);
-
-        assertFalse(store.save());
-        assertEquals(1, warnings.size());
-        assertEquals(9, store.get(I));
-    }
-
-    /**
-     * Bug: an unknown setting read as {@code null}, or stored by {@code set} beside the file's settings
+     * Bug: an unknown setting read as {@code null}, or stored by {@code apply} beside the file's settings
      */
     @Test
     void t362_unknownSettingThrows() throws IOException {
@@ -288,7 +257,7 @@ public class SettingStoreTest {
         IntegerSetting other = new IntegerSetting("other", 1, 1, 60, 1, "scoreline.unit.seconds", "v0.4");
 
         assertThrows(IllegalArgumentException.class, () -> store.get(other));
-        assertThrows(IllegalArgumentException.class, () -> store.set(other, 1));
+        assertThrows(IllegalArgumentException.class, () -> store.apply(other, 1));
     }
 
     /**
@@ -320,9 +289,9 @@ public class SettingStoreTest {
     void t393_valuesMovedToNearestStep() throws IOException {
         SettingStore store = load("{}", S);
 
-        store.set(S, 12);
+        store.apply(S, 12);
         assertEquals(10, store.get(S));
-        store.set(S, 13);
+        store.apply(S, 13);
         assertEquals(15, store.get(S));
 
         assertFileValue("7", 5, 1);
@@ -361,7 +330,7 @@ public class SettingStoreTest {
         assertEquals(new JsonPrimitive("second_one"), E.write(TestMode.SECOND_ONE));
 
         SettingStore store = load("{}", E);
-        assertTrue(store.set(E, TestMode.SECOND_ONE));
+        assertTrue(store.apply(E, TestMode.SECOND_ONE));
         assertEquals(TestMode.SECOND_ONE, store.get(E));
     }
 
@@ -429,7 +398,7 @@ public class SettingStoreTest {
         assertEquals(2, store.get(I));
         assertEquals(1, warnings.size());
         assertTrue(warnings.getFirst().contains("defaultconfigs"), "the warning names the defaults file: " + warnings.getFirst());
-        assertTrue(store.save());
+        assertTrue(store.apply(I, 3), "the config file is still written");
     }
 
     /**
@@ -441,10 +410,89 @@ public class SettingStoreTest {
         byte[] bytes = Files.readAllBytes(defaultsFile());
         SettingStore store = load("{}", I);
 
-        store.set(I, 9);
-
-        assertTrue(store.save());
+        assertTrue(store.apply(I, 9));
         assertArrayEquals(bytes, Files.readAllBytes(defaultsFile()));
         assertFalse(readFile(file()).has("other"));
+    }
+
+    /**
+     * Bug: a swap half saved when the write fails; one write per setting; a foreign setting stored beside the file's
+     */
+    @Test
+    void t562_applyWritesOnceAllOrNothing() throws IOException {
+        // Loaded from a missing file, which is written without a warning
+        SettingStore store = SettingStore.load(file(), defaultsFile(), list(B, I), warnings::add);
+        Map<Setting<?>, Object> changes = new LinkedHashMap<>();
+        changes.put(B, false);
+        changes.put(I, 9);
+
+        assertEquals(Set.of(B, I), store.apply(changes), "changed settings");
+        JsonObject written = readFile(file());
+        assertEquals(false, written.get(B.key()).getAsBoolean(), "flag in the file");
+        assertEquals(9, written.get(I.key()).getAsInt(), "interval in the file");
+
+        // A folder that is not empty takes the file's place: any further write would fail with a warning
+        Files.delete(file());
+        Files.createDirectories(file().resolve("blocker"));
+
+        assertEquals(Set.of(), store.apply(changes), "the same values again");
+        assertEquals(List.of(), warnings, "nothing written for unchanged values");
+
+        Map<Setting<?>, Object> failing = new LinkedHashMap<>();
+        failing.put(B, true);
+        failing.put(I, 3);
+
+        assertEquals(Set.of(), store.apply(failing), "after a failed save");
+        assertEquals(false, store.get(B), "flag back");
+        assertEquals(9, store.get(I), "interval back");
+        assertEquals(1, warnings.size(), "one warning: " + warnings);
+        assertTrue(warnings.get(0).contains(file().toString()), "the warning names the file: " + warnings);
+
+        IntegerSetting other = new IntegerSetting("other", 1, 1, 60, 1, "scoreline.unit.seconds", "v0.4");
+        Map<Setting<?>, Object> foreign = new LinkedHashMap<>();
+        foreign.put(I, 4);
+        foreign.put(other, 2);
+
+        assertThrows(IllegalArgumentException.class, () -> store.apply(foreign));
+        assertEquals(9, store.get(I), "no value stored before the foreign setting");
+    }
+
+    /**
+     * Bug: a file rewritten on every start, losing the admin's formatting
+     */
+    @Test
+    void t567_fileInUseNotRewritten() throws IOException {
+        // Another key order than the definitions, an unknown key and the admin's own spacing: equal as JSON, so nothing to write
+        String json = "{\n\t\"future\" : 1,\n\t\"interval\":5 , \"flag\": false\n}";
+
+        load(json, B, I);
+
+        assertEquals(List.of(), warnings);
+        assertEquals(json, Files.readString(file()));
+    }
+
+    /**
+     * Bug: a corrected value left in the file until a Save
+     */
+    @Test
+    void t568_correctedValueWrittenOnLoad() throws IOException {
+        load("{\"flag\": true, \"interval\": 99}", B, I);
+
+        assertEquals(1, warnings.size(), "warnings: " + warnings);
+        assertEquals(JsonParser.parseString("{\"flag\": true, \"interval\": 60}"), readFile(file()));
+    }
+
+    /**
+     * Bug: a key from the defaults file not written, or the defaults file written
+     */
+    @Test
+    void t568_keyFromDefaultsFileWrittenOnLoad() throws IOException {
+        String defaults = "{\"interval\": 7}";
+        writeDefaults(defaults);
+
+        load("{\"flag\": false}", B, I);
+
+        assertEquals(JsonParser.parseString("{\"flag\": false, \"interval\": 7}"), readFile(file()));
+        assertEquals(defaults, Files.readString(defaultsFile()));
     }
 }
