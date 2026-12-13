@@ -32,6 +32,8 @@ public class TabListState {
     public static final String MISSING = "–";
     /** The hearts of every player listed with a health objective, kept while the list stays open, so a drop can blink. */
     private final Map<UUID, HealthBlink> blinks;
+    /** The stat cells' texts, kept while the list stays open. */
+    private final StatCellTexts cellTexts = new StatCellTexts();
     /** Tells whether a frame opens the list, whether the server can fill stat columns, and gives their values. */
     private final ScorelineClient client;
     /** Picks each stat column's formatter from the player's settings, once per frame. */
@@ -87,6 +89,7 @@ public class TabListState {
         // A frame that opens the list starts the hearts afresh, as vanilla does, so a change made while it was closed does not blink, and starts at the top
         if (client.onTabViewDrawn()) {
             blinks.clear();
+            cellTexts.clear();
             firstPlayer = 0;
         }
 
@@ -109,6 +112,7 @@ public class TabListState {
         // A copy, so the caller's list keeps its order
         List<PlayerEntry<T>> players = new ArrayList<>(input.players());
         players.sort(order);
+        cellTexts.startFrame(texts, players);
 
         long tick = input.tick();
         int widestName = 0;
@@ -121,13 +125,14 @@ public class TabListState {
             UUID id = playerEntry.id();
             List<MeasuredText<T>> stats = new ArrayList<>(shown.size());
             List<Integer> statsWidths = new ArrayList<>(shown.size());
+            StatCellTexts.Row cells = cellTexts.row(id, shown.size());
             widestName = Math.max(widestName, playerEntry.name().width());
 
-            // One text per column, also for columns the layout may leave out; "–" where the server sent no value
+            // One text per column, also for columns the layout may leave out; "–" where the server sent no value. Only a changed value makes a new text
             for (int c = 0; c < shown.size(); c++) {
                 StatColumn statColumn = shown.get(c);
                 OptionalLong clientStat = client.getStats().value(id, statColumn.statId());
-                MeasuredText<T> statText = clientStat.isPresent() ? input.texts().literal(statValueFormatters.get(c).format(clientStat.getAsLong())) : missingText;
+                MeasuredText<T> statText = clientStat.isPresent() ? cells.text(c, clientStat.getAsLong(), statValueFormatters.get(c), texts) : missingText;
                 stats.add(statText);
                 statsWidths.add(statText.width());
             }
@@ -206,6 +211,11 @@ public class TabListState {
             return true;
         }
         return false;
+    }
+
+    /** Forgets the stat cells' texts, so the next frame makes and measures them again. Call it when the font changed; a changed value or time format needs no call. */
+    public void forgetTexts() {
+        cellTexts.clear();
     }
 
     /**

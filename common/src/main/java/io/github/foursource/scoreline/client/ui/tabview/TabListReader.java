@@ -213,6 +213,19 @@ public class TabListReader implements TabListTexts<FormattedCharSequence> {
         translatableOfKeysCache.clear();
     }
 
+    /**
+     * Forgets the texts if the font's widths changed, which an option such as Force Unicode Font does without reloading the resources. Call it before each frame.
+     *
+     * @return {@code true} if the font changed since the last frame, so kept texts have the wrong width
+     */
+    public boolean checkFontChanged() {
+        if (isMetricsStale || minecraft.font.width(SAMPLE_TEXT_MIN_NAME) == metrics.minNameWidth()) {
+            return false;
+        }
+        forget();
+        return true;
+    }
+
     /** Measures the layout's smallest widths and the width of a space with the game's font. */
     private void buildMetrics(Font font) {
         metrics = new LayoutMetrics(font.width(SAMPLE_TEXT_MIN_NAME), font.width(SAMPLE_TEXT_MIN_STAT), font.width(SAMPLE_TEXT_NARROW_STAT));

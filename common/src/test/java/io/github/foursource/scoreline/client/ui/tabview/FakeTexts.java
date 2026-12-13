@@ -1,6 +1,8 @@
 package io.github.foursource.scoreline.client.ui.tabview;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -14,6 +16,8 @@ public final class FakeTexts implements TabListTexts<String> {
     private final Map<String, String> formats = new HashMap<>();
     /** Widths set by the test, by the made text. */
     private final Map<String, Integer> widths = new HashMap<>();
+    /** Every literal text made, in order. */
+    private final List<String> literals = new ArrayList<>();
 
     /**
      * Registers a translation for a key.
@@ -39,8 +43,20 @@ public final class FakeTexts implements TabListTexts<String> {
         return this;
     }
 
+    /**
+     * The literal texts made since the last call.
+     *
+     * @return the texts in the order they were made
+     */
+    public List<String> takeLiterals() {
+        List<String> taken = List.copyOf(literals);
+        literals.clear();
+        return taken;
+    }
+
     @Override
     public MeasuredText<String> literal(String text) {
+        literals.add(text);
         return measure(text);
     }
 

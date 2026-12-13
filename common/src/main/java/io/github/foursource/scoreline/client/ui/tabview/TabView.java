@@ -43,6 +43,9 @@ public class TabView {
      * @param displayObjective the objective shown in the list, or null when there is none
      */
     public void draw(PlayerTabOverlay overlay, GuiGraphicsExtractor graphics, int screenWidth, Scoreboard scoreboard, @Nullable Objective displayObjective) {
+        if (reader.checkFontChanged()) {
+            state.forgetTexts();
+        }
         TabListPainter.paint(state.decideFrame(reader.read(overlay, screenWidth, graphics.guiHeight(), scoreboard, displayObjective)), reader.colors(), reader,
                 new GuiCanvas(graphics, minecraft, reader::itemStack));
     }
@@ -53,6 +56,7 @@ public class TabView {
      */
     public void onResourcesReloaded() {
         reader.forget();
+        state.forgetTexts();
     }
 
     /**
