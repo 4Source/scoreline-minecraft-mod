@@ -232,7 +232,7 @@ jobs:
         env:
           URL: ${{ steps.upload.outputs.artifact-url }}
         run: |
-          echo "Screenshots of the client startup check (vanilla, modded, modded-objective, modded-many and the settings screen's tabs settings-1, settings-2, …): [client-check]($URL)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Screenshots of the client startup check (vanilla, modded, modded-objective, modded-many, modded-many-narrow and settings-1, settings-2, …: the settings screen's tabs, the stat picker and a long list): [client-check]($URL)" >> "$GITHUB_STEP_SUMMARY"
 
   # Nightly: decides the baseline, then runs the checks as parallel jobs, so each fails on its own and the slowest one,
   # the performance comparison, sets the time; nightly-report opens the issue and remembers the checked commit

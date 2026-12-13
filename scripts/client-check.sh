@@ -4,15 +4,18 @@
 #   vanilla      joins a vanilla server: the list without stat columns, and no stats_request sent
 #   modded       joins a server with Scoreline and 1 mock player: the list with stat columns
 #   modded-objective  joins the same server again, now with 4 mock players, a number objective "Kills" and 1 spectator
-#   modded-many  joins the same server again, now with 45 mock players: 20 of them, the scroll bar, a scrolling header
-#   settings     creates a singleplayer world and opens the settings screen: settings-1.png (General), settings-2.png
-#                (Server), then 30 made-up settings: settings-3.png (top), settings-4.png (scrolled), settings-5.png
-#                (scrolled, in a narrower window, no description panel)
+#   modded-many  joins the same server again, now with 45 mock players: 20 of them, five rows down, the scroll bar;
+#                then modded-many-narrow.png, in a narrower window, which leaves stat columns out
+#   settings     creates a singleplayer world and opens the settings screen: settings-1.png (General, the stat columns'
+#                group open), settings-2.png (Server), settings-3.png (the stat picker for column 3), then 30 made-up
+#                settings: settings-4.png (top), settings-5.png (scrolled), settings-6.png (scrolled, in a narrower
+#                window, no description panel)
+# The client's settings file chooses six stat columns, so the headers show icons.
 # The server with Scoreline moves on to the next step's mock players each time the client leaves it.
 # The screenshots and the logs land in build/client-check/; a person looks at the screenshots. The check fails when
 # a step logs "failed" or never logs "ok", when the client did not log "Scoreline <version> loaded", when the
 # vanilla step sent a stats_request, when a modded step received no stats_response, when the settings step left
-# fewer than five screenshots, when mod loading warned about Scoreline (other mods' warnings are only listed), or at
+# fewer than six screenshots, when mod loading warned about Scoreline (other mods' warnings are only listed), or at
 # once on a mod loading error: FML logs that it failed to start (a missing dependency) or the game writes a crash
 # report (a later error).
 # The vanilla server jar is downloaded once from Mojang into build/client-check-server/<version>; starting it accepts
@@ -134,13 +137,14 @@ checkStep() {
         fail "$step: the client ended without finishing the step, see $lines"
     fi
     if [ "$step" = settings ]; then
-        # The settings screen, not the list: no request expected; one screenshot per tab, then three of the made-up list
+        # The settings screen, not the list: no request expected; one screenshot per tab, the stat picker, then three
+        # of the made-up list
         local shots=("$screenshots"/settings-*.png)
         if [ -f "${shots[0]}" ]; then
             cp -- "${shots[@]}" "$out/"
         fi
-        if [ ! -f "$screenshots/settings-5.png" ]; then
-            fail "$step: fewer than five screenshots; the General and the Server tab and three of the made-up list are expected"
+        if [ ! -f "$screenshots/settings-6.png" ]; then
+            fail "$step: fewer than six screenshots; the General and the Server tab, the stat picker and three of the made-up list are expected"
         fi
         return
     fi
@@ -155,6 +159,13 @@ checkStep() {
         cp -- "$screenshots/$step.png" "$out/"
     else
         fail "$step: no screenshot"
+    fi
+    if [ "$step" = modded-many ]; then
+        if [ -f "$screenshots/$step-narrow.png" ]; then
+            cp -- "$screenshots/$step-narrow.png" "$out/"
+        else
+            fail "$step: no screenshot in the narrow window"
+        fi
     fi
 }
 
@@ -298,9 +309,23 @@ waitFor "$out/vanilla-server.log" 'Done (' "$vanillaPid" ||
 waitFor "$out/modded-server.log" '1 mock players joined' "$moddedPid" ||
     fail "the screenshot server did not start with its mock player, see $out/modded-server.log"
 
-# 4. The client, through all steps. The settings and the world of an earlier run would show instead of the defaults
+# 4. The client, through all steps. The settings and the world of an earlier run would show instead of these. Six
+# columns of every kind: general stats, a block's and a mob's. ClientCheck finds column 3 by its name
 rm -rf -- neoforge/runs/clientcheck/saves/scoreline-check
 rm -f -- neoforge/runs/clientcheck/config/scoreline-*.json
+mkdir -p neoforge/runs/clientcheck/config
+cat > neoforge/runs/clientcheck/config/scoreline-client.json << 'EOF'
+{
+  "statColumns": [
+    "minecraft.custom:minecraft.play_time",
+    "minecraft.custom:minecraft.deaths",
+    "minecraft.custom:minecraft.walk_one_cm",
+    "minecraft.custom:minecraft.jump",
+    "minecraft.mined:minecraft.diamond_ore",
+    "minecraft.killed:minecraft.zombie"
+  ]
+}
+EOF
 runClient
 
 # 5. Stop the servers: the modded one stops itself when the client has left it for the last time. Both get a little time

@@ -157,7 +157,7 @@ jobs:
           minecraft=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2)
           printf '%s\n' "$NOTES" > build/changelog.md
           ./gradlew :tools:updateJson \
-            --args="build/gh-pages/update.json $minecraft ${TAG#v} build/changelog.md https://4source.github.io/scoreline-minecraft-mod/latest/download/"
+            --args="build/gh-pages/update.json $minecraft ${TAG#v} build/changelog.md https://4source.github.io/scoreline-minecraft-mod/latest/changelog/"
 
       - name: Commit and push update.json
         env:

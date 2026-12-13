@@ -17,7 +17,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ServerScoreboard;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.criteria.ObjectiveCriteria;
@@ -31,9 +33,9 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * Fills a normal server's player list with mock players, for the client startup check's screenshots ({@code runScreenshotServer}) and for looking at the list by hand ({@code runMockServer}). It acts
  * only when the system property {@value #MOCK_PLAYERS_PROPERTY} names a count; in every other run it does nothing.
  * <p>
- * The players join through {@link MockClient}, so they are in the server's player list and every real client that joins receives them like real players. They never send anything. Each gets a
- * different play time and death count, so the screenshot shows varied values. Two more properties add a number objective ({@value #OBJECTIVE_PROPERTY}) and turn the last mock players into spectators
- * ({@value #SPECTATORS_PROPERTY}).
+ * The players join through {@link MockClient}, so they are in the server's player list and every real client that joins receives them like real players. They never send anything. Each gets different
+ * values for the six stats the client startup check shows, so the screenshot shows varied values. Two more properties add a number objective ({@value #OBJECTIVE_PROPERTY}) and turn the last mock
+ * players into spectators ({@value #SPECTATORS_PROPERTY}).
  * <p>
  * Each of these three properties may list several values, separated by commas: the server's stages. When a real player leaves, the server moves on to the next stage, and after the last one it stops,
  * so the check's script needs neither a server per screenshot nor a console to stop it. With {@value #KEEP_RUNNING_PROPERTY} it stays at its first stage and keeps running.
@@ -104,9 +106,13 @@ public final class MockPlayerServer {
             GameProfile profile = new GameProfile(UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)), name);
             MockClient client = MockClient.join(server.overworld(), profile, MockClient.Kind.MODDED);
             ServerPlayer player = client.player();
-            // Varied values: hours and minutes of play, a few deaths
+            // Varied values: hours and minutes of play, a few deaths, up to some kilometres walked
             player.getStats().setValue(player, Stats.CUSTOM.get(Stats.PLAY_TIME), (i * 97 + 13) % 600 * TICKS_PER_MINUTE);
             player.getStats().setValue(player, Stats.CUSTOM.get(Stats.DEATHS), i * 7 % 23);
+            player.getStats().setValue(player, Stats.CUSTOM.get(Stats.WALK_ONE_CM), (i * 7_919 + 431) % 10_000 * 100);
+            player.getStats().setValue(player, Stats.CUSTOM.get(Stats.JUMP), (i * 613 + 57) % 5_000);
+            player.getStats().setValue(player, Stats.BLOCK_MINED.get(Blocks.DIAMOND_ORE), i * 11 % 37);
+            player.getStats().setValue(player, Stats.ENTITY_KILLED.get(EntityTypes.ZOMBIE), i * 29 % 211);
             CLIENTS.add(client);
         }
         for (int i = 0; i < count; i++) {

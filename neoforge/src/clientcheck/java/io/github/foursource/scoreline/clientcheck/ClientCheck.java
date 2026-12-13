@@ -5,19 +5,25 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+
+import com.mojang.blaze3d.platform.InputConstants;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import io.github.foursource.scoreline.Constants;
+import io.github.foursource.scoreline.client.ClientSettings;
 import io.github.foursource.scoreline.client.TimeFormat;
 import io.github.foursource.scoreline.client.ui.settings.DocsLinks;
 import io.github.foursource.scoreline.client.ui.settings.SettingEntry;
 import io.github.foursource.scoreline.client.ui.settings.SettingsCategory;
 import io.github.foursource.scoreline.client.ui.settings.SettingsScreen;
 import io.github.foursource.scoreline.client.ui.settings.SettingsScreenState;
+import io.github.foursource.scoreline.client.ui.statpicker.StatPickerScreen;
+import io.github.foursource.scoreline.client.ui.tabview.TabViewHook;
 import io.github.foursource.scoreline.client.ui.text.StatCatalog;
 import io.github.foursource.scoreline.settings.Setting;
 import io.github.foursource.scoreline.settings.Setting.BooleanSetting;
@@ -25,10 +31,14 @@ import io.github.foursource.scoreline.settings.Setting.EnumSetting;
 import io.github.foursource.scoreline.settings.Setting.IntegerSetting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
@@ -59,9 +69,10 @@ import net.neoforged.neoforgespi.locating.IModFile;
 
 /**
  * The client side of the client startup check ({@code scripts/client-check.sh}): one game that goes through every {@link Step}. It joins the servers the script started in turn, and on each holds TAB
- * and takes a screenshot of the list. The last step, {@code settings}, creates a singleplayer world, opens Scoreline's settings screen and takes a screenshot of each of its tabs, the Server tab
- * included, which only a game that runs its own server shows; then a screen of made-up settings, longer than the window, at the top, scrolled, and scrolled in a window too narrow for the description
- * panel. It acts only when the system property {@value #CHECK_PROPERTY} is {@code true}, which only the {@code clientCheck} run sets; in every other run it does nothing.
+ * and takes a screenshot of the list. The last step, {@code settings}, creates a singleplayer world, opens Scoreline's settings screen and takes a screenshot of each of its tabs, General with the
+ * stat columns' group open and the Server tab included, which only a game that runs its own server shows; then the stat picker for the third column; then a screen of made-up settings, longer than the
+ * window, at the top, scrolled, and scrolled in a window too narrow for the description panel. It acts only when the system property {@value #CHECK_PROPERTY} is {@code true}, which only the
+ * {@code clientCheck} run sets; in every other run it does nothing.
  * <p>
  * A small state machine driven by client ticks. It logs {@code Scoreline client check: <step> started} and {@code <step> ok} for each step, and a final {@code Scoreline client check: done}; a phase
  * that does not finish within its time limit logs {@code <step> failed: <reason>}, and the check goes on with the next step, so one run shows every result. After a failed step the game ends with exit
@@ -93,15 +104,21 @@ public final class ClientCheck {
     static final long SAVE_LIMIT_MILLIS = 20_000;
     /** The tabs of the settings screen in the step's singleplayer world: General and Server. */
     static final int SETTINGS_TABS = 2;
-    /** The screenshots of the step {@code settings}: one per real tab, then the made-up list at the top, scrolled, and scrolled in a narrow window without the panel. */
-    static final int SETTINGS_SHOTS = SETTINGS_TABS + 3;
+    /** The number of the stat picker's screenshot, after those of the real tabs. */
+    static final int PICKER_SHOT = SETTINGS_TABS + 1;
+    /** The screenshots of the step {@code settings}: one per real tab, the stat picker, then the made-up list at the top, scrolled, and scrolled in a narrow window without the panel. */
+    static final int SETTINGS_SHOTS = PICKER_SHOT + 3;
+    /** The name of the stat in the third column, by which its button is found; {@code scripts/client-check.sh} writes the columns into the settings file. */
+    static final String THIRD_COLUMN_NAME_KEY = "stat.minecraft.walk_one_cm";
+    /** How many rows the list with more players than fit is scrolled, so the scroll bar's handle is away from the top. */
+    static final int LIST_SCROLL_ROWS = 5;
     /** The made-up settings, far more than a 240-pixel high window shows. */
     static final int MADE_UP_SETTINGS = 30;
     /** The mouse wheel's notches that scroll the made-up list to about its middle; vanilla moves a list by half a row per notch. */
     static final int SCROLL_NOTCHES = 24;
     /**
-     * The window's width for the last screenshot: at GUI scale 2 a 350-pixel wide GUI, too narrow for the description panel. A larger GUI scale would not do: the game keeps the GUI at least 320 ×
-     * 240, so a 480-pixel high window allows no more than 2.
+     * The window's width for the second screenshot of the step {@code modded-many} and for the last one: at GUI scale 2 a 350-pixel wide GUI, too narrow for six stat columns and for the description
+     * panel. A larger GUI scale would not do: the game keeps the GUI at least 320 × 240, so a 480-pixel high window allows no more than 2.
      */
     static final int NARROW_WINDOW_WIDTH = 700;
 
@@ -116,7 +133,7 @@ public final class ClientCheck {
         MODDED("modded", 2, MODDED_SERVER),
         /** The same server with 4 mock players, a number objective with a heading and 1 spectator: the objective column beside the stat columns. */
         MODDED_OBJECTIVE("modded-objective", 5, MODDED_SERVER),
-        /** The same server with 45 mock players: 20 of them, the scroll bar and a scrolling header. */
+        /** The same server with 45 mock players: 20 of them, five rows down, with the scroll bar; then the same in a narrow window, which leaves stat columns out. */
         MODDED_MANY("modded-many", 46, MODDED_SERVER),
         /** A singleplayer world: the settings screen, one screenshot per tab ({@code settings-<n>.png}, from 1). */
         SETTINGS("settings", 1, null);
@@ -170,6 +187,12 @@ public final class ClientCheck {
     private long phaseStartMillis;
     /** The settings screen, once the step {@code settings} has opened it. */
     private SettingsScreen settingsScreen;
+    /** The screen the next screenshot of the step {@code settings} shows: the settings screen or the stat picker. */
+    private Screen shownScreen;
+    /** Whether the running step has scrolled the list. */
+    private boolean hasScrolledList;
+    /** The window's width before the list's screenshot in the narrow window; 0 while the window has its own width. */
+    private int normalWindowWidth;
     /** The settings screenshot being taken, from 1. */
     private int settingsShot;
     /** Whether the mod loading warnings were checked; they are complete once the loading overlay is gone. */
@@ -252,14 +275,23 @@ public final class ClientCheck {
         }
         case HOLDING -> {
             showListOnly();
+            if (step == Step.MODDED_MANY && !hasScrolledList) {
+                // The list takes the wheel only once it has been drawn, so this may need a few ticks
+                hasScrolledList = TabViewHook.onScroll(-LIST_SCROLL_ROWS);
+            }
             if (nowMillis - phaseStartMillis >= HOLD_MILLIS) {
-                grab(nowMillis);
+                if (step == Step.MODDED_MANY && !hasScrolledList) {
+                    fail("the list did not take the mouse wheel", nowMillis);
+                }
+                else {
+                    grab(nowMillis);
+                }
             }
         }
         case SHOWING_TAB -> {
             minecraft.gui.toastManager().clear();
-            if (minecraft.gui.screen() != settingsScreen) {
-                fail("the settings screen closed", nowMillis);
+            if (minecraft.gui.screen() != shownScreen) {
+                fail("the screen of screenshot " + settingsShot + " closed", nowMillis);
             }
             else if (nowMillis - phaseStartMillis >= TAB_SHOW_MILLIS) {
                 grab(nowMillis);
@@ -270,6 +302,12 @@ public final class ClientCheck {
             if (saved.get()) {
                 if (step == Step.SETTINGS && settingsShot < SETTINGS_SHOTS) {
                     prepareSettingsShot(settingsShot + 1, nowMillis);
+                }
+                else if (step == Step.MODDED_MANY && normalWindowWidth == 0) {
+                    // Six columns fit the normal window; in the narrow one the list leaves some out. TAB stays held, so the list stays scrolled
+                    normalWindowWidth = minecraft.getWindow().getScreenWidth();
+                    resizeWindow(NARROW_WINDOW_WIDTH);
+                    enter(Phase.HOLDING, nowMillis);
                 }
                 else {
                     finish(nowMillis);
@@ -320,6 +358,7 @@ public final class ClientCheck {
      */
     private void begin(Step next, long nowMillis) {
         step = next;
+        hasScrolledList = false;
         LOG.info("{}{} started", PREFIX, step.id);
         // First, so a connection refused at once is noticed in this phase
         enter(Phase.JOINING, nowMillis);
@@ -342,6 +381,10 @@ public final class ClientCheck {
      */
     private void leave(long nowMillis) {
         minecraft.options.keyPlayerList.setDown(false);
+        if (normalWindowWidth != 0) {
+            resizeWindow(normalWindowWidth);
+            normalWindowWidth = 0;
+        }
         if (minecraft.level != null) {
             minecraft.disconnectFromWorld(Component.literal("Scoreline client check done"));
         }
@@ -390,8 +433,8 @@ public final class ClientCheck {
     }
 
     /**
-     * Readies a screenshot of the step {@code settings}: a real tab, then the made-up list at the top, scrolled, and scrolled in the narrow window. The screenshot follows once the screen has been
-     * shown.
+     * Readies a screenshot of the step {@code settings}: a real tab, the stat picker, then the made-up list at the top, scrolled, and scrolled in the narrow window. The screenshot follows once the
+     * screen has been shown.
      *
      * @param shot the screenshot's number, from 1
      * @param nowMillis the current time
@@ -400,8 +443,20 @@ public final class ClientCheck {
         settingsShot = shot;
         if (shot <= SETTINGS_TABS) {
             settingsScreen.selectTab(shot - 1);
+            // The group is folded when the screen opens
+            if (shot == 1 && !press(ClientSettings.STAT_COLUMNS.nameKey())) {
+                fail("the General tab has no heading for the stat columns", nowMillis);
+                return;
+            }
         }
-        else if (shot == SETTINGS_TABS + 1) {
+        else if (shot == PICKER_SHOT) {
+            settingsScreen.selectTab(0);
+            if (!press(THIRD_COLUMN_NAME_KEY) || !(minecraft.gui.screen() instanceof StatPickerScreen)) {
+                fail("the third column's button did not open the stat picker", nowMillis);
+                return;
+            }
+        }
+        else if (shot == PICKER_SHOT + 1) {
             settingsScreen = madeUpSettingsScreen();
             minecraft.gui.setScreen(settingsScreen);
         }
@@ -409,10 +464,56 @@ public final class ClientCheck {
             scrollList(SCROLL_NOTCHES);
         }
         else {
-            // The window takes the new size while the game polls its events; the list keeps its scroll position
-            minecraft.getWindow().setWindowed(NARROW_WINDOW_WIDTH, minecraft.getWindow().getScreenHeight());
+            // The list keeps its scroll position
+            resizeWindow(NARROW_WINDOW_WIDTH);
         }
+        shownScreen = minecraft.gui.screen();
         enter(Phase.SHOWING_TAB, nowMillis);
+    }
+
+    /**
+     * Presses a button of the settings screen, as a click or Enter would.
+     *
+     * @param textKey the translation key of the button's text
+     * @return whether the screen has such a button and it is active
+     */
+    private boolean press(String textKey) {
+        Optional<Button> button = findButton(settingsScreen, I18n.get(textKey)).filter(found -> found.active);
+        button.ifPresent(found -> found.onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
+        return button.isPresent();
+    }
+
+    /**
+     * Finds a button by its text, also in the rows of a list.
+     *
+     * @param container the screen, list or row to search
+     * @param text the button's text
+     * @return the first button with that text; empty if there is none
+     */
+    private static Optional<Button> findButton(ContainerEventHandler container, String text) {
+        for (GuiEventListener child : container.children()) {
+            if (child instanceof Button button && button.getMessage().getString().equals(text)) {
+                return Optional.of(button);
+            }
+            if (child instanceof ContainerEventHandler inner) {
+                Optional<Button> found = findButton(inner, text);
+                if (found.isPresent()) {
+                    return found;
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Changes the window's width and lays the GUI out for it at once, as the game does after its own size changes. The window alone would do so only with the next events: a frame drawn before that
+     * clips to the new window while the GUI still has the old width, and text right of the new edge, as in the list, would crash the game.
+     *
+     * @param width the new width in pixels
+     */
+    private void resizeWindow(int width) {
+        minecraft.getWindow().setWindowed(width, minecraft.getWindow().getScreenHeight());
+        minecraft.framebufferSizeChanged();
     }
 
     /**
@@ -509,10 +610,13 @@ public final class ClientCheck {
     /**
      * The current screenshot's file name.
      *
-     * @return the step's name, and for the settings step the screenshot's number from 1, with {@code .png}
+     * @return the step's name, for the settings step with the screenshot's number from 1, for the list in the narrow window with {@code -narrow}, and {@code .png}
      */
     private String screenshotName() {
-        return step == Step.SETTINGS ? step.id + "-" + settingsShot + ".png" : step.id + ".png";
+        if (step == Step.SETTINGS) {
+            return step.id + "-" + settingsShot + ".png";
+        }
+        return normalWindowWidth != 0 ? step.id + "-narrow.png" : step.id + ".png";
     }
 
     /**

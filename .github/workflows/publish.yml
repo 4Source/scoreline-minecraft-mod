@@ -214,15 +214,9 @@ jobs:
           pipx install "git-cliff==$GIT_CLIFF_VERSION"
           git-cliff --latest --strip all > changelog.md
           echo "minecraft=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2)" >> "$GITHUB_OUTPUT"
-          # The spec's channels: alpha until v0.8, beta from v0.9 to v0.14, release from 1.0
-          minor=$(echo "$VERSION" | cut -d. -f2)
-          if [[ "$VERSION" != 0.* ]]; then
-            echo "type=release" >> "$GITHUB_OUTPUT"
-          elif [ "$minor" -ge 9 ]; then
-            echo "type=beta" >> "$GITHUB_OUTPUT"
-          else
-            echo "type=alpha" >> "$GITHUB_OUTPUT"
-          fi
+          # Assigned first, so a failing script fails the step
+          type=$(scripts/version-type.sh "$VERSION")
+          echo "type=$type" >> "$GITHUB_OUTPUT"
 
       - name: Upload to CurseForge
         uses: Kira-NT/mc-publish@v3.3
