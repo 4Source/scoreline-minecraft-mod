@@ -66,7 +66,8 @@ neoForge {
         }
         // The client startup check's server: a normal dedicated server whose list MockPlayerServer fills with
         // -PmockPlayers=<n> mock players (default 1), with -PmockObjective=true a number objective in the list and with
-        // -PmockSpectators=<n> that many of them as spectators. It stops itself when the check's client leaves.
+        // -PmockSpectators=<n> that many of them as spectators. Each may list several values, separated by commas: the
+        // server moves on to the next ones each time the check's client leaves, and stops itself after the last.
         // Started by scripts/client-check.sh, which writes its server.properties.
         screenshotServer {
             server()
@@ -91,19 +92,15 @@ neoForge {
             systemProperty 'scoreline.mockKeepRunning', 'true'
             logLevel = org.slf4j.event.Level.DEBUG
         }
-        // The client startup check's client: joins -PclientCheckServer=<host:port> at once, holds TAB, takes a
-        // screenshot named after -PclientCheckStep=<step> and quits (ClientCheck). With -PclientCheckWorld=<folder> it
-        // opens that world of runs/clientcheck/saves instead, for the settings screen's screenshots. Started by
+        // The client startup check's client: joins the script's servers in turn and holds TAB for a screenshot of each,
+        // then creates a world for the settings screen's screenshots, and quits (ClientCheck). Started by
         // scripts/client-check.sh.
         clientCheck {
             client()
             gameDirectory = this.mkdir(this.file('runs/clientcheck'))
             sourceSet = sourceSets.clientcheck
-            systemProperties.put('scoreline.clientCheck', providers.gradleProperty('clientCheckStep').orElse('modded'))
-            def world = providers.gradleProperty('clientCheckWorld')
-            def join = world.map { ['--quickPlaySingleplayer', it] }
-                    .orElse(providers.gradleProperty('clientCheckServer').orElse('localhost:25602').map { ['--quickPlayMultiplayer', it] })
-            programArguments.addAll(join.map { it + ['--width', '854', '--height', '480', '--username', 'ScorelineCheck'] })
+            systemProperty 'scoreline.clientCheck', 'true'
+            programArguments.addAll '--width', '854', '--height', '480', '--username', 'ScorelineCheck'
             // The script searches the log for the payload lines, which Scoreline writes at DEBUG
             logLevel = org.slf4j.event.Level.DEBUG
         }

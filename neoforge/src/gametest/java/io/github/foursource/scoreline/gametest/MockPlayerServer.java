@@ -33,13 +33,16 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * <p>
  * The players join through {@link MockClient}, so they are in the server's player list and every real client that joins receives them like real players. They never send anything. Each gets a
  * different play time and death count, so the screenshot shows varied values. Two more properties add a number objective ({@value #OBJECTIVE_PROPERTY}) and turn the last mock players into spectators
- * ({@value #SPECTATORS_PROPERTY}). When the first real player leaves again, the server stops, so the check's script needs no console to stop it, unless {@value #KEEP_RUNNING_PROPERTY} is set.
+ * ({@value #SPECTATORS_PROPERTY}).
+ * <p>
+ * Each of these three properties may list several values, separated by commas: the server's stages. When a real player leaves, the server moves on to the next stage, and after the last one it stops,
+ * so the check's script needs neither a server per screenshot nor a console to stop it. With {@value #KEEP_RUNNING_PROPERTY} it stays at its first stage and keeps running.
  * <p>
  * The class lives in the {@code gametest} source set, so the released jar does not carry it.
  */
 @EventBusSubscriber(modid = Constants.MOD_ID)
 public final class MockPlayerServer {
-    /** The number of mock players; set only by the runs {@code screenshotServer} and {@code mockServer}. */
+    /** The number of mock players, for each stage at least as many as for the one before; set only by the runs {@code screenshotServer} and {@code mockServer}. */
     static final String MOCK_PLAYERS_PROPERTY = "scoreline.mockPlayers";
     /** {@code true}: a number objective "Kills" in the list slot, with a score for each mock player. */
     static final String OBJECTIVE_PROPERTY = "scoreline.mockObjective";
@@ -62,23 +65,40 @@ public final class MockPlayerServer {
 
     /** The mock players of this server; empty unless the property is set. */
     private static final List<MockClient> CLIENTS = new ArrayList<>();
+    /** The current stage, from 0. */
+    private static int stage;
+    /** Whether a real player left, so the next tick moves on; not done in the logout event, while the server is still removing the player. */
+    private static boolean isNextStageDue;
 
     private MockPlayerServer() {}
 
     /**
-     * Logs the mock players in once the server has started.
+     * Logs the first stage's mock players in once the server has started.
      *
      * @param event the server's started event on the game bus
      */
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
-        int count = Integer.getInteger(MOCK_PLAYERS_PROPERTY, 0);
-        int spectators = Integer.getInteger(SPECTATORS_PROPERTY, 0);
+        if (System.getProperty(MOCK_PLAYERS_PROPERTY) != null) {
+            showStage(event.getServer());
+        }
+    }
+
+    /**
+     * Brings the list to the current stage: logs in the mock players that are missing, sets every game mode, and shows or hides the objective.
+     *
+     * @param server the running server
+     */
+    private static void showStage(MinecraftServer server) {
+        int count = Integer.parseInt(stageValue(MOCK_PLAYERS_PROPERTY, "0"));
+        int spectators = Integer.parseInt(stageValue(SPECTATORS_PROPERTY, "0"));
+        if (count < CLIENTS.size()) {
+            throw new IllegalStateException(MOCK_PLAYERS_PROPERTY + " goes down from " + CLIENTS.size() + " to " + count + ", but mock players never leave");
+        }
         if (count > NAMES.size()) {
             throw new IllegalStateException(MOCK_PLAYERS_PROPERTY + " is " + count + ", but there are only " + NAMES.size() + " names");
         }
-        MinecraftServer server = event.getServer();
-        for (int i = 0; i < count; i++) {
+        for (int i = CLIENTS.size(); i < count; i++) {
             String name = NAMES.get(i);
             // Offline-mode UUIDs from the name, as the server gives them to players without an account
             GameProfile profile = new GameProfile(UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)), name);
@@ -87,18 +107,34 @@ public final class MockPlayerServer {
             // Varied values: hours and minutes of play, a few deaths
             player.getStats().setValue(player, Stats.CUSTOM.get(Stats.PLAY_TIME), (i * 97 + 13) % 600 * TICKS_PER_MINUTE);
             player.getStats().setValue(player, Stats.CUSTOM.get(Stats.DEATHS), i * 7 % 23);
-            if (i >= count - spectators) {
-                player.setGameMode(GameType.SPECTATOR);
-            }
             CLIENTS.add(client);
         }
-        if (Boolean.getBoolean(OBJECTIVE_PROPERTY)) {
+        for (int i = 0; i < count; i++) {
+            // Also back to the normal mode: a spectator of the stage before may be none now
+            CLIENTS.get(i).player().setGameMode(i >= count - spectators ? GameType.SPECTATOR : server.getDefaultGameType());
+        }
+        if (Boolean.parseBoolean(stageValue(OBJECTIVE_PROPERTY, "false"))) {
             showKills(server);
+        }
+        else {
+            server.getScoreboard().setDisplayObjective(DisplaySlot.LIST, null);
         }
         if (count > 0) {
             // scripts/client-check.sh waits for this line before it starts the client
             LOG.info("{} mock players joined", count);
         }
+    }
+
+    /**
+     * A property's value for the current stage.
+     *
+     * @param property the property, its values separated by commas
+     * @param absent the value of a stage the property does not name
+     * @return the value, without spaces around it
+     */
+    private static String stageValue(String property, String absent) {
+        String[] values = System.getProperty(property, "").split(",");
+        return stage < values.length && !values[stage].isBlank() ? values[stage].strip() : absent;
     }
 
     /**
@@ -117,12 +153,23 @@ public final class MockPlayerServer {
     }
 
     /**
-     * Empties the mock connections' queues now and then, so the packets the server sends them do not pile up.
+     * Moves on to the next stage once a real player has left, or stops the server after the last one; and empties the mock connections' queues now and then, so the packets the server sends them do
+     * not pile up.
      *
      * @param event the server's tick event on the game bus
      */
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
+        if (isNextStageDue) {
+            isNextStageDue = false;
+            stage++;
+            if (stage < System.getProperty(MOCK_PLAYERS_PROPERTY, "").split(",").length) {
+                showStage(event.getServer());
+            }
+            else {
+                event.getServer().halt(false);
+            }
+        }
         if (CLIENTS.isEmpty() || event.getServer().getTickCount() % RELEASE_INTERVAL_TICKS != 0) {
             return;
         }
@@ -132,7 +179,7 @@ public final class MockPlayerServer {
     }
 
     /**
-     * Stops the server when a real player leaves: the client startup check is done with it. A server with {@value #KEEP_RUNNING_PROPERTY} stays.
+     * Ends the stage when a real player leaves: the client startup check is done with it. A server with {@value #KEEP_RUNNING_PROPERTY} stays at its stage.
      *
      * @param event the logout event on the game bus
      */
@@ -141,9 +188,6 @@ public final class MockPlayerServer {
         if (CLIENTS.isEmpty() || Boolean.getBoolean(KEEP_RUNNING_PROPERTY) || CLIENTS.stream().anyMatch(client -> client.player() == event.getEntity())) {
             return;
         }
-        MinecraftServer server = event.getEntity().level().getServer();
-        if (server != null) {
-            server.halt(false);
-        }
+        isNextStageDue = true;
     }
 }

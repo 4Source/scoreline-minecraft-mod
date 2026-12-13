@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Client startup check: starts a real client five times; four take a screenshot of the TAB list, the last one of each
-# tab of the settings screen.
+# Client startup check: starts a real client once and takes it through five steps; four take a screenshot of the TAB
+# list, the last one of each tab of the settings screen.
 #   vanilla      joins a vanilla server: the list without stat columns, and no stats_request sent
 #   modded       joins a server with Scoreline and 1 mock player: the list with stat columns
-#   modded-objective  joins a server with Scoreline, 4 mock players, a number objective "Kills" and 1 spectator
-#   modded-many  joins a server with Scoreline and 45 mock players: 20 of them, the scroll bar, a scrolling header
-#   settings     opens a singleplayer world and the settings screen: settings-1.png (General), settings-2.png (Server),
-#                then 30 made-up settings: settings-3.png (top), settings-4.png (scrolled), settings-5.png (scrolled,
-#                in a narrower window, no description panel)
+#   modded-objective  joins the same server again, now with 4 mock players, a number objective "Kills" and 1 spectator
+#   modded-many  joins the same server again, now with 45 mock players: 20 of them, the scroll bar, a scrolling header
+#   settings     creates a singleplayer world and opens the settings screen: settings-1.png (General), settings-2.png
+#                (Server), then 30 made-up settings: settings-3.png (top), settings-4.png (scrolled), settings-5.png
+#                (scrolled, in a narrower window, no description panel)
+# The server with Scoreline moves on to the next step's mock players each time the client leaves it.
 # The screenshots and the logs land in build/client-check/; a person looks at the screenshots. The check fails when
 # a step logs "failed" or never logs "ok", when the client did not log "Scoreline <version> loaded", when the
 # vanilla step sent a stats_request, when a modded step received no stats_response, when the settings step left
@@ -16,7 +17,8 @@
 # report (a later error).
 # The vanilla server jar is downloaded once from Mojang into build/client-check-server/<version>; starting it accepts
 # its EULA. On Linux without a display the client runs under xvfb-run (packages xvfb and mesa-utils).
-# CLIENT_CHECK_START_SECONDS (default 300) bounds a server's start, CLIENT_CHECK_CLIENT_SECONDS (default 900) a client.
+# CLIENT_CHECK_START_SECONDS (default 300) bounds a server's start, CLIENT_CHECK_CLIENT_SECONDS (default 1800) the
+# client with all its steps.
 set -euo pipefail
 
 # Go to the project root
@@ -30,12 +32,15 @@ moddedDir=neoforge/runs/screenshot-server
 screenshots=neoforge/runs/clientcheck/screenshots
 crashReports=neoforge/runs/clientcheck/crash-reports
 startSeconds=${CLIENT_CHECK_START_SECONDS:-300}
-clientSeconds=${CLIENT_CHECK_CLIENT_SECONDS:-900}
+clientSeconds=${CLIENT_CHECK_CLIENT_SECONDS:-1800}
+# ClientCheck names the same ports
 vanillaPort=25601
 moddedPort=25602
 failures=()
 # Other mods' load warnings, listed in the result without failing it
 otherModWarnings=()
+# The client's steps, in the order ClientCheck runs them
+steps=(vanilla modded modded-objective modded-many settings)
 
 # Records a failed check and carries on, so one run shows every result
 fail() {
@@ -52,14 +57,14 @@ abort() {
 # Ends a client that is still running: its Gradle run and the game, which Gradle starts as a process of its own.
 # timeout passes the signal on, but xvfb-run does not, so both are also ended by their arguments; Git Bash on
 # Windows has no pkill, so PowerShell does it there
-# $1 PID of the client's command, $2 step
+# $1 PID of the client's command
 endClient() {
     kill "$1" 2> /dev/null || true
     if command -v pkill > /dev/null; then
-        pkill -f -- "-PclientCheckStep=$2" 2> /dev/null || true
+        pkill -f -- ':neoforge:runClientCheck' 2> /dev/null || true
         pkill -f -- 'clientCheckRun' 2> /dev/null || true
     else
-        powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | Where-Object { \$_.CommandLine -like '*-PclientCheckStep=$2*' -or \$_.CommandLine -like '*clientCheckRun*' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }" 2> /dev/null || true
+        powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | Where-Object { \$_.CommandLine -like '*:neoforge:runClientCheck*' -or \$_.CommandLine -like '*clientCheckRun*' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }" 2> /dev/null || true
     fi
 }
 
@@ -104,69 +109,29 @@ startErrors() {
     grep -A 20 -F 'Failed to start FML' "$1" | grep $'^\t- ' | sed $'s/^\t- //' | paste -sd ';' - | sed 's/;/; /g' || true
 }
 
-# Runs the client for one step and checks its log and screenshots
-# $1 step, $2 where to go: -PclientCheckServer=<host:port> or -PclientCheckWorld=<save folder>
-runClient() {
-    local step=$1 target=$2 log=$out/$1-client.log
-    # Crash reports newer than this file are the step's own. Not the log: the client writes to it all the time
-    local started=$out/$1.started
-    echo "Client check: $step"
-    touch -- "$started"
-    timeout "$clientSeconds" "${display[@]}" ./gradlew --console=plain :neoforge:runClientCheck \
-        "-PclientCheckStep=$step" "$target" > "$log" 2>&1 &
-    local clientPid=$! hasStarted=false crash=
-    # Until the client ends. A mod loading error opens FML's error window, which waits for a click, so a failed FML
-    # start or a new crash report ends the client at once. A game that cannot open its window hangs instead of
-    # exiting: the start limit gives up on it.
-    for ((waited = 0; ; waited++)); do
-        kill -0 "$clientPid" 2> /dev/null || break
-        crash=$(newCrashReport "$started")
-        if [ -n "$crash" ] || hasStartFailed "$log"; then
-            # The game may still be writing the report or the errors
-            sleep 1
-            endClient "$clientPid" "$step"
-            break
-        fi
-        if ! $hasStarted; then
-            if grep -qF "Scoreline client check: $step started" "$log"; then
-                hasStarted=true
-            elif ((waited >= startSeconds)); then
-                fail "$step: the client did not start the check within $startSeconds s; its window or graphics may have failed, see $log"
-                endClient "$clientPid" "$step"
-                break
-            fi
-        fi
-        sleep 1
-    done
-    local status=0
-    wait "$clientPid" || status=$?
-    # A crash that ended the game by itself, after the check had started
-    [ -n "$crash" ] || crash=$(newCrashReport "$started")
-    rm -f -- "$started"
+# Prints the client's log lines of one step, from its start to the next step's
+# $1 client log, $2 step
+stepLog() {
+    awk -v start="Scoreline client check: $2 started" '
+        /Scoreline client check: [a-z-]+ started/ { inStep = index($0, start) > 0 }
+        inStep { print }' "$1"
+}
 
-    # Other mods' load warnings do not fail the check, since Scoreline cannot fix them, but the result names them
-    while IFS= read -r warning; do
-        otherModWarnings+=("$step: $warning")
-    done < <(grep -F "Scoreline client check: other mod's load warning:" "$log" | sed 's/.*client check: //')
-
-    # A failed start or a crash explains everything else the step missed
-    if hasStartFailed "$log"; then
-        fail "$step: FML did not start: $(startErrors "$log"), see $log"
+# Checks one step's log lines and collects its screenshots
+# $1 step, $2 client log
+checkStep() {
+    local step=$1 log=$2 lines=$out/$1-client.log
+    stepLog "$log" "$step" > "$lines"
+    if [ ! -s "$lines" ]; then
+        fail "$step: the client ended before this step"
         return
     fi
-    if [ -n "$crash" ]; then
-        cp -- "$crash" "$out/$step-crash-report.txt"
-        fail "$step: the game crashed: $(crashSummary "$crash"), see $out/$step-crash-report.txt"
-        return
-    fi
-
-    grep -qF "Scoreline $version loaded" "$log" || fail "$step: Scoreline $version did not load in the client"
-    if grep -qF "Scoreline client check: $step failed" "$log"; then
+    if grep -qF "Scoreline client check: $step failed" "$lines"; then
         # The step's own reason explains the missing screenshots and responses
-        fail "$step: $(grep -F "Scoreline client check: $step failed" "$log" | head -n 1 | sed 's/.*failed: //')"
+        fail "$step: $(grep -F "Scoreline client check: $step failed" "$lines" | head -n 1 | sed 's/.*failed: //')"
         return
-    elif ! grep -qF "Scoreline client check: $step ok" "$log"; then
-        fail "$step: the client ended without finishing the step (exit code $status), see $log"
+    elif ! grep -qF "Scoreline client check: $step ok" "$lines"; then
+        fail "$step: the client ended without finishing the step, see $lines"
     fi
     if [ "$step" = settings ]; then
         # The settings screen, not the list: no request expected; one screenshot per tab, then three of the made-up list
@@ -180,10 +145,10 @@ runClient() {
         return
     fi
     if [ "$step" = vanilla ]; then
-        if grep -qF 'Client sent: stats_request' "$log"; then
+        if grep -qF 'Client sent: stats_request' "$lines"; then
             fail "$step: the client sent a stats_request to a vanilla server"
         fi
-    elif ! grep -qF 'Client received: stats_response' "$log"; then
+    elif ! grep -qF 'Client received: stats_response' "$lines"; then
         fail "$step: the client received no stats_response"
     fi
     if [ -f "$screenshots/$step.png" ]; then
@@ -193,43 +158,68 @@ runClient() {
     fi
 }
 
-# Runs one modded step against the screenshot server with a number of mock players
-# $1 step, $2 mock players, $3 whether to show a number objective (true/false), $4 spectators among the mock players
-runModded() {
-    local step=$1 players=$2 objective=${3:-false} spectators=${4:-0} log=$out/$1-server.log
-    mkdir -p "$moddedDir"
-    echo "eula=true" > "$moddedDir/eula.txt"
-    # Offline and without a white-list (on by default since 26.3), as for the dev server, since the dev client has no
-    # account; room for the mock players, which count against max-players
-    # A world of its own per step: a server that was ended late cannot write into the next step's world
-    cat > "$moddedDir/server.properties" << EOF
-online-mode=false
-white-list=false
-level-name=world-$step
-server-port=$moddedPort
-level-type=minecraft\:flat
-generator-settings={"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}
-generate-structures=false
-spawn-protection=0
-max-players=100
-EOF
-    rm -rf -- "$moddedDir/world-$step"
-    ./gradlew --console=plain :neoforge:runScreenshotServer "-PmockPlayers=$players" "-PmockObjective=$objective" \
-        "-PmockSpectators=$spectators" > "$log" 2>&1 &
-    local serverPid=$!
-    if waitFor "$log" "$players mock players joined" "$serverPid"; then
-        runClient "$step" "-PclientCheckServer=localhost:$moddedPort"
-    else
-        fail "$step: the screenshot server did not start with $players mock players, see $log"
-    fi
-    # The server stops itself when the client leaves; give it a little time, then end it
-    for ((waited = 0; waited < 60; waited++)); do
-        kill -0 "$serverPid" 2> /dev/null || break
+# Runs the client through all steps and checks its log and screenshots
+runClient() {
+    local log=$out/client.log
+    # Crash reports newer than this file are this run's own. Not the log: the client writes to it all the time
+    local started=$out/client.started
+    echo "Client check: the client"
+    touch -- "$started"
+    timeout "$clientSeconds" "${display[@]}" ./gradlew --console=plain :neoforge:runClientCheck > "$log" 2>&1 &
+    local clientPid=$! hasStarted=false crash=
+    # Until the client ends. A mod loading error opens FML's error window, which waits for a click, so a failed FML
+    # start or a new crash report ends the client at once. A game that cannot open its window hangs instead of
+    # exiting: the start limit gives up on it.
+    for ((waited = 0; ; waited++)); do
+        kill -0 "$clientPid" 2> /dev/null || break
+        crash=$(newCrashReport "$started")
+        if [ -n "$crash" ] || hasStartFailed "$log"; then
+            # The game may still be writing the report or the errors
+            sleep 1
+            endClient "$clientPid"
+            break
+        fi
+        if ! $hasStarted; then
+            if grep -qF 'Scoreline client check: client started' "$log"; then
+                hasStarted=true
+            elif ((waited >= startSeconds)); then
+                fail "the client did not start the check within $startSeconds s; its window or graphics may have failed, see $log"
+                endClient "$clientPid"
+                break
+            fi
+        fi
         sleep 1
     done
-    kill "$serverPid" 2> /dev/null || true
-    pkill -f -- "-PmockPlayers=$players " 2> /dev/null || true
-    wait "$serverPid" 2> /dev/null || true
+    local status=0
+    wait "$clientPid" || status=$?
+    # A crash that ended the game by itself, after the check had started
+    [ -n "$crash" ] || crash=$(newCrashReport "$started")
+    rm -f -- "$started"
+
+    # Other mods' load warnings do not fail the check, since Scoreline cannot fix them, but the result names them
+    while IFS= read -r warning; do
+        otherModWarnings+=("$warning")
+    done < <(grep -F "Scoreline client check: other mod's load warning:" "$log" | sed 's/.*client check: //')
+
+    # A failed start explains everything else the check missed
+    if hasStartFailed "$log"; then
+        fail "FML did not start: $(startErrors "$log"), see $log"
+        return
+    fi
+    if [ -n "$crash" ]; then
+        cp -- "$crash" "$out/crash-report.txt"
+        fail "the game crashed: $(crashSummary "$crash"), see $out/crash-report.txt"
+    fi
+    grep -qF "Scoreline $version loaded" "$log" || fail "Scoreline $version did not load in the client"
+    if grep -qF 'Scoreline client check: start failed' "$log"; then
+        fail "start: $(grep -F 'Scoreline client check: start failed' "$log" | head -n 1 | sed 's/.*start failed: //')"
+    fi
+    for step in "${steps[@]}"; do
+        checkStep "$step" "$log"
+    done
+    if ! grep -qF 'Scoreline client check: done' "$log"; then
+        fail "the client ended before the check was done (exit code $status), see $log"
+    fi
 }
 
 rm -rf -- "$out"
@@ -268,58 +258,62 @@ if [ ! -f "$vanillaDir/server.jar" ]; then
     mv -- "$vanillaDir/server.jar.part" "$vanillaDir/server.jar"
 fi
 
-# 3. vanilla: a fresh world on the vanilla server
-rm -rf -- "$vanillaDir/world" "$vanillaDir/logs"
-echo "eula=true" > "$vanillaDir/eula.txt"
-# Offline and without a white-list (on by default since 26.3), as for the dev server
-cat > "$vanillaDir/server.properties" << EOF
+# 3. Both servers, each with a fresh world; they start at the same time
+# Writes a server's files: the EULA and its settings. Offline and without a white-list (on by default since 26.3), as for
+# the dev server, since the dev client has no account. Peaceful: slimes spawn on flat land, and a killed player would get
+# the death screen in place of the list.
+# $1 server folder, $2 port
+prepareServer() {
+    mkdir -p "$1"
+    rm -rf -- "$1/world" "$1/logs"
+    echo "eula=true" > "$1/eula.txt"
+    cat > "$1/server.properties" << EOF
 online-mode=false
 white-list=false
-server-port=$vanillaPort
+server-port=$2
 level-type=minecraft\:flat
 generator-settings={"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}
 generate-structures=false
 spawn-protection=0
+difficulty=peaceful
+max-players=100
 EOF
+}
+prepareServer "$vanillaDir" "$vanillaPort"
+prepareServer "$moddedDir" "$moddedPort"
+
+echo "Client check: the servers"
+# One value per modded step: the server moves on to the next each time the client leaves, and stops after the last
+./gradlew --console=plain :neoforge:runScreenshotServer -PmockPlayers=1,4,45 -PmockObjective=false,true,false \
+    -PmockSpectators=0,1,0 > "$out/modded-server.log" 2>&1 &
+moddedPid=$!
 # A coprocess, so the script can type "stop" into the server's console
 vanillaLog=$PWD/$out/vanilla-server.log
 # The server of 26.x needs Java 25; JAVA_HOME wins over an older java on the PATH
 java=${JAVA_HOME:+$JAVA_HOME/bin/}java
-coproc VANILLA { cd "$vanillaDir" && exec "$java" -jar server.jar nogui > "$vanillaLog" 2>&1; }
+coproc VANILLA { cd "$vanillaDir" && exec "$java" -Xmx1G -jar server.jar nogui > "$vanillaLog" 2>&1; }
 vanillaPid=$VANILLA_PID
-if waitFor "$out/vanilla-server.log" 'Done (' "$vanillaPid"; then
-    runClient vanilla "-PclientCheckServer=localhost:$vanillaPort"
-else
-    fail "vanilla: the vanilla server did not start, see $out/vanilla-server.log"
-fi
+waitFor "$out/vanilla-server.log" 'Done (' "$vanillaPid" ||
+    fail "the vanilla server did not start, see $out/vanilla-server.log"
+waitFor "$out/modded-server.log" '1 mock players joined' "$moddedPid" ||
+    fail "the screenshot server did not start with its mock player, see $out/modded-server.log"
+
+# 4. The client, through all steps. The settings and the world of an earlier run would show instead of the defaults
+rm -rf -- neoforge/runs/clientcheck/saves/scoreline-check
+rm -f -- neoforge/runs/clientcheck/config/scoreline-*.json
+runClient
+
+# 5. Stop the servers: the modded one stops itself when the client has left it for the last time. Both get a little time
 # The braces send the error of a server that already ended to /dev/null, not the server's console
 { echo stop >&"${VANILLA[1]}"; } 2> /dev/null || true
 for ((waited = 0; waited < 60; waited++)); do
-    kill -0 "$vanillaPid" 2> /dev/null || break
+    kill -0 "$vanillaPid" 2> /dev/null || kill -0 "$moddedPid" 2> /dev/null || break
     sleep 1
 done
-kill "$vanillaPid" 2> /dev/null || true
+kill "$vanillaPid" "$moddedPid" 2> /dev/null || true
+pkill -f -- ':neoforge:runScreenshotServer' 2> /dev/null || true
 wait "$vanillaPid" 2> /dev/null || true
-
-# 4. modded, modded-objective and modded-many: a fresh screenshot server each, so each screenshot starts clean
-runModded modded 1
-runModded modded-objective 4 true 1
-runModded modded-many 45
-
-# 5. settings: only a game that runs its own server shows the Server tab, so this step opens a singleplayer world.
-# Quick play opens only a world that exists, and a dedicated server's world folder is a normal save: the modded
-# step's world is copied into the client's saves
-saves=neoforge/runs/clientcheck/saves
-rm -rf -- "$saves/scoreline-check"
-# The settings of an earlier run would show instead of the defaults
-rm -f -- neoforge/runs/clientcheck/config/scoreline-*.json
-if [ -d "$moddedDir/world-modded" ]; then
-    mkdir -p "$saves"
-    cp -r -- "$moddedDir/world-modded" "$saves/scoreline-check"
-    runClient settings -PclientCheckWorld=scoreline-check
-else
-    fail "settings: the modded step left no world to open"
-fi
+wait "$moddedPid" 2> /dev/null || true
 
 # 6. The verdict
 if [ ${#otherModWarnings[@]} -gt 0 ]; then

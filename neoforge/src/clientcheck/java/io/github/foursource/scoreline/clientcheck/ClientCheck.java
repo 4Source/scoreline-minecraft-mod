@@ -2,12 +2,12 @@ package io.github.foursource.scoreline.clientcheck;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,12 +25,22 @@ import io.github.foursource.scoreline.settings.Setting.EnumSetting;
 import io.github.foursource.scoreline.settings.Setting.IntegerSetting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModContainer;
@@ -48,23 +58,32 @@ import net.neoforged.neoforgespi.language.IModInfo;
 import net.neoforged.neoforgespi.locating.IModFile;
 
 /**
- * The client side of the client startup check ({@code scripts/client-check.sh}): joins the server given by {@code --quickPlayMultiplayer}, holds TAB, takes a screenshot of the list and quits the
- * game. The step {@code settings} instead opens the world given by {@code --quickPlaySingleplayer}, opens Scoreline's settings screen and takes a screenshot of each of its tabs, the Server tab
+ * The client side of the client startup check ({@code scripts/client-check.sh}): one game that goes through every {@link Step}. It joins the servers the script started in turn, and on each holds TAB
+ * and takes a screenshot of the list. The last step, {@code settings}, creates a singleplayer world, opens Scoreline's settings screen and takes a screenshot of each of its tabs, the Server tab
  * included, which only a game that runs its own server shows; then a screen of made-up settings, longer than the window, at the top, scrolled, and scrolled in a window too narrow for the description
- * panel. It acts only when the system property {@value #STEP_PROPERTY} names a step, which only the {@code clientCheck} run sets; in every other run it does nothing.
+ * panel. It acts only when the system property {@value #CHECK_PROPERTY} is {@code true}, which only the {@code clientCheck} run sets; in every other run it does nothing.
  * <p>
- * A small state machine driven by client ticks. It logs one line per step ({@code Scoreline client check: <step> ok}) and a final {@code Scoreline client check: done}; a phase that does not finish
- * within its time limit logs {@code Scoreline client check: <step> failed: <reason>} and ends the game with exit code 1. Whether the screenshot looks right is for a person to judge.
+ * A small state machine driven by client ticks. It logs {@code Scoreline client check: <step> started} and {@code <step> ok} for each step, and a final {@code Scoreline client check: done}; a phase
+ * that does not finish within its time limit logs {@code <step> failed: <reason>}, and the check goes on with the next step, so one run shows every result. After a failed step the game ends with exit
+ * code 1. Whether the screenshot looks right is for a person to judge.
  * <p>
  * The class lives in the {@code clientcheck} source set, so the released jar does not carry it.
  */
 @EventBusSubscriber(modid = Constants.MOD_ID, value = Dist.CLIENT)
 public final class ClientCheck {
-    /** The step to run; set only by the {@code clientCheck} run. */
-    static final String STEP_PROPERTY = "scoreline.clientCheck";
+    /** {@code true}: run the check; set only by the {@code clientCheck} run. */
+    static final String CHECK_PROPERTY = "scoreline.clientCheck";
+    /** The vanilla server's address, with the port {@code scripts/client-check.sh} gives it. */
+    static final String VANILLA_SERVER = "localhost:25601";
+    /** The address of the server with Scoreline, with the port {@code scripts/client-check.sh} gives it. */
+    static final String MODDED_SERVER = "localhost:25602";
+    /** The save folder of the singleplayer world; the script deletes it before each run. */
+    static final String WORLD = "scoreline-check";
     /** The GUI scale the checks use: 854 × 480 at scale 2 is a 427 × 240 GUI, the size the layout tests use. */
     static final int GUI_SCALE = 2;
-    /** From the start of the game until the list has all players: loading the game takes long on a software renderer. */
+    /** The view distance in chunks: short, because leaving the singleplayer world saves every chunk around the player, which took 20 s at the default. */
+    static final int VIEW_DISTANCE = 2;
+    /** How long the game may take to the title screen, and each step until the list has all players: loading takes long on a software renderer. */
     static final long JOIN_LIMIT_MILLIS = 300_000;
     /** How long TAB is held before the screenshot: the first response arrives, and a long header has started to scroll. */
     static final long HOLD_MILLIS = 3_000;
@@ -89,32 +108,44 @@ public final class ClientCheck {
     private static final Logger LOG = LoggerFactory.getLogger(Constants.MOD_ID + ".clientcheck");
     private static final String PREFIX = "Scoreline client check: ";
 
-    /** The steps of the check; each joins its own server. */
+    /** The steps of the check, in the order they run. */
     enum Step {
         /** A vanilla server: the list without stat columns. */
-        VANILLA("vanilla", 1),
-        /** A server with Scoreline and one mock player: the list with stat columns. */
-        MODDED("modded", 2),
-        /** A server with Scoreline, 4 mock players, a number objective with a heading and 1 spectator: the objective column beside the stat columns. */
-        MODDED_OBJECTIVE("modded-objective", 5),
-        /** A server with Scoreline and 45 mock players: 20 of them, the scroll bar and a scrolling header. */
-        MODDED_MANY("modded-many", 46),
+        VANILLA("vanilla", 1, VANILLA_SERVER),
+        /** The server with Scoreline and one mock player: the list with stat columns. The server moves on to the next step's mock players when the client leaves. */
+        MODDED("modded", 2, MODDED_SERVER),
+        /** The same server with 4 mock players, a number objective with a heading and 1 spectator: the objective column beside the stat columns. */
+        MODDED_OBJECTIVE("modded-objective", 5, MODDED_SERVER),
+        /** The same server with 45 mock players: 20 of them, the scroll bar and a scrolling header. */
+        MODDED_MANY("modded-many", 46, MODDED_SERVER),
         /** A singleplayer world: the settings screen, one screenshot per tab ({@code settings-<n>.png}, from 1). */
-        SETTINGS("settings", 1);
+        SETTINGS("settings", 1, null);
 
-        /** The name the script passes, and the screenshot's file name. */
+        /** The name the script looks for in the log, and the screenshot's file name. */
         final String id;
         /** The players the list must hold before the screenshot: the check's own player and the server's mock players. */
         final int players;
+        /** The server to join; null for a singleplayer world. */
+        final @Nullable String server;
 
-        Step(String id, int players) {
+        /**
+         * Creates a step.
+         *
+         * @param id the name in the log and of the screenshot
+         * @param players the players the list must hold
+         * @param server the server to join; null for a singleplayer world
+         */
+        Step(String id, int players, @Nullable String server) {
             this.id = id;
             this.players = players;
+            this.server = server;
         }
     }
 
     /** Where the check stands. */
     private enum Phase {
+        /** Waiting for the title screen. */
+        LOADING,
         /** Waiting until the world is joined and the list holds every player. */
         JOINING,
         /** TAB is held until {@link #HOLD_MILLIS} have passed. */
@@ -128,11 +159,13 @@ public final class ClientCheck {
     }
 
     private final Minecraft minecraft;
-    private final Step step;
-    private final long startMillis;
     /** Set by the screenshot's callback, which runs on another thread once the file is written. */
     private final AtomicBoolean saved = new AtomicBoolean();
-    private Phase phase = Phase.JOINING;
+    private Phase phase = Phase.LOADING;
+    /** The running step; the first one while the game loads. */
+    private Step step = Step.values()[0];
+    /** Whether a step failed, so the game ends with exit code 1. */
+    private boolean hasFailed;
     /** When the current phase began. */
     private long phaseStartMillis;
     /** The settings screen, once the step {@code settings} has opened it. */
@@ -142,42 +175,41 @@ public final class ClientCheck {
     /** Whether the mod loading warnings were checked; they are complete once the loading overlay is gone. */
     private boolean hasCheckedLoadWarnings;
 
-    private ClientCheck(Minecraft minecraft, Step step, long nowMillis) {
+    /**
+     * Creates the check; it waits for the title screen first.
+     *
+     * @param minecraft the game
+     * @param nowMillis the current time
+     */
+    private ClientCheck(Minecraft minecraft, long nowMillis) {
         this.minecraft = minecraft;
-        this.step = step;
-        this.startMillis = nowMillis;
+        this.phaseStartMillis = nowMillis;
     }
 
     /**
-     * Starts the check if the run names a step. The options are set here, before the first screen is chosen: the accessibility screen of a fresh game directory or NeoForge's screen of mod loading
-     * warnings would otherwise stop the quick play join, and a game that pauses when its window loses focus would cover the list with the pause menu.
+     * Starts the check if the run asks for it. The options are set here, before the first screen is chosen: the accessibility screen of a fresh game directory or NeoForge's screen of mod loading
+     * warnings would otherwise come before the title screen, and a game that pauses when its window loses focus would cover the list with the pause menu.
      *
      * @param event the client setup event on the mod bus
      */
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
-        String id = System.getProperty(STEP_PROPERTY);
-        if (id == null) {
+        if (!Boolean.getBoolean(CHECK_PROPERTY)) {
             return;
         }
         event.enqueueWork(() -> {
-            Step step = Arrays.stream(Step.values()).filter(candidate -> candidate.id.equals(id)).findFirst().orElse(null);
-            if (step == null) {
-                LOG.error("{}{} failed: unknown step", PREFIX, id);
-                System.exit(1);
-            }
             Minecraft minecraft = Minecraft.getInstance();
             // The check reads the warnings itself (checkLoadWarnings), and they stay in the log
             NeoForgeClientConfig.INSTANCE.showLoadWarnings.set(false);
             minecraft.options.onboardAccessibility = false;
             minecraft.options.pauseOnLostFocus = false;
             minecraft.options.guiScale().set(GUI_SCALE);
+            minecraft.options.renderDistance().set(VIEW_DISTANCE);
             minecraft.resizeGui();
 
-            ClientCheck check = new ClientCheck(minecraft, step, Util.getMillis());
-            new File(minecraft.gameDirectory, Screenshot.SCREENSHOT_DIR + "/" + check.screenshotName()).delete();
+            ClientCheck check = new ClientCheck(minecraft, Util.getMillis());
             NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, tickEvent -> check.tick(Util.getMillis()));
-            LOG.info("{}{} started", PREFIX, step.id);
+            LOG.info("{}client started", PREFIX);
         });
     }
 
@@ -192,10 +224,18 @@ public final class ClientCheck {
             checkLoadWarnings();
         }
         switch (phase) {
+        case LOADING -> {
+            if (minecraft.gui.overlay() == null && minecraft.gui.screen() instanceof TitleScreen) {
+                begin(step, nowMillis);
+            }
+            else if (nowMillis - phaseStartMillis > JOIN_LIMIT_MILLIS) {
+                fail("the game did not reach the title screen within " + JOIN_LIMIT_MILLIS / 1000 + " s", nowMillis);
+            }
+        }
         case JOINING -> {
             if (minecraft.gui.screen() instanceof DisconnectedScreen) {
                 // Refused or dropped, for example by a white-list; the reason is in the server's log
-                fail("the server refused or dropped the connection");
+                fail("the server refused or dropped the connection", nowMillis);
             }
             else if (hasJoinedWithAllPlayers()) {
                 LOG.info("{}{} joined; GUI {} x {}", PREFIX, step.id, minecraft.getWindow().getGuiScaledWidth(), minecraft.getWindow().getGuiScaledHeight());
@@ -206,8 +246,8 @@ public final class ClientCheck {
                     enter(Phase.HOLDING, nowMillis);
                 }
             }
-            else if (nowMillis - startMillis > JOIN_LIMIT_MILLIS) {
-                fail("the list did not hold " + step.players + " players within " + JOIN_LIMIT_MILLIS / 1000 + " s");
+            else if (nowMillis - phaseStartMillis > JOIN_LIMIT_MILLIS) {
+                fail("the list did not hold " + step.players + " players within " + JOIN_LIMIT_MILLIS / 1000 + " s", nowMillis);
             }
         }
         case HOLDING -> {
@@ -219,7 +259,7 @@ public final class ClientCheck {
         case SHOWING_TAB -> {
             minecraft.gui.toastManager().clear();
             if (minecraft.gui.screen() != settingsScreen) {
-                fail("the settings screen closed");
+                fail("the settings screen closed", nowMillis);
             }
             else if (nowMillis - phaseStartMillis >= TAB_SHOW_MILLIS) {
                 grab(nowMillis);
@@ -232,11 +272,11 @@ public final class ClientCheck {
                     prepareSettingsShot(settingsShot + 1, nowMillis);
                 }
                 else {
-                    finish();
+                    finish(nowMillis);
                 }
             }
             else if (nowMillis - phaseStartMillis > SAVE_LIMIT_MILLIS) {
-                fail("the screenshot was not written within " + SAVE_LIMIT_MILLIS / 1000 + " s");
+                fail("the screenshot was not written within " + SAVE_LIMIT_MILLIS / 1000 + " s", nowMillis);
             }
         }
         case FINISHED -> {
@@ -260,7 +300,9 @@ public final class ClientCheck {
             }
         }
         if (!scorelineWarnings.isEmpty()) {
-            fail("mod loading warning about Scoreline: " + String.join("; ", scorelineWarnings));
+            // Not a step's own failure: the steps still run
+            hasFailed = true;
+            LOG.error("{}start failed: mod loading warning about Scoreline: {}", PREFIX, String.join("; ", scorelineWarnings));
         }
     }
 
@@ -268,6 +310,54 @@ public final class ClientCheck {
         IModInfo mod = issue.affectedMod();
         IModFile file = issue.affectedModFile();
         return (mod != null && mod.getModId().equals(Constants.MOD_ID)) || (file != null && file.getModInfos().stream().anyMatch(info -> info.getModId().equals(Constants.MOD_ID)));
+    }
+
+    /**
+     * Starts a step: joins its server, or creates the singleplayer world.
+     *
+     * @param next the step
+     * @param nowMillis the current time
+     */
+    private void begin(Step next, long nowMillis) {
+        step = next;
+        LOG.info("{}{} started", PREFIX, step.id);
+        // First, so a connection refused at once is noticed in this phase
+        enter(Phase.JOINING, nowMillis);
+        if (step.server != null) {
+            ServerData server = new ServerData(step.id, step.server, ServerData.Type.OTHER);
+            ConnectScreen.startConnecting(new TitleScreen(), minecraft, ServerAddress.parseString(step.server), server, false, null);
+        }
+        else {
+            // Peaceful: slimes spawn on flat land, and a killed player would get the death screen in place of the settings
+            LevelSettings.DifficultySettings peaceful = new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false);
+            LevelSettings settings = new LevelSettings(WORLD, GameType.SURVIVAL, peaceful, true, WorldDataConfiguration.DEFAULT);
+            minecraft.createWorldOpenFlows().createFreshLevel(WORLD, settings, WorldOptions.testWorldWithRandomSeed(), WorldPresets::createTestWorldDimensions, new TitleScreen());
+        }
+    }
+
+    /**
+     * Leaves the step's world and starts the next step, or quits the game after the last one. Leaving tells the server with Scoreline to move on to the next step's mock players.
+     *
+     * @param nowMillis the current time
+     */
+    private void leave(long nowMillis) {
+        minecraft.options.keyPlayerList.setDown(false);
+        if (minecraft.level != null) {
+            minecraft.disconnectFromWorld(Component.literal("Scoreline client check done"));
+        }
+        // Also ends a connection attempt that took too long: the game starts no second one while its screen shows
+        minecraft.gui.setScreen(new TitleScreen());
+        int next = step.ordinal() + 1;
+        if (next < Step.values().length) {
+            begin(Step.values()[next], nowMillis);
+            return;
+        }
+        phase = Phase.FINISHED;
+        LOG.info("{}done", PREFIX);
+        if (hasFailed) {
+            System.exit(1);
+        }
+        minecraft.stop();
     }
 
     /**
@@ -279,12 +369,12 @@ public final class ClientCheck {
         ModContainer container = ModList.get().getModContainerById(Constants.MOD_ID).orElseThrow();
         IConfigScreenFactory factory = IConfigScreenFactory.getForMod(container.getModInfo()).orElse(null);
         if (factory == null) {
-            fail("Scoreline registered no config screen");
+            fail("Scoreline registered no config screen", nowMillis);
             return;
         }
         Screen screen = factory.createScreen(container, null);
         if (!(screen instanceof SettingsScreen settings)) {
-            fail("the config screen is a " + screen.getClass().getName() + ", not Scoreline's SettingsScreen");
+            fail("the config screen is a " + screen.getClass().getName() + ", not Scoreline's SettingsScreen", nowMillis);
             return;
         }
         // Setting the screen runs its init, which builds the tab bar
@@ -293,7 +383,7 @@ public final class ClientCheck {
         LOG.info("{}{}: the settings screen has {} tabs", PREFIX, step.id, settings.tabCount());
         // The check's world runs in this game, so the screen shows General and Server
         if (settings.tabCount() != SETTINGS_TABS) {
-            fail("the settings screen has " + settings.tabCount() + " tabs, not " + SETTINGS_TABS);
+            fail("the settings screen has " + settings.tabCount() + " tabs, not " + SETTINGS_TABS, nowMillis);
             return;
         }
         prepareSettingsShot(1, nowMillis);
@@ -426,26 +516,29 @@ public final class ClientCheck {
     }
 
     /**
-     * Checks that the screenshot exists, releases TAB, leaves the server and quits the game.
+     * Checks that the step's last screenshot exists and goes on with the next step.
+     *
+     * @param nowMillis the current time
      */
-    private void finish() {
-        phase = Phase.FINISHED;
-        minecraft.options.keyPlayerList.setDown(false);
+    private void finish(long nowMillis) {
         File screenshot = new File(minecraft.gameDirectory, Screenshot.SCREENSHOT_DIR + "/" + screenshotName());
         if (!screenshot.isFile()) {
-            fail("no screenshot at " + screenshot);
+            fail("no screenshot at " + screenshot, nowMillis);
             return;
         }
         LOG.info("{}{} ok", PREFIX, step.id);
-        // Leaving tells the screenshot server that the check is done with it
-        minecraft.disconnectFromWorld(Component.literal("Scoreline client check done"));
-        LOG.info("{}done", PREFIX);
-        minecraft.stop();
+        leave(nowMillis);
     }
 
-    private void fail(String reason) {
-        phase = Phase.FINISHED;
+    /**
+     * Logs why the step failed and goes on with the next one.
+     *
+     * @param reason what went wrong
+     * @param nowMillis the current time
+     */
+    private void fail(String reason, long nowMillis) {
+        hasFailed = true;
         LOG.error("{}{} failed: {}", PREFIX, step.id, reason);
-        System.exit(1);
+        leave(nowMillis);
     }
 }
