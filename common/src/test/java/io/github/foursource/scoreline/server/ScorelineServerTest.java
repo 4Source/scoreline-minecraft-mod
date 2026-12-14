@@ -23,14 +23,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import io.github.foursource.scoreline.CapturedLog;
+import io.github.foursource.scoreline.api.StatAbout;
+import io.github.foursource.scoreline.api.StatDefinition;
+import io.github.foursource.scoreline.api.StatKind;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import net.minecraft.SharedConstants;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.stats.Stat;
 import net.minecraft.stats.Stats;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 
@@ -64,7 +69,7 @@ public class ScorelineServerTest {
     @TempDir
     Path dir;
 
-    /** Every warning the settings gave, in order. */
+    /** Every warning the settings and the API stats gave, in order. */
     private final List<String> warnings = new ArrayList<>();
 
     private FakeGameServer game;
@@ -99,16 +104,21 @@ public class ScorelineServerTest {
         game.online.add(a);
     }
 
-    /** No test may pass on settings the store warned about, for example a file it could not read as written. */
+    /** No test may pass on settings the store warned about, for example a file it could not read as written, or on an API stat that was left out. */
     @AfterEach
-    void noSettingsWarnings() {
+    void noWarnings() {
         assertEquals(List.of(), warnings);
     }
 
-    /** Loads the settings from {@link #dir} and builds a server on them, listening to their changes as the loader wires it. */
-    private ScorelineServer<FakePlayer> newServer() {
+    /**
+     * Loads the settings from {@link #dir} and builds a server on them, listening to their changes as the loader wires it.
+     *
+     * @param definitions the API stats of the server's mods
+     * @return the server, without any player joined
+     */
+    private ScorelineServer<FakePlayer> newServer(StatDefinition... definitions) {
         settings = ServerSettings.load(dir, dir.resolve("defaultconfigs"), warnings::add);
-        ScorelineServer<FakePlayer> built = new ScorelineServer<>(game, settings);
+        ScorelineServer<FakePlayer> built = new ScorelineServer<>(game, settings, new ServerStats<>(game, List.of(definitions), (message, error) -> warnings.add(message), () -> 0));
         settings.addListener(built::onRefreshIntervalChanged, ServerSettings.REFRESH_INTERVAL);
         settings.addListener(built::onBudgetCapacityChanged, ServerSettings.BUDGET_CAPACITY);
         return built;
@@ -526,5 +536,55 @@ public class ScorelineServerTest {
         Optional<StatsResponsePayload> answer = server.onStatsRequest(a, requested, 0);
 
         assertEquals(Optional.of(response(List.of(DEATHS), new PlayerStats(A_ID, List.of(3L)))), answer);
+    }
+
+    /**
+     * Bug: rows and IDs out of step, because each stat now appends to every row
+     */
+    @Test
+    void t681_minecraftAndApiStatsInTheRequestsOrder() {
+        StatDefinition done = StatDefinition.general(Identifier.parse("questmod:done"), "stat.done", StatKind.COUNTER, player -> 0).build();
+        StatDefinition sold = StatDefinition.about(StatAbout.everyItem(), Identifier.parse("shopmod:sold"), "stat.sold", StatKind.COUNTER, (player, item) -> 0).build();
+        game.setApiValue(a, done, () -> 11);
+        game.setApiValue(b, done, () -> 12);
+        game.setApiValue(a, sold, () -> 21);
+        game.setApiValue(b, sold, () -> 22);
+        game.online.add(b);
+        server = newServer(done, sold);
+        joinA();
+
+        String bowsSold = "shopmod.sold:minecraft.bow";
+        Optional<StatsResponsePayload> answer = server.onStatsRequest(a, List.of(bowsSold, UNKNOWN, DEATHS, "questmod:done"), 0);
+
+        assertEquals(Optional.of(response(List.of(bowsSold, DEATHS, "questmod:done"), new PlayerStats(A_ID, List.of(21L, 3L, 11L)), new PlayerStats(B_ID, List.of(22L, 4L, 12L)))), answer);
+        assertEquals(List.of(Items.BOW, Items.BOW), game.apiReads.stream().filter(read -> read.definition() == sold).map(FakeGameServer.ApiRead::object).toList());
+    }
+
+    /**
+     * Bug: a mod that kicks a player, or logs one in, while it is asked for a value: a row without the value, or a value in another player's row, because the game's own list is read meanwhile
+     */
+    @Test
+    void t681_playersChangeWhileAModAnswers() {
+        StatDefinition done = StatDefinition.general(Identifier.parse("questmod:done"), "stat.done", StatKind.COUNTER, player -> 0).build();
+        game.online.add(b);
+        server = newServer(done);
+        joinA();
+        Optional<StatsResponsePayload> both = Optional.of(response(List.of("questmod:done", DEATHS), new PlayerStats(A_ID, List.of(11L, 3L)), new PlayerStats(B_ID, List.of(12L, 4L))));
+        List<FakePlayer> online = List.copyOf(game.online);
+
+        game.setApiValue(a, done, () -> {
+            game.online.remove(b);
+            return 11;
+        });
+        game.setApiValue(b, done, () -> 12);
+        assertEquals(both, server.onStatsRequest(a, List.of("questmod:done", DEATHS), 0), "one leaves");
+
+        game.online.clear();
+        game.online.addAll(online);
+        game.setApiValue(a, done, () -> {
+            game.online.addFirst(b);
+            return 11;
+        });
+        assertEquals(both, server.onStatsRequest(a, List.of("questmod:done", DEATHS), 0), "one joins");
     }
 }

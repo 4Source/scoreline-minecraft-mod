@@ -526,9 +526,29 @@ public sealed interface Setting<T> {
         }
 
         /**
-         * Whether an ID has the form of a stat ID, {@code <type>:<namespace>.<path>}, each part from Minecraft's resource location characters, the path also with {@code /}, and fits a request. Does
-         * not check that the stat exists: the registries of mods differ between games. The server also checks requests with it, so {@code ObjectiveCriteria.byName}, which throws for other characters,
-         * never sees a malformed ID. It does so for each ID of each request, so this allocates nothing, unlike a regular expression.
+         * Whether an ID has the form of a Minecraft stat's ID, {@code <type>:<namespace>.<path>}, and fits a request. The type is {@code <namespace>.<path>} too, or a namespace alone. Each part has
+         * Minecraft's resource location characters, a path also {@code /}. Another mod's stat about an item, block or mob has the same form.
+         * <p>
+         * Does not check that the stat exists. Only an ID of this form may reach {@code ObjectiveCriteria.byName}, which throws for other characters. A client can send the server any number of
+         * unknown IDs, so this allocates nothing, unlike a regular expression.
+         *
+         * @param id the ID to check
+         * @return whether it matches the form and has at most {@link Protocol#MAX_STAT_ID_LENGTH} characters
+         */
+        public static boolean isMinecraftStatId(String id) {
+            if (id.length() > Protocol.MAX_STAT_ID_LENGTH) {
+                return false;
+            }
+            int colon = id.indexOf(':');
+            // The type as a namespace alone comes first: that may hold dots, but no slash, which only a path may have
+            return colon >= 1 && (hasOnlyIdCharacters(id, 0, colon, false) || isNamespaceAndPath(id, 0, colon)) && isNamespaceAndPath(id, colon + 1, id.length());
+        }
+
+        /**
+         * Whether an ID has the form of a stat ID and fits a request: that of {@link #isMinecraftStatId}, or {@code <namespace>:<path>}, which a general stat of another mod has.
+         * <p>
+         * Does not check that the stat exists: the registries of mods differ between games. A Minecraft stat's ID without its second namespace, such as {@code minecraft.mined:diamond_ore}, therefore
+         * passes as the ID of a general stat that nobody defined.
          *
          * @param id the ID to check
          * @return whether it matches the form and has at most {@link Protocol#MAX_STAT_ID_LENGTH} characters
@@ -538,13 +558,7 @@ public sealed interface Setting<T> {
                 return false;
             }
             int colon = id.indexOf(':');
-            // The namespace has at least one character, and may hold dots itself; the first dot that can end it leaves the most to the path, which allows more characters
-            int dot = id.indexOf('.', colon + 2);
-            if (colon < 1 || dot == id.length() - 1) {
-                return false;
-            }
-            // Without a dot, the path's check covers the whole ID and fails at the colon
-            return hasOnlyIdCharacters(id, 0, colon, false) && hasOnlyIdCharacters(id, colon + 1, dot, false) && hasOnlyIdCharacters(id, dot + 1, id.length(), true);
+            return isMinecraftStatId(id) || (colon >= 1 && colon < id.length() - 1 && hasOnlyIdCharacters(id, 0, colon, false) && hasOnlyIdCharacters(id, colon + 1, id.length(), true));
         }
 
         /**
@@ -565,6 +579,23 @@ public sealed interface Setting<T> {
                 }
             }
             return true;
+        }
+
+        /**
+         * Checks whether one part of an ID is a namespace, a dot and a path, neither of them empty.
+         * <p>
+         * In an ID without any dot, the type passes here by mistake, but the part after the colon never does, so {@link #isMinecraftStatId} still refuses the ID.
+         *
+         * @param id the ID
+         * @param start the part's first character
+         * @param end the character after the part's last one
+         * @return whether the part has this form
+         */
+        private static boolean isNamespaceAndPath(String id, int start, int end) {
+            // The namespace has at least one character, and may hold dots itself; the first dot that can end it leaves the most to the path, which allows more characters
+            int dot = id.indexOf('.', start + 1);
+            // A dot behind the part fails the first check. Without any dot, at -1, the last check covers the ID from its start: for the part after the colon it fails at the colon
+            return dot < end - 1 && hasOnlyIdCharacters(id, start, dot, false) && hasOnlyIdCharacters(id, dot + 1, end, true);
         }
     }
 }

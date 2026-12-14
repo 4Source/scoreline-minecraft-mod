@@ -23,4 +23,7 @@ public final class Protocol {
 
     /** Most characters one stat ID may have; bounds what a client can make the server decode. */
     public static final int MAX_STAT_ID_LENGTH = 256;
+
+    /** Most stat definitions of other mods one server takes; those past it are left out, with a warning. Bounds what a client has to take in about them. */
+    public static final int MAX_DEFINITIONS = 1000;
 }

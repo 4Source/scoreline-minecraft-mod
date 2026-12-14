@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import io.github.foursource.scoreline.api.StatDefinition;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 
@@ -74,5 +75,18 @@ public class ClientStatsTest {
 
         assertEquals(OptionalLong.of(6), stats.value(A, DEATHS));
         assertEquals(OptionalLong.empty(), stats.value(B, DEATHS));
+    }
+
+    /**
+     * Bug: the number reserved for "no value" shown as a number, or its neighbour taken for it
+     */
+    @Test
+    void t682_noValueIsEmpty() {
+        ClientStats stats = new ClientStats();
+
+        stats.onResponse(new StatsResponsePayload(List.of("questmod:done", "questmod:balance"), List.of(new PlayerStats(A, List.of(StatDefinition.NO_VALUE, Long.MIN_VALUE + 1)))));
+
+        assertEquals(OptionalLong.empty(), stats.value(A, "questmod:done"));
+        assertEquals(OptionalLong.of(Long.MIN_VALUE + 1), stats.value(A, "questmod:balance"));
     }
 }

@@ -3,6 +3,9 @@ package io.github.foursource.scoreline.server;
 import java.util.List;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+
+import io.github.foursource.scoreline.api.StatDefinition;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.stats.Stat;
 
@@ -54,4 +57,14 @@ public interface GameServer<P> {
      * @return the value as the game counts it
      */
     int getStatValueOf(P player, Stat<?> stat);
+
+    /**
+     * Returns a player's current value of a stat another mod defined. Runs that mod's code, so it can throw anything.
+     *
+     * @param player the player
+     * @param definition the stat's definition
+     * @param object the item, block or entity type to get the value for, which must fit what the definition is about; {@code null} for a general stat
+     * @return the value, or {@link StatDefinition#NO_VALUE} if the player has none
+     */
+    long getApiValueOf(P player, StatDefinition definition, @Nullable Object object);
 }

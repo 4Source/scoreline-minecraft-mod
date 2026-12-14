@@ -1,12 +1,8 @@
 package io.github.foursource.scoreline.server;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-
-import org.jspecify.annotations.Nullable;
 
 import io.github.foursource.scoreline.ScorelineCommon;
 import io.github.foursource.scoreline.net.Protocol;
@@ -14,9 +10,6 @@ import io.github.foursource.scoreline.net.RequestGate;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
-import io.github.foursource.scoreline.settings.Setting.UniqueStatListSetting;
-import net.minecraft.stats.Stat;
-import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 
 /**
  * The server side of the protocol: greets players that have the mod and answers their stats requests.
@@ -36,27 +29,29 @@ public class ScorelineServer<P> {
     /** Decides which requests are answered: joined players only, within their budget, and only known stat IDs. */
     private final RequestGate requestGate;
 
-    /** The stats asked for so far, by ID; at most as many as the game has. Used on the server thread only, as everything here. */
-    private final Map<String, Stat<?>> stats = new HashMap<>();
     /** The running game server. */
     private final GameServer<P> server;
     /** The server's settings. */
     private final ServerSettings settings;
+    /** Every stat the server can answer, Minecraft's and those of other mods. */
+    private final ServerStats<P> stats;
 
     /**
-     * Creates the server side with no player joined yet. The stats it answers are playtime and deaths.
+     * Creates the server side with no player joined yet.
      * <p>
      * It does not listen to the settings itself: the loader adds {@link #onRefreshIntervalChanged} and {@link #onBudgetCapacityChanged} as listeners, so building a server in a test has no side
      * effect.
      *
      * @param server the running game server, as the loader sees it
      * @param settings the server's settings, already loaded
+     * @param stats the stats it answers
      */
-    public ScorelineServer(GameServer<P> server, ServerSettings settings) {
-        this.requestGate = new RequestGate(id -> statOf(id).isPresent(), settings.get(ServerSettings.BUDGET_CAPACITY), settings.get(ServerSettings.REFRESH_INTERVAL), BUDGET_HEADROOM_PERCENT,
+    public ScorelineServer(GameServer<P> server, ServerSettings settings, ServerStats<P> stats) {
+        this.requestGate = new RequestGate(id -> stats.find(id).isPresent(), settings.get(ServerSettings.BUDGET_CAPACITY), settings.get(ServerSettings.REFRESH_INTERVAL), BUDGET_HEADROOM_PERCENT,
                 MIN_HEADROOM_MILLIS);
         this.server = server;
         this.settings = settings;
+        this.stats = stats;
     }
 
     /**
@@ -125,22 +120,29 @@ public class ScorelineServer<P> {
         }
 
         // Every online player, the requester included, so the response is never without rows
-        List<P> online = server.getOnlinePlayers();
+        // A copy: the stats run mods' code, which could kick a player and so change the game's own list while it is read
+        List<P> online = List.copyOf(server.getOnlinePlayers());
 
         // The gate only lets known IDs through, so each is found
-        List<Stat<?>> requested = new ArrayList<>(statIds.size());
+        List<ServerStat<P>> requested = new ArrayList<>(statIds.size());
         for (String id : statIds) {
-            requested.add(statOf(id).orElseThrow());
+            requested.add(stats.find(id).orElseThrow());
+        }
+
+        // One row per player, in the order of online
+        List<List<Long>> rows = new ArrayList<>(online.size());
+        for (P _ : online) {
+            rows.add(new ArrayList<>(statIds.size()));
+        }
+
+        // Each stat adds one value to every row, so the values get the order of statIds, which the payload requires
+        for (ServerStat<P> stat : requested) {
+            stat.appendValues(online, rows);
         }
 
         List<PlayerStats> playerStats = new ArrayList<>(online.size());
-        for (P player : online) {
-            List<Long> values = new ArrayList<>(statIds.size());
-            // Same order as statIds, which the payload requires
-            for (Stat<?> stat : requested) {
-                values.add((long) server.getStatValueOf(player, stat));
-            }
-            playerStats.add(new PlayerStats(server.getUUIDOf(player), values));
+        for (int i = 0; i < online.size(); i++) {
+            playerStats.add(new PlayerStats(server.getUUIDOf(online.get(i)), rows.get(i)));
         }
 
         return Optional.of(new StatsResponsePayload(statIds, playerStats));
@@ -168,31 +170,5 @@ public class ScorelineServer<P> {
      */
     public void onBudgetCapacityChanged() {
         requestGate.setCapacity(settings.get(ServerSettings.BUDGET_CAPACITY));
-    }
-
-    /**
-     * The stat with an ID, checked and looked up only the first time it is asked for. An unknown ID is not kept, so a client cannot fill the memory with made-up ones.
-     *
-     * @param id an ID from a request
-     * @return the stat, or empty if the server cannot answer the ID
-     */
-    private Optional<Stat<?>> statOf(String id) {
-        return Optional.ofNullable(stats.computeIfAbsent(id, ScorelineServer::lookUp));
-    }
-
-    /**
-     * Looks a stat up by its ID, as the game names it.
-     *
-     * @param id an ID from a request
-     * @return the stat, or {@code null} for a malformed ID, an unknown one, a criterion that is no stat, or an alias whose name differs from {@code id}
-     */
-    private static @Nullable Stat<?> lookUp(String id) {
-        if (UniqueStatListSetting.isValidStatId(id)) {
-            Optional<ObjectiveCriteria> criterion = ObjectiveCriteria.byName(id);
-            if (criterion.isPresent() && criterion.get() instanceof Stat<?> stat && stat.getName().equals(id)) {
-                return stat;
-            }
-        }
-        return null;
     }
 }

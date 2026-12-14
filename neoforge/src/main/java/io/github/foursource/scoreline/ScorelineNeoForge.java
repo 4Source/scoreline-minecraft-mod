@@ -1,13 +1,20 @@
 package io.github.foursource.scoreline;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.ServiceLoader;
 
+import io.github.foursource.scoreline.api.StatDefinition;
+import io.github.foursource.scoreline.api.StatProvider;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import io.github.foursource.scoreline.platform.NeoForgeGameServer;
+import io.github.foursource.scoreline.server.GameServer;
 import io.github.foursource.scoreline.server.ScorelineServer;
 import io.github.foursource.scoreline.server.ServerSettings;
+import io.github.foursource.scoreline.server.ServerStats;
+import io.github.foursource.scoreline.server.StatProviders;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Util;
 import net.neoforged.bus.api.IEventBus;
@@ -107,13 +114,18 @@ public final class ScorelineNeoForge {
     }
 
     /**
-     * Loads the server settings and creates the protocol's server side before any player can join; a change of the settings reaches the server side through a listener.
+     * Collects the stats other mods define, loads the server settings and creates the protocol's server side before any player can join; a change of the settings reaches the server side through a
+     * listener.
      *
      * @param event the server start event
      */
     private void onServerStarting(ServerStartingEvent event) {
+        GameServer<ServerPlayer> gameServer = new NeoForgeGameServer(event.getServer());
+        // A new loader for each start: a loader keeps the providers it created, and a new singleplayer world must not get those of the last one
+        List<StatDefinition> definitions = StatProviders.definitionsOf(ServiceLoader.load(StatProvider.class, StatProvider.class.getClassLoader()).iterator(), ScorelineCommon.LOG::warn);
+        ServerStats<ServerPlayer> serverStats = new ServerStats<>(gameServer, definitions, ScorelineCommon.LOG::warn, System::nanoTime);
         ServerSettings settings = ServerSettings.load(FMLPaths.CONFIGDIR.get(), FMLPaths.GAMEDIR.get().resolve(FMLConfig.defaultConfigPath()), ScorelineCommon.LOG::warn);
-        server = new ScorelineServer<>(new NeoForgeGameServer(event.getServer()), settings);
+        server = new ScorelineServer<>(gameServer, settings, serverStats);
         settings.addListener(server::onRefreshIntervalChanged, ServerSettings.REFRESH_INTERVAL);
         settings.addListener(server::onBudgetCapacityChanged, ServerSettings.BUDGET_CAPACITY);
         ScorelineNeoForge.settings = settings;

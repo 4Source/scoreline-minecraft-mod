@@ -3,6 +3,9 @@ package io.github.foursource.scoreline.server;
 import java.util.List;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+
+import io.github.foursource.scoreline.api.StatDefinition;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.stats.Stat;
 
@@ -42,6 +45,11 @@ class BenchmarkGameServer implements GameServer<UUID> {
 
     @Override
     public int getStatValueOf(UUID player, Stat<?> stat) {
+        return 1;
+    }
+
+    @Override
+    public long getApiValueOf(UUID player, StatDefinition definition, @Nullable Object object) {
         return 1;
     }
 }
