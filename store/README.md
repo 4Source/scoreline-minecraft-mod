@@ -36,7 +36,7 @@ each file, so the description does not repeat them.
 ## Updating the stores
 
 - **CurseForge:** by hand on the project's edit page, once the release is published. Its upload API only takes files.
-- **Modrinth** (from v0.9): its API can change all of this. The fields map like this:
+- **Modrinth** (from v0.12): its API can change all of this. The fields map like this:
 
 | Here | Modrinth API |
 | --- | --- |
