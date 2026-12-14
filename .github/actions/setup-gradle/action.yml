@@ -1,0 +1,25 @@
+name: Set up Gradle
+description: Gradle with the shared download cache and patient downloads, for every job that runs Gradle
+
+inputs:
+  save-cache:
+    description: "'true' only for the one job that downloads everything (build in build.yml); it saves on master"
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    # Maven Central answers a busy GitHub machine with 429 (Too Many Requests) for a while. By default Gradle gives up
+    # after 3 tries within 3 seconds; with these it waits 2, 4, 8, … seconds, 2 minutes in all
+    - name: Let Gradle wait for a busy repository
+      shell: bash
+      run: >-
+        echo "GRADLE_OPTS=-Dorg.gradle.internal.repository.max.tentatives=7
+        -Dorg.gradle.internal.repository.initial.backoff=2000" >> "$GITHUB_ENV"
+
+    # One job saves, all others read what it saved. If each job saved, it would prefer its own last cache, and after a
+    # new dependency all of them would download at once, although the build has it already
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@v6
+      with:
+        cache-read-only: ${{ inputs.save-cache != 'true' || github.ref != 'refs/heads/master' }}

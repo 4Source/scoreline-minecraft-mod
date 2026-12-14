@@ -111,7 +111,7 @@ jobs:
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       # release.yml's checks already ran the smoke test and the load run, before anything was created
       - name: Build

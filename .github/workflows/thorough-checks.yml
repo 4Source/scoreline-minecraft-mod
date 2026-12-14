@@ -54,7 +54,7 @@ jobs:
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       - name: Compare allocation with the baseline
         env:
@@ -111,7 +111,7 @@ jobs:
 
       - name: Set up Gradle
         if: steps.changes.outputs.run == 'true'
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       - name: Mutation testing
         if: steps.changes.outputs.run == 'true'
@@ -156,7 +156,7 @@ jobs:
 
       - name: Set up Gradle
         if: steps.changes.outputs.run == 'true'
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       # Jazzer fuzzes one @FuzzTest per run, so each target gets its own; each runs for its maxDuration (120 s)
       - name: Fuzz each decoder
@@ -212,7 +212,7 @@ jobs:
 
       - name: Set up Gradle
         if: steps.changes.outputs.run == 'true'
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       # Starting the vanilla server accepts Mojang's EULA (eula=true), as the spec decides
       - name: Client startup check
@@ -312,7 +312,7 @@ jobs:
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       - name: Measure one round of time and allocation
         env:
@@ -356,7 +356,7 @@ jobs:
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       # The rounds' folders are named after their round, so they do not overwrite each other
       - name: Download the rounds
@@ -445,7 +445,7 @@ jobs:
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       - name: Build the jar
         run: ./gradlew build
@@ -489,7 +489,7 @@ jobs:
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       # Five real client starts with screenshots; starting the vanilla server accepts Mojang's EULA
       - name: Client startup check
