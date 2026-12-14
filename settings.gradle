@@ -14,5 +14,7 @@ rootProject.name = 'scoreline-minecraft-mod'
 includeBuild('build-logic')
 include('common')
 include('neoforge')
+// The published API; common and the loaders use it
+include('api')
 // Development tools (performance comparison); plain Java, never part of the mod
 include('tools')

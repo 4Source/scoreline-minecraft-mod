@@ -1,0 +1,45 @@
+// The classes another mod compiles against. A module of its own, so using anything else of Scoreline here does not compile.
+// Its classes are also packed into Scoreline's jar (multiloader-loader), and common's checks measure them (apiClasses).
+// Not built with multiloader-common, which would publish the jar under the mod's own name and mark it for one loader.
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev'
+    id 'scoreline-style'
+}
+
+base {
+    archivesName = "${mod_id}-${project.name}-${minecraft_version}"
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(java_version)
+}
+
+tasks.withType(Jar).configureEach {
+    from(rootProject.file('LICENSE')) {
+        rename { "${it}_${mod_name}" }
+    }
+}
+
+neoForge {
+    neoFormVersion = neo_form_version
+}
+
+configurations {
+    // The source folder: each loader compiles it into its own jar
+    apiJava {
+        canBeResolved = false
+        canBeConsumed = true
+    }
+    // The compiled classes alone: common's coverage gate, mutation tests and benchmark rule read them
+    apiClasses {
+        canBeResolved = false
+        canBeConsumed = true
+    }
+}
+
+artifacts {
+    apiJava sourceSets.main.java.sourceDirectories.singleFile
+    // Bound to compileJava, so a consumer's compilation waits for it
+    apiClasses sourceSets.main.java.classesDirectory
+}

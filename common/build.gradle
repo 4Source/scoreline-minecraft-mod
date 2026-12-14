@@ -20,6 +20,7 @@ neoForge {
 }
 
 dependencies {
+    api(project(':api'))
     // Fabric and NeoForge both bundle Mixin and MixinExtras, so common only compiles against them
     compileOnly(libs.sponge.mixin)
     compileOnly(libs.mixinextras.common)
@@ -47,6 +48,15 @@ configurations {
         canBeResolved = false
         canBeConsumed = true
     }
+    // The api module's compiled classes, for the coverage gate, the mutation tests and the benchmark rule
+    apiClasses {
+        canBeResolved = true
+        canBeConsumed = false
+    }
+}
+
+dependencies {
+    apiClasses(project(path: ':api', configuration: 'apiClasses'))
 }
 
 artifacts {
@@ -117,9 +127,10 @@ def coverageExcludes = [
     'io/github/foursource/scoreline/mixin/PlayerTabOverlayAccessor',
 ]
 
-// All compiled classes of main. A FileTree is lazy: Gradle evaluates it only when a task runs,
-// after compileJava has produced the classes.
-def mainClasses = files(sourceSets.main.output.classesDirs).asFileTree
+// All compiled classes of main and of the api module, whose tests live here. A FileTree is lazy: Gradle evaluates it
+// only when a task runs, after both modules' compileJava has produced the classes.
+def mainClassesDirs = files(sourceSets.main.output.classesDirs, configurations.apiClasses)
+def mainClasses = mainClassesDirs.asFileTree
 
 // Each listed file with its nested and anonymous classes (Name$1.class, Name$Inner.class); lambdas make no class files.
 def coverageExcludePatterns = coverageExcludes.collectMany { [it + '.class', it + '$*.class'] }
@@ -148,6 +159,7 @@ def checkCoverageClasses = tasks.register('checkCoverageClasses') {
 
 tasks.named('jacocoTestReport') {
     classDirectories.setFrom(measuredClasses)
+    sourceDirectories.from(project(':api').file('src/main/java'))
 }
 
 tasks.named('jacocoTestCoverageVerification') {
@@ -246,8 +258,8 @@ def jmhTest = tasks.register('jmhTest', Test) {
     // JMH and JOML read memory through sun.misc.Unsafe; JDK 25 warns about it on first use
     jvmArgs '--sun-misc-unsafe-memory-access=allow'
     // For BenchmarkRuleTest: where the compiled classes are, which classes are measured, and where the hot paths start
-    inputs.files(sourceSets.main.output.classesDirs)
-    systemProperty 'scoreline.mainClasses', sourceSets.main.output.classesDirs.asPath
+    inputs.files(mainClassesDirs)
+    doFirst { systemProperty 'scoreline.mainClasses', mainClassesDirs.asPath }
     systemProperty 'scoreline.benchmarkClasses', sourceSets.jmh.output.classesDirs.asPath
     systemProperty 'scoreline.coverageExcludes', coverageExcludes.join(',')
     systemProperty 'scoreline.hotRoots', hotRoots.join(',')
@@ -306,6 +318,7 @@ pitest {
     pitestVersion = libs.versions.pitest.core.get()
     junit5PluginVersion = libs.versions.pitest.junit5.get()
     targetClasses = ['io.github.foursource.scoreline.*']
+    additionalMutableCodePaths = configurations.apiClasses
     def pitExcludedClasses = coverageExcludes.collectMany { [it.replace('/', '.'), it.replace('/', '.') + '$*'] }
     excludedClasses = pitExcludedClasses
     targetTests = ['io.github.foursource.scoreline.*']

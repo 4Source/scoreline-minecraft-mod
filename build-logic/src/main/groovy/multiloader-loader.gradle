@@ -19,6 +19,7 @@ dependencies {
         }
     }
     commonJava(project(path: ':common', configuration: 'commonJava'))
+    commonJava(project(path: ':api', configuration: 'apiJava'))
     commonResources(project(path: ':common', configuration: 'commonResources'))
 }
 

@@ -210,7 +210,7 @@ def gameTestCoverageReport = tasks.register('gameTestCoverageReport', JacocoRepo
     group = 'verification'
     executionData gameTestExec
     classDirectories.setFrom(sourceSets.main.output.classesDirs)
-    sourceDirectories.setFrom(sourceSets.main.java.srcDirs, project(':common').file('src/main/java'))
+    sourceDirectories.setFrom(sourceSets.main.java.srcDirs, project(':common').file('src/main/java'), project(':api').file('src/main/java'))
     reports {
         html.required = true
         xml.required = true
@@ -228,7 +228,7 @@ tasks.named('runGameTestServer') {
 
 // Jar check: opens the built jar and fails, naming what it found, unless the metadata carries the mod's version
 // (scoreline-version.gradle) and no unfilled placeholder, every service registration names a class in the jar, no
-// game-test, client-check or spark class is packed.
+// game-test, client-check or spark class is packed, and the API's classes are in it.
 // Seconds, without starting Minecraft; the smoke test then starts the jar.
 def checkJar = tasks.register('checkJar') {
     description = 'Checks the contents of the built mod jar.'
@@ -266,6 +266,10 @@ def checkJar = tasks.register('checkJar') {
             def forbidden = ['io/github/foursource/scoreline/gametest/', 'io/github/foursource/scoreline/clientcheck/', 'me/lucko/']
             names.findAll { name -> forbidden.any { name.startsWith(it) } }.each {
                 problems << "${it} must not be in the mod jar"
+            }
+            def required = ['io/github/foursource/scoreline/api/StatProvider.class']
+            required.findAll { !names.contains(it) }.each {
+                problems << "${it} is missing from the mod jar"
             }
         }
         if (!problems.isEmpty()) {
