@@ -7,3 +7,14 @@ plugins {
     // Mutation testing in common and tools, declared here for the same reason
     alias(libs.plugins.pitest) apply false
 }
+
+// For the build workflow, whose cache all other jobs read: downloads what any task of the project could need, also the
+// tools that a plugin gets only when its task runs, such as PIT's
+allprojects {
+    tasks.register('downloadDependencies') {
+        description = 'Downloads the files of every configuration.'
+        group = 'build setup'
+        def resolvable = configurations.matching { it.canBeResolved }
+        doLast { resolvable.each { it.files } }
+    }
+}

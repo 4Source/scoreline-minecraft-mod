@@ -103,7 +103,7 @@ jobs:
 
       - name: Set up Gradle (dry run)
         if: ${{ inputs.dry_run }}
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       # What docs.yml would write when this release is published: the current file from gh-pages plus this release
       - name: Show the update.json it would write (dry run)
@@ -187,7 +187,7 @@ jobs:
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       - name: Measure one round against the previous release
         run: |
@@ -232,7 +232,7 @@ jobs:
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       # The rounds' folders are named after their round, so they do not overwrite each other
       - name: Download the rounds
@@ -303,7 +303,7 @@ jobs:
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       - name: Mutation testing
         run: ./gradlew :common:pitest :tools:pitest
@@ -346,7 +346,7 @@ jobs:
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       - name: Build
         run: ./gradlew build
@@ -391,7 +391,7 @@ jobs:
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       # Four real client starts with screenshots; starting the vanilla server accepts Mojang's EULA
       - name: Client startup check

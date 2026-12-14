@@ -92,7 +92,7 @@ jobs:
 
       - name: Set up Gradle
         if: github.event_name == 'release'
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       - name: Deploy a release
         if: github.event_name == 'release'
@@ -151,7 +151,7 @@ jobs:
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       # The deploy job just pushed gh-pages, so it exists; fetched again to get that push
       - name: Check out gh-pages next to it
@@ -219,7 +219,7 @@ jobs:
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
 
       # Fetched again to get the pushes of the jobs above
       - name: Check out gh-pages next to it

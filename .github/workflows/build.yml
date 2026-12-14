@@ -36,7 +36,14 @@ jobs:
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: ./.github/actions/setup-gradle
+        with:
+          save-cache: 'true'
+
+      # Also what only other jobs use (mutation tests, benchmarks, the client check): they read the cache this job saves.
+      # First, so a failing build still saves all of it
+      - name: Download every dependency
+        run: ./gradlew -q downloadDependencies
 
       - name: Check the scripts
         run: shellcheck scripts/*.sh
