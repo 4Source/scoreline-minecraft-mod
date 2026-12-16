@@ -17,7 +17,7 @@ import org.junit.jupiter.api.io.TempDir;
 import io.github.foursource.scoreline.CapturedLog;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
-import io.github.foursource.scoreline.net.payload.PlayerStats;
+import io.github.foursource.scoreline.net.wire.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import io.github.foursource.scoreline.server.ServerSettings;

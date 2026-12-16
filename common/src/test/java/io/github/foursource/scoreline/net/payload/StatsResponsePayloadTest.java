@@ -1,5 +1,6 @@
 package io.github.foursource.scoreline.net.payload;
 
+import io.github.foursource.scoreline.net.wire.PlayerStats;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

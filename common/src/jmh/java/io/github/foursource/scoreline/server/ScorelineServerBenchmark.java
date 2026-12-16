@@ -19,7 +19,7 @@ import io.github.foursource.scoreline.api.StatAbout;
 import io.github.foursource.scoreline.api.StatDefinition;
 import io.github.foursource.scoreline.api.StatKind;
 import io.github.foursource.scoreline.net.Protocol;
-import io.github.foursource.scoreline.net.payload.PlayerStats;
+import io.github.foursource.scoreline.net.wire.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import io.netty.buffer.ByteBuf;

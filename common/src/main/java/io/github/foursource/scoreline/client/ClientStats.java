@@ -6,7 +6,7 @@ import java.util.OptionalLong;
 import java.util.UUID;
 
 import io.github.foursource.scoreline.api.StatDefinition;
-import io.github.foursource.scoreline.net.payload.PlayerStats;
+import io.github.foursource.scoreline.net.wire.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 
 /**

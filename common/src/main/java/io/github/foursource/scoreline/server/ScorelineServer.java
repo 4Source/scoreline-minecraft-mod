@@ -8,7 +8,7 @@ import io.github.foursource.scoreline.ScorelineCommon;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.RequestGate;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
-import io.github.foursource.scoreline.net.payload.PlayerStats;
+import io.github.foursource.scoreline.net.wire.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 
 /**

@@ -28,7 +28,7 @@ import io.github.foursource.scoreline.api.StatDefinition;
 import io.github.foursource.scoreline.api.StatKind;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
-import io.github.foursource.scoreline.net.payload.PlayerStats;
+import io.github.foursource.scoreline.net.wire.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import net.minecraft.SharedConstants;
 import net.minecraft.resources.Identifier;

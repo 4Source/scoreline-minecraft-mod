@@ -1,5 +1,6 @@
-package io.github.foursource.scoreline.net.payload;
+package io.github.foursource.scoreline.net.wire;
 
+import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
