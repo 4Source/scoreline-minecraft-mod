@@ -29,7 +29,8 @@ Scoreline is a Minecraft mod that shows player statistics as extra columns in th
 | v0.10 | History privacy | Detail limits for others, deletion, graph access, allowed players, docs |
 | v0.11 | Server load and operators | Shared snapshot, change tracking, server settings for operators |
 | v0.12 | Public launch | Fabric build, Modrinth, daily version check, project pages |
-| v0.13 | Storage review | Decide from measured data whether levels and tiles change; if so, the new level table, packed files and the conversion of existing data |
+| v0.13 | Combined stats | Totals over tags in a Tags tab of the stat picker; API stats made from other stats (sums, formulas, value functions that declare what they read), each with the strictest mode of its inputs |
+| v0.14 | Storage review | Decide from measured data whether levels and tiles change; if so, the new level table, packed files and the conversion of existing data |
 | v1.0 | Stable | Stabilization after real-server testing; API declared stable |
 | Later |  | A view that includes offline players, support for larger servers |
 
@@ -54,11 +55,11 @@ Each step gets one or more implementation plans and ends with something that can
 | v0.11 | Graph basics | v0.8: the screen in part 1, the tile protocol in part 3 |
 | v0.12 | Graph interaction | v0.9 |
 | v0.13 | History privacy | v0.10 |
-| v0.14 | Storage review | v0.13 |
+| v0.14 | Storage review | v0.14 |
 
 ## Scope
 
-v0.1 to v0.7 build the TAB leaderboard for online players in small steps; v0.8 to v0.10 add recorded history and graphs; v0.11 and v0.12 prepare and make the public launch; v0.13 reviews the storage layout with measured data; v1.0 stabilizes.
+v0.1 to v0.7 build the TAB leaderboard for online players in small steps; v0.8 to v0.10 add recorded history and graphs; v0.11 and v0.12 prepare and make the public launch; v0.13 combines stats; v0.14 reviews the storage layout with measured data; v1.0 stabilizes.
 
 **v0.1 to v0.7: the TAB leaderboard**
 
@@ -83,7 +84,8 @@ v0.1 to v0.7 build the TAB leaderboard for online players in small steps; v0.8 t
 
 - **v0.11 Server load and operators:** the shared snapshot and the change tracking replace direct reads and comparisons. Those are expected to be fast enough for up to 50 players; the debug command from v0.8 shows whether that holds, and if not, this step moves forward. Operators of a dedicated server change the server settings while it runs, in the settings screen or by command, with a permission per setting that permission mods can grant or deny.
 - **v0.12 Public launch:** Fabric build, publishing to Modrinth as well, daily version check, project pages. It comes before the storage review, which needs figures from real servers.
-- **v0.13 Storage review:** the levels and tiles are checked against figures measured on real servers, and changed if the figures support it (see Review of levels and tiles).
+- **v0.13 Combined stats:** players pick totals over tags, such as both diamond ores together, in a new Tags tab of the stat picker, and mods define stats made from other stats: sums, formulas, and value functions that declare what they read. Each takes the strictest mode of its inputs. It comes after the public launch, when every privacy rule is in place and the Fabric build shows whether Fabric names the convention tags as NeoForge does (see Combined stats under Stats API).
+- **v0.14 Storage review:** the levels and tiles are checked against figures measured on real servers, and changed if the figures support it (see Review of levels and tiles).
 - **v1.0 Stable:** fixes from real-server testing; the API is declared stable; the changes listed under Changes due with v1.0.
 
 **Changes due with v1.0**
@@ -215,7 +217,7 @@ Only the server announces its protocol version; the server never learns the clie
 - The server sends nothing unasked except the hello. Every other server message answers a client request.
 - The client uses only features that both its own protocol version and the server's announced one have.
 - A released payload's format never changes within a channel version (see below). A new shape is a new payload type. The only exception is the hello, which may grow by fields appended at its end; older clients skip them.
-- **Two version numbers:** the channel version (NeoForge's, given when the payloads are registered; `"1"` since v0.2) and the protocol version in the hello, read like `channel.protocol`. The protocol version counts compatible changes: new payload types and fields appended to the hello. The channel version is raised only for a change that breaks compatibility, such as a payload whose format changes or loses a field. When a modded client joins a modded server, NeoForge compares the channel versions and refuses the login if they differ, naming Scoreline in the message (NeoForge 26.3, `NetworkComponentNegotiator`: an optional channel may be missing on one side, but if both sides have it, the versions must match). So a break shows as a clear refusal instead of wrong data, and the player knows to update. A vanilla client or server is not affected. The protocol version never starts again: it keeps counting across channel versions, so a version number in a log names exactly one format and the golden file folders stay unique. At a channel break the old channel's golden files are deleted, because no peer can send them any more (they stay in the old releases), and the check of released example messages skips releases with an older channel version. A channel version change needs a new major version of Scoreline (see What is guaranteed); a new major version may come without one, for example for an API change.
+- **Two version numbers:** the channel version (NeoForge's, given when the payloads are registered; `"1"` since v0.2) and the protocol version in the hello, read like `channel.protocol`. The protocol version counts compatible changes: new payload types, fields appended to the hello, and new kinds of stat ID that the server answers, such as the tag totals of v0.13 (an older server ignores an ID it does not know, so only the client needs to know which kinds the server answers). The channel version is raised only for a change that breaks compatibility, such as a payload whose format changes or loses a field. When a modded client joins a modded server, NeoForge compares the channel versions and refuses the login if they differ, naming Scoreline in the message (NeoForge 26.3, `NetworkComponentNegotiator`: an optional channel may be missing on one side, but if both sides have it, the versions must match). So a break shows as a clear refusal instead of wrong data, and the player knows to update. A vanilla client or server is not affected. The protocol version never starts again: it keeps counting across channel versions, so a version number in a log names exactly one format and the golden file folders stay unique. At a channel break the old channel's golden files are deleted, because no peer can send them any more (they stay in the old releases), and the check of released example messages skips releases with an older channel version. A channel version change needs a new major version of Scoreline (see What is guaranteed); a new major version may come without one, for example for an API change.
 - A new login forgets the previous server's hello and values, also when a proxy (for example Velocity) moves the player to another server without disconnecting; the new server's hello follows its login.
 - A later hello on the same connection replaces the earlier one: version and interval. It is not a TAB press, so it sends nothing by itself; while TAB is held, the next request is due one new interval after the last one. A hello with an invalid version is ignored and changes nothing.
 - **What is guaranteed:** from v1.0 on, a client keeps working with every newer server of the same major version, and a server with every older client of it. A new major version may drop this. Before v1.0, mixing versions is designed to work but not guaranteed. The guarantee is checked before each release (see Testing, Gates); if keeping it ever costs too much, the window is narrowed in this spec first.
@@ -230,6 +232,7 @@ Only the server announces its protocol version; the server never learns the clie
 | v0.6 | Protocol version 3. Definitions of API stats, in the player's language; sent again when the player changes the language | Unchanged |
 | v0.7 | Stat modes, as the default mode and the exceptions by stat ID or category, so the client offers only visible stats; sent again when they change | Unchanged |
 | v0.11 | Unchanged | Unchanged; answers come from the shared snapshot |
+| v0.13 | Protocol version raised. Names of tags that only the server can translate, from mods that are only on the server, in the player's language | Tag totals, as stat IDs |
 
 The request and response formats are the same from v0.2 on, and the hello payload starts with a protocol version, so later versions extend the protocol without breaking older clients (see Mixed mod versions).
 
@@ -347,7 +350,7 @@ v0.1 to v0.3 have no settings: the columns, the refresh interval and the request
 
 Editing the JSON file by hand while the game runs is not picked up until restart, and the next change made in the settings screen overwrites it.
 
-## Stats API (v0.6)
+## Stats API (v0.6, combined stats in v0.13)
 
 Other mods can add their own stats, which then appear in the stat picker, the TAB columns and later the graphs like any vanilla stat.
 
@@ -387,7 +390,7 @@ Definitions are made with a builder, so a later version can add an optional fiel
 | A mob | Mobs, below that mob |
 
 - The stat takes its name and icon from the item, block or mob, so the mod gives only the type, as with Minecraft's own stats.
-- A tag (`ItemTags.PICKAXES`) or every item stands for one stat per item, not for a total; a total over all pickaxes is a general stat. The value function then also gets the item.
+- A tag (`ItemTags.PICKAXES`) or every item stands for one stat per item, not for a total; a total over all pickaxes is a general stat, or from v0.13 a tag total that players pick themselves (see Combined stats). The value function then also gets the item.
 - Decided in v0.6: the mod says what the stat is about rather than naming a tab, because a stat in the Items tab needs an item to stand under.
 
 **Formats**
@@ -415,6 +418,28 @@ Definitions are made with a builder, so a later version can add an optional fiel
 - Registration uses Java's `ServiceLoader`; a plain `register(...)` method is the fallback if that proves unreliable across loaders.
 - A mod only compiles against the API jar and never ships it: the classes come from the Scoreline jar on the server, so there is one copy of them. Without Scoreline nothing looks for the provider, so the mod works unchanged; for that, only the provider may use API classes.
 - The API is marked experimental from v0.6 until v1.0 and follows semantic versioning after that.
+
+**Combined stats (v0.13)**
+
+Some stats are made from others: both diamond ores mined together, or diamonds mined per hour played. A value function can already compute them, but Scoreline then sees only the result. It cannot apply the inputs' stat modes, so a ratio could reveal a Private stat, and it cannot rebuild the stat's history from the inputs. Combined stats name their inputs, so Scoreline can do both.
+
+| Way | Who | How |
+| --- | --- | --- |
+| Tag total | Players, in the stat picker's Tags tab | One type over every member of a tag, for example Times Mined over `#c:ores/diamond` |
+| Sum | Mods, through the API | A list of stat IDs, added up |
+| Formula | Mods, through the API | An expression of stats and constants with +, −, × and ÷, built from typed API objects; no text is parsed |
+| Declared inputs | Mods, through the API | A value function whose definition lists the stats it reads; it gets a reader that returns only those |
+
+- **One lookup:** a combined stat has an ID like any other, and the server finds it through the same lookup and adds it up there. A tag total's ID names the type and the tag, for example `minecraft.mined:#c.ores/diamond`; `#` cannot occur in a registry name, so it never matches an item's stat. The exact format is fixed in v0.13's plan. An older server ignores such an ID, and the client sends tag totals only to a server whose protocol version answers them (see Mixed mod versions).
+- **Kind:** Scoreline works it out, and the mod does not declare it: a sum of counters, and a tag total over a counter type, is a counter; everything else is a gauge, because a ratio or a sum with a gauge in it can go down.
+- **Modes:** a combined stat takes the strictest of its own mode and its inputs' modes. If the requester may not see an input, the stat shows "–" for them, not a total of the inputs they may see, which would be too low without saying so.
+- **No value:** an input without a value, or a division by zero, gives no value.
+- **Inputs** are stats of the lookup other than combined stats, so no cycle can form. An input that is missing at server start switches the definition off with one warning, as a failing value function does.
+- **Tag members** are taken from the server's tags each time, so a `/reload` that changes a tag changes the total. "Times Mined" uses the block tag; the item types use the item tag of the same name, and Times Killed and Killed By the mob tag. A tag offers a type only if every member has it, so a tag with Fire in it offers only Times Mined.
+- **Only tags with a name** are offered, so the picker never shows a bare tag ID, and technical tags such as `minecraft:mineable/pickaxe` stay out. The name is the translation of the tag's key (`tag.block.c.ores.diamond` → "Diamond Ores"). Checked in 26.3: vanilla names none of its 585 item, block and mob tags; NeoForge names 417 of its convention (`c:`) tags, among them `c:ores/diamond`, which holds both diamond ores. A tag of a mod that is only on the server has its name sent in the hello, in the player's language, as API stat names are; these names count against the hello's limits.
+- **History** (see Open points): a sum of counters can be rebuilt exactly from its inputs' tiles, earlier history included. A formula, or a sum with a gauge in it, can be rebuilt only at its points, not its minimum and maximum between them. Whether combined stats are recorded, rebuilt from their inputs, or some of each is decided with v0.13's plan, when the graphs exist.
+- **Not included:** formulas that players write themselves, which would need an editor, storage and their own payloads; and a way for a mod's other code, such as a command, to read stats as a given player would see them, which would put API classes outside the provider (see Rules).
+- Decided in v0.13: the way a value is made is its own choice of the definition, not a kind or a format, because a ratio is still a counter or gauge and still needs a format. Tag totals and the mods' combined stats are one feature, because they share the lookup, the modes and the history.
 
 ## History recording and storage (v0.8 part 2)
 
@@ -534,7 +559,7 @@ What follows from this:
 | One folder per player, files per level and period | Chosen | Reads only what a graph needs; scales; easy deletion |
 | A database such as SQLite | Not now | Needs native libraries, which complicates multi-loader builds. Possible later behind `HistoryStore` |
 
-**Review of levels and tiles (v0.13)**
+**Review of levels and tiles (v0.14)**
 
 v0.8 builds the layout above: four calendar levels and large tiles, about 7 files per active player. A finer design was worked out and is deferred until real servers have produced data, because every size in this section is an estimate. What the layout above lacks is quality, not correctness: the steps between levels are uneven (factors of 60, 24 and 30), and a day tile is loaded for a whole year at once.
 
@@ -695,12 +720,13 @@ The sketch shows proportions and placement only; the final look follows vanilla 
 **Stat picker (built in v0.5, shared with the TAB settings)**
 
 - A separate screen in the style of the vanilla statistics screen, opened from a column button in the settings screen and, from v0.8, from the graph screen's stat button.
-- **Tabs and items:** the screen has the settings screen's frame (tab bar, search field with its clear button, list, footer) and three tabs: General, Items and Mobs, named as in the vanilla statistics screen. General has one row per stat. Items and Mobs have one row per item, block or mob, sorted by name, which a click opens to show its stats below it ("Times Mined", "Times Crafted"), indented and with the type's icon from the vanilla statistics screen (a mob's types have none there); all are closed at first, except the one with the edited column's stat, on whose tab the picker opens, scrolled to it. An item with a single stat is one row with name and type ("Fire: Times Mined"). A heading shows the icon all its stats share, otherwise none, and a stat below it shows its own icon only where it differs from the heading's: a mob's heading has none, as Minecraft's "Killed" has no icon, so one mod's stat with an icon of its own, such as a bow on "Times Hunted", stays on its own row and does not stand for every mob (decided in v0.6). From v0.6 the API stats stand where what they are about belongs (see Stats API), so there is no tab for mods: it would leave open where a mod's stat about an item belongs. Decided in v0.5: rows that open rather than one row per stat, because the Items list would have about 8,000 rows instead of 1,800, and rather than vanilla's grid of a cell per type, because the types are written out instead of being icons to learn, and arrow keys and Enter work row by row.
+- **Tabs and items:** the screen has the settings screen's frame (tab bar, search field with its clear button, list, footer) and three tabs: General, Items and Mobs, named as in the vanilla statistics screen. General has one row per stat. Items and Mobs have one row per item, block or mob, sorted by name, which a click opens to show its stats below it ("Times Mined", "Times Crafted"), indented and with the type's icon from the vanilla statistics screen (a mob's types have none there); all are closed at first, except the one with the edited column's stat, on whose tab the picker opens, scrolled to it. An item with a single stat is one row with name and type ("Fire: Times Mined"). A heading shows the icon all its stats share, otherwise none, and a stat below it shows its own icon only where it differs from the heading's: a mob's heading has none, as Minecraft's "Killed" has no icon, so one mod's stat with an icon of its own, such as a bow on "Times Hunted", stays on its own row and does not stand for every mob (decided in v0.6). From v0.6 the API stats stand where what they are about belongs (see Stats API), so there is no tab for mods: it would leave open where a mod's stat about an item belongs. From v0.13 a fourth tab, Tags, follows (see below). Decided in v0.5: rows that open rather than one row per stat, because the Items list would have about 8,000 rows instead of 1,800, and rather than vanilla's grid of a cell per type, because the types are written out instead of being icons to learn, and arrow keys and Enter work row by row.
 - **Search:** a search field above the list filters it with a fuzzy search. A stat matches when every word of the query (split at spaces, case ignored) is found in its translated name, its translated type or its ID (which holds the registry name of its object and the mod's namespace), letter by letter in order with other letters allowed between, so "dmd ore" finds "Diamond Ore" and "diamondore" finds `diamond_ore`. Each match has a score: letters next to each other and letters that start a word score higher, gaps lower; the list shows the best score first, with the list order breaking ties. Typos with swapped letters are not matched: across thousands of stats an edit distance brings too many unrelated results. The same search filters the settings screen.
 - **Types in a search:** an item opens by itself when the search fits some of its stats better than its others, and then shows only those: "diamond ore mined" opens Diamond Ore with "Times Mined" alone, "diamond ore" leaves it closed. A click on such an item first shows all its stats, the next one closes it. This follows from the scores, so it needs no list of type names and works in every language.
 - **Only good matches:** the picker shows a stat only if its score is at least 70 % of the best score in all tabs. Without this limit "dia ore" finds over 1,300 items, most of them by letters scattered over their IDs; with it, 11. Each tab's title shows its number of matching items, as in the settings screen, and a tab without one says so ("No stats in this tab match"). The settings screen has no such limit, as a match in a description scores low on purpose.
 - **Mods (v0.6):** a row whose stat, item, block or mob comes from a mod shows the mod's name in grey at its right end; a stat's row below an item names the mod of the stat's type. It is the same for stats from the API and from Minecraft's own system. The mod is the one whose ID is the namespace: of the stat's type, or for a general stat of the stat itself. Its name comes from the hello for API stats, otherwise from the client's mods; without either the label shows the namespace. The label takes at most a third of the row; a longer mod name scrolls, as a long stat name does. Every tab stays sorted by name, mods' stats among Minecraft's: the label tells them apart, and a search for a mod's name lists its stats together (decided in v0.6). The search also finds a stat by its mod's name, scored as low as its ID.
 - **Stats in use:** for the column buttons, a bar at the left end of the row marks the stats the columns show: white for the column being edited, from v0.6 grey for every other column. A closed item, block or mob has the bar of the stats it hides, white before grey. Until v0.6 the number of the other column stood at the right end, where the mod's name is now; the narrator still reads it. Picking a stat another column shows swaps the two columns; picking the selected one changes nothing. A "Clear column" button beside Cancel empties the column, from every tab and during a search; it is inactive when the column is already empty.
+- **Tags (v0.13):** one row per item, block and mob tag that has a name (see Combined stats), sorted by name and opened like an item; its rows are the types every member has, and picking one picks the tag total. A tag that exists as a block and an item tag of the same name is one row. The tag's ID counts for the search as an item's ID does. A tag total has no icon, neither in the picker nor in the TAB list, so its column header always shows name and type. A row for a tag in the shared namespace `c` shows no mod name, because `c` is not a mod. Decided in v0.13: a tab of its own rather than rows in Items, because NeoForge's convention tags alone would add about 300 rows there; named "Tags" because that is what Minecraft and the mods call them.
 - Picking a row returns to the previous screen with that stat. Recently used stats are not kept: the search finds a stat as fast, and the list stays the same every time (decided in v0.5).
 
 ## Server performance (v0.8, change tracking from v0.11)
@@ -728,7 +754,7 @@ The game's main thread only copies changed numbers once a minute; all other hist
 - **Graph requests:** handled off the main thread. Finished tiles are cached in encoded form.
 - **Join:** the player's stats are compared with their state file, which finds values that rose or fell while nothing was recording, and stats that are new in the recorded set. A respawn is not a join.
 - **Logout and shutdown:** final values are copied before a player object disappears, and the player's state file is rewritten; on server stop the buffer is flushed and the log closed.
-- **Measuring:** snapshot and write durations are logged, and a debug command shows queue size, cache size and timings. It also reports the storage figures per level that the v0.13 review needs (see Review of levels and tiles). The target is that Scoreline is invisible in tick time.
+- **Measuring:** snapshot and write durations are logged, and a debug command shows queue size, cache size and timings. It also reports the storage figures per level that the v0.14 review needs (see Review of levels and tiles). The target is that Scoreline is invisible in tick time.
 - **Profiling tools:**
   - **Java Flight Recorder (JFR):** built into the JDK, no dependency, and no code in the mod. Since Java 25, JFR can count and time chosen methods without any code in them ([JEP 520](https://openjdk.org/jeps/520), method timing), selected by class, method or annotation; the manual profiling run uses it, so the time spent inside Scoreline can be seen apart from the vanilla tick. Admins can use the same JVM option on a real server.
   - **spark:** loaded only when Minecraft is started from this project (ModDevGradle's `localRuntime`, from CurseForge through CurseMaven). It is never a dependency of the published mod. It shows tick-based profiles in the game, and it is the format in which server admins send reports. Its CurseForge file ID is a property in `gradle.properties`; an empty value starts the runs without spark, so a missing spark build never blocks a Minecraft update.
@@ -764,6 +790,8 @@ By default every player is visible in graphs, but other players see at most hour
 The server sets one default mode and can override it per stat or category; the six modes are listed under Configuration. Stat modes, the players' own choice and the join notice ship in v0.7, before any history is recorded, because the TAB columns already show other players' stats. The limits on history detail, deletion, graph access and the list of allowed players follow in v0.10.
 
 Until v0.7 every player can see every API stat, and the developer guide says so, so no mod publishes private values before. From v0.7 a definition may suggest a mode, for example Private for a bank balance; a mode the server sets for the stat or its category wins.
+
+A mode applies to one stat ID. An API stat whose value function reads other stats on its own is not covered by their modes, so a mod can show a Private stat through a stat of its own; the admin guide says so and suggests setting a mode for such stats too. A mod on the server can send any data anyway, so this is a note for admins, not a rule Scoreline can enforce. From v0.13 combined stats take the strictest mode of their inputs, value functions that declare what they read included (see Combined stats).
 
 **Who sees a player's stats (v0.7, allowed players from v0.10)**
 
@@ -970,7 +998,7 @@ The build-and-test workflow runs them on every change, so a failing test blocks 
 - A release pull request whose checks fail stays open: fixed on its branch, it merges by itself and the release goes on. Closed without merging, it ends the release; deleting its branch lets the same version start again. While a `release/v*` branch exists, the Release workflow refuses to start, so only one release is open at a time. If the Publish workflow fails after the merge, re-running it finishes the release.
 - The version lives in `gradle.properties`; the build writes it into the mod metadata of each loader. Only the Publish workflow builds with `-Prelease` and gets exactly that version. Every other build is a development build and says so in the mod list, the log and the jar's name: `0.5.1-dev.g56f4445` after 0.5.0, with the patch raised so that it sorts after the last release, the commit's short hash, and `.dirty` for uncommitted changes.
 - A dry-run option shows the next version and changelog without creating anything.
-- v0.1 to v0.4 are published as alpha, v0.5 to v0.13 as beta, and 1.0 onwards as release; a pre-release named alpha is always published as alpha, one named beta as beta. CurseForge leaves a project whose files are all alpha out of its search, which suits the builds meant only for the modpack test; from v0.5, when the columns can be chosen, the mod is worth finding.
+- v0.1 to v0.4 are published as alpha, v0.5 to v0.14 as beta, and 1.0 onwards as release; a pre-release named alpha is always published as alpha, one named beta as beta. CurseForge leaves a project whose files are all alpha out of its search, which suits the builds meant only for the modpack test; from v0.5, when the columns can be chosen, the mod is worth finding.
 - The changelog is generated from commit messages, so commits follow the conventional format (`feat:`, `fix:`, `chore:`).
 - Store uploads use an existing action for mod uploads (for example `mc-publish`); its support for 26.x must be checked first. API tokens are stored as repository secrets.
 - Jar names follow `scoreline-<mod version>+<Minecraft version>-<loader>.jar`.
@@ -1057,13 +1085,14 @@ A page's address does not follow its section: the pages without a section and th
 | v0.4 | Client and server configuration; the shared pages move to the site's root and the TAB list under Features |
 | v0.5 | Choosing columns with the stat picker |
 | v0.6 | Developer guide and Javadoc |
-| v0.7 | Stat modes, choosing who sees your stats |
+| v0.7 | Stat modes, choosing who sees your stats; for admins, that a mode does not cover an API stat that reads other stats |
 | v0.8 | Storage and retention; graph screen guide |
 | v0.9 | Graph screen guide: selecting players and hover |
 | v0.10 | Privacy for history, allowed players |
 | v0.11 | Commands and permissions for changing server settings |
 | v0.12 | Polish pass for the public launch |
-| v0.13 | Storage sizing from measured figures; upgrade notes if the layout changes |
+| v0.13 | The Tags tab; combined stats in the developer guide |
+| v0.14 | Storage sizing from measured figures; upgrade notes if the layout changes |
 
 ## Publishing and visibility
 
@@ -1102,7 +1131,7 @@ The logo is seen first in store search lists, where it competes with other mod i
 
 ## Open points
 
-No design question is open. The other points can only be answered while building.
+One design question is open, and waits for the graphs: whether combined stats are recorded as their own series, rebuilt from their inputs' tiles, or some of each (see Combined stats; decided with v0.13's plan). The other points can only be answered while building.
 
 **Decided**
 
@@ -1132,6 +1161,8 @@ No design question is open. The other points can only be answered while building
 - [ ] The permission check on Fabric (v0.12). Fabric has no built-in permission API; the common choice is lucko's `fabric-permissions-api`, a separate dependency. Without it, the defaults (operators and the owner) apply.
 - [ ] Storage estimates against real data, including the cost of the start values (v0.8).
 - [ ] The wording of the OpenTelemetry data model on resets, unknown start times and gaps, and that Gorilla stores a block's first value in full, before the spec cites them as fact (v0.8).
+- [x] Whether Minecraft names its tags in 26.3 (checked for v0.13). Vanilla's `en_us.json` has no `tag.` key; NeoForge 26.3 ships English names for 417 of its convention tags in `assets/c/lang/en_us.json`, keyed `tag.<registry>.<namespace>.<path with dots>`.
+- [ ] Whether Fabric API names the convention tags as NeoForge does (v0.12, for v0.13). If not, the Tags tab on Fabric shows only tags that some mod names.
 
 ## References
 
