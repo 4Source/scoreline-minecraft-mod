@@ -8,7 +8,6 @@ set -euo pipefail
 # Go to the project root
 cd "$(dirname "$0")/.."
 
-version=$(grep '^version=' gradle.properties | cut -d= -f2)
 neoforge=$(grep '^neoforge_version=' gradle.properties | cut -d= -f2)
 server=build/smoke-server
 console=$server/console.log
@@ -38,6 +37,10 @@ if [ ! -f "$server/.installed-$neoforge" ]; then
 fi
 
 # 2. The built jar, and a fresh world
+# The version that was built, as the mod reports it: a development build adds the commit to the one in gradle.properties
+metadata=neoforge/build/resources/main/META-INF/neoforge.mods.toml
+[ -f "$metadata" ] || fail "no built mod in neoforge/build; run ./gradlew build first"
+version=$(tr -d '\r' < "$metadata" | sed -n 's/^version = "\(.*\)"$/\1/p')
 jar=$(find neoforge/build/libs -maxdepth 1 -name "scoreline-$version+*-neoforge.jar" | head -n 1)
 [ -n "$jar" ] || fail "no built jar for version $version in neoforge/build/libs; run ./gradlew build first"
 rm -rf -- "$server/mods" "$server/world" "$server/logs" "$console"

@@ -24,7 +24,7 @@ public final class DocsLinks {
     /**
      * The folder of a version's docs.
      *
-     * @param modVersion the mod's version, such as {@code 1.0.0} or {@code 1.0.0-beta.1}; a development run reports the last release's
+     * @param modVersion the mod's version, such as {@code 1.0.0} or {@code 1.0.0-beta.1}; a development build's, such as {@code 1.0.1-dev.g56f4445}, opens the docs of the release before it
      * @return the site and {@code <major>.<minor>/} for a version from {@link #FIRST_KEPT_MAJOR} on, which the docs keep; else, and for a version that does not start with {@code <n>.<n>}, the site
      * and {@code latest/}
      */

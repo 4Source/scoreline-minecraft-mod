@@ -1,0 +1,40 @@
+// The version the mod shows: in the game's mod list, the log and the jar's name.
+// A release is built with -Prelease and has the version from gradle.properties. Every other build is a development build
+// made after that release, for example 0.5.1-dev.g56f4445 after 0.5.0: with the patch raised, because a pre-release sorts
+// below its version, the commit's short hash, and .dirty if files differ from that commit. The g, as git describe writes
+// it, keeps a hash of digits only from being a number, which must not start with 0 in a semantic version.
+// project.version stays the one from gradle.properties, so the other jars do not get a new name with every commit.
+def release = version.toString()
+def parts = release =~ /(\d+)\.(\d+)\.(\d+)/
+if (!parts.matches()) {
+    throw new GradleException("version in gradle.properties must be <major>.<minor>.<patch>, but is ${release}")
+}
+
+if (providers.gradleProperty('release').present) {
+    ext.modVersion = release
+} else {
+    def development = "${parts.group(1)}.${parts.group(2)}.${parts.group(3).toInteger() + 1}-dev"
+    def status = ''
+    try {
+        // Names the commit and every changed or new file that .gitignore does not name, one per line. Without the lock, so
+        // a build never blocks a git command running at the same time
+        def git = providers.exec {
+            workingDir = rootDir
+            commandLine 'git', '--no-optional-locks', 'status', '--porcelain=v2', '--branch'
+            ignoreExitValue = true
+        }
+        if (git.result.get().exitValue == 0) {
+            status = git.standardOutput.asText.get()
+        }
+    } catch (Exception e) {
+        logger.info('git does not start, so the version names no commit', e)
+    }
+    def commit = status =~ /(?m)^# branch\.oid ([0-9a-f]{7})/
+    if (commit.find()) {
+        development += ".g${commit.group(1)}"
+        if (status.readLines().any { !it.startsWith('#') }) {
+            development += '.dirty'
+        }
+    }
+    ext.modVersion = development
+}
