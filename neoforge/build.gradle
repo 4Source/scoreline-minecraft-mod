@@ -226,15 +226,15 @@ tasks.named('runGameTestServer') {
     finalizedBy gameTestCoverageReport
 }
 
-// Jar check: opens the built jar and fails, naming what it found, unless the metadata carries the version
-// from gradle.properties and no unfilled placeholder, every service registration names a class in the jar, no
+// Jar check: opens the built jar and fails, naming what it found, unless the metadata carries the mod's version
+// (scoreline-version.gradle) and no unfilled placeholder, every service registration names a class in the jar, no
 // game-test, client-check or spark class is packed.
 // Seconds, without starting Minecraft; the smoke test then starts the jar.
 def checkJar = tasks.register('checkJar') {
     description = 'Checks the contents of the built mod jar.'
     group = 'verification'
     def jarFile = tasks.named('jar').flatMap { it.archiveFile }
-    def expectedVersion = project.version.toString()
+    def expectedVersion = project.modVersion
     inputs.file(jarFile)
     doLast {
         def problems = []

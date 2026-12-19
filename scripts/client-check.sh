@@ -27,7 +27,6 @@ set -euo pipefail
 # Go to the project root
 cd "$(dirname "$0")/.."
 
-version=$(grep '^version=' gradle.properties | cut -d= -f2)
 minecraft=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2)
 out=build/client-check
 vanillaDir=build/client-check-server/$minecraft
@@ -252,6 +251,8 @@ fi
 # 1. Compile once, so the server and the client started next do not build at the same time
 ./gradlew --console=plain :neoforge:classes :neoforge:gametestClasses :neoforge:clientcheckClasses > "$out/build.log" 2>&1 ||
     abort "the build failed, see $out/build.log"
+# The version that was built, as the mod reports it: a development build adds the commit to the one in gradle.properties
+version=$(tr -d '\r' < neoforge/build/resources/main/META-INF/neoforge.mods.toml | sed -n 's/^version = "\(.*\)"$/\1/p')
 
 # 2. The vanilla server of this Minecraft version, once
 if [ ! -f "$vanillaDir/server.jar" ]; then

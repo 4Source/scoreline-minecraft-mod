@@ -2,6 +2,7 @@ plugins {
     id 'java-library'
     id 'maven-publish'
     id 'scoreline-style'
+    id 'scoreline-version'
 }
 
 base {
@@ -21,16 +22,16 @@ tasks.withType(Jar).configureEach {
 }
 
 jar {
-    // scoreline-<mod version>+<Minecraft version>-<module>.jar, for example scoreline-0.1.0+26.3-neoforge.jar
-    archiveFileName = "${mod_id}-${version}+${minecraft_version}-${project.name}.jar"
+    // scoreline-<mod version>+<Minecraft version>-<module>.jar, for example scoreline-0.1.0+26.3-neoforge.jar for a release
+    archiveFileName = "${mod_id}-${modVersion}+${minecraft_version}-${project.name}.jar"
 
     manifest {
         attributes([
                 'Specification-Title'   : mod_name,
                 'Specification-Vendor'  : mod_author,
-                'Specification-Version' : project.jar.archiveVersion,
+                'Specification-Version' : modVersion,
                 'Implementation-Title'  : project.name,
-                'Implementation-Version': project.jar.archiveVersion,
+                'Implementation-Version': modVersion,
                 'Implementation-Vendor' : mod_author,
                 'Built-On-Minecraft'    : minecraft_version
         ])
@@ -39,7 +40,7 @@ jar {
 
 processResources {
     var expandProps = [
-            'version'                      : version,
+            'version'                      : modVersion,
             'group'                        : project.group, //Else we target the task's group.
             'minecraft_version'            : minecraft_version,
             'minecraft_version_range'      : minecraft_version_range,
