@@ -14,7 +14,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
 /**
- * The first message of the protocol: the server sends it to a client that has Scoreline when the player joins, and again when the refresh interval changes.
+ * The first message of the protocol: the server sends it to a client that has Scoreline when the player joins, and again when the refresh interval or the texts in the player's language change.
  * <p>
  * It tells the client which protocol version the server speaks and how often to ask for stats. A client that never gets a hello assumes the server lacks Scoreline and sends nothing.
  * <p>

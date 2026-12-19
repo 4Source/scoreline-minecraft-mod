@@ -21,6 +21,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.foursource.scoreline.CapturedLog;
 import io.github.foursource.scoreline.api.StatAbout;
@@ -618,6 +620,18 @@ public class ScorelineServerTest {
     }
 
     /**
+     * Sets the language a player's client reports, as the game stores it, and tells the server about it.
+     *
+     * @param player the player
+     * @param language the language
+     * @param nowMillis the time of the change
+     */
+    private void changeLanguage(FakePlayer player, String language, long nowMillis) {
+        game.languages.put(player.uuid(), language);
+        server.onClientOptionsChanged(player, nowMillis);
+    }
+
+    /**
      * Bug: the definitions missing from the hello at the join, or their names in the server's language
      */
     @Test
@@ -645,5 +659,174 @@ public class ScorelineServerTest {
         settings.set(ServerSettings.REFRESH_INTERVAL, 5000);
 
         assertEquals(List.of(new FakeGameServer.Sent(a, translatedHello(5000, "Erledigte Quests")), new FakeGameServer.Sent(b, translatedHello(5000, "Quests Done"))), game.sent);
+    }
+
+    /**
+     * Bug: the names staying in the old language until the player joins again, or the first language remembered, so the way back sends nothing
+     */
+    @Test
+    void t696_anotherLanguageSendsOneHello() {
+        newTranslatedServer();
+        joinA();
+
+        changeLanguage(a, "de_de", 0);
+        assertEquals(List.of(new FakeGameServer.Sent(a, translatedHello(1000, "Erledigte Quests"))), game.sent);
+
+        changeLanguage(a, "en_us", 0);
+        assertEquals(2, game.sent.size());
+        assertEquals(new FakeGameServer.Sent(a, translatedHello(1000, "Quests Done")), game.sent.getLast());
+    }
+
+    /**
+     * Bug: a hello, or a request of the budget, for every other option the player changes
+     */
+    @Test
+    void t696_sameLanguageSendsNothingAndIsFree() {
+        newTranslatedServer();
+        joinA();
+
+        for (int i = 0; i < CAP + 1; i++) {
+            changeLanguage(a, "en_us", 0);
+        }
+
+        assertEquals(List.of(), game.sent);
+        for (int i = 0; i < CAP; i++) {
+            assertTrue(server.onStatsRequest(a, List.of(DEATHS), 0).isPresent(), "request " + (i + 1) + " of " + CAP + " refused");
+        }
+    }
+
+    /**
+     * Bug: a hello of up to half a megabyte that holds what the client already has, for a language the mods are not translated into; the new language not remembered, so every later option pays again
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "xx_xx", "fr_fr" })
+    void t696_languageWithTheSameTextsSendsNothing(String language) {
+        newTranslatedServer();
+        // French has a file, but no text for the stat
+        languageFiles.with("questmod", "fr_fr", Map.of("item.questmod.scroll", "Parchemin"));
+        joinA();
+
+        for (int i = 0; i < CAP + 1; i++) {
+            changeLanguage(a, language, 0);
+        }
+
+        assertEquals(List.of(), game.sent);
+        for (int i = 0; i < CAP - 1; i++) {
+            assertTrue(server.onStatsRequest(a, List.of(DEATHS), 0).isPresent(), "request " + (i + 1) + " of " + (CAP - 1) + " refused: only the change itself costs one");
+        }
+
+        changeLanguage(a, "de_de", T);
+        assertEquals(List.of(new FakeGameServer.Sent(a, translatedHello(1000, "Erledigte Quests"))), game.sent);
+    }
+
+    /**
+     * Bug: a client that names another made-up language in every packet, and has the server search every pack for each
+     */
+    @Test
+    void t696_madeUpLanguagesAreLookedForWithinTheBudget() {
+        newTranslatedServer();
+        joinA();
+
+        for (int i = 0; i < CAP + 5; i++) {
+            changeLanguage(a, "xx_" + i, 0);
+        }
+
+        // Every search counts, also a second one for the same language
+        assertEquals(CAP, languageFiles.reads.stream().filter(file -> file.startsWith("questmod/xx_")).count(), languageFiles.reads::toString);
+    }
+
+    /**
+     * Bug: every pack searched twice for one change, once to compare the texts and once to send them
+     */
+    @Test
+    void t696_newLanguageIsLookedForOnce() {
+        newTranslatedServer();
+        joinA();
+        changeLanguage(a, "de_de", 0);
+        game.sent.clear();
+
+        changeLanguage(a, "xx_xx", 0);
+
+        assertEquals(List.of(new FakeGameServer.Sent(a, translatedHello(1000, "Quests Done"))), game.sent);
+        assertEquals(1, languageFiles.reads.stream().filter("questmod/xx_xx"::equals).count(), languageFiles.reads::toString);
+    }
+
+    /**
+     * Bug: the language remembered only at the join, so the hello sent for a new interval goes out again for the language it already had
+     */
+    @Test
+    void t696_helloForTheIntervalCountsAsTheLastOne() {
+        newTranslatedServer();
+        joinA();
+        // The game has stored the new options, but the event has not come yet
+        game.languages.put(A_ID, "de_de");
+        settings.set(ServerSettings.REFRESH_INTERVAL, 5000);
+        game.sent.clear();
+
+        server.onClientOptionsChanged(a, 0);
+
+        assertEquals(List.of(), game.sent);
+    }
+
+    /**
+     * Bug: a hello sent again although nothing in it depends on the language
+     */
+    @Test
+    void t696_withoutDefinitionsNothingIsSent() {
+        joinA();
+
+        changeLanguage(a, "de_de", 0);
+
+        assertEquals(List.of(), game.sent);
+    }
+
+    /**
+     * Bug: a hello to a player who is not there, or to a client that cannot receive it, which NeoForge refuses to send
+     */
+    @Test
+    void t696_onlyAPlayerWithAHelloGetsAnotherOne() {
+        newTranslatedServer();
+
+        changeLanguage(a, "de_de", 0);
+        assertEquals(List.of(), game.sent, "before the join");
+
+        joinA();
+        a.channels().remove(HelloPayload.TYPE);
+        changeLanguage(a, "en_us", 0);
+        assertEquals(List.of(), game.sent, "without the channel");
+        a.channels().add(HelloPayload.TYPE);
+
+        server.onLeave(a);
+        changeLanguage(a, "en_us", 0);
+        assertEquals(List.of(), game.sent, "after the leave");
+
+        b.channels().remove(HelloPayload.TYPE);
+        server.onJoin(b);
+        b.channels().add(HelloPayload.TYPE);
+        changeLanguage(b, "de_de", 0);
+        assertEquals(List.of(), game.sent, "joined without a hello");
+    }
+
+    /**
+     * Bug: a client that makes the server send half a megabyte per tick; a change that was refused forgotten for good
+     */
+    @Test
+    void t696_helloCostsARequestOfTheBudget() {
+        newTranslatedServer();
+        joinA();
+
+        changeLanguage(a, "de_de", 0);
+        for (int i = 0; i < CAP - 1; i++) {
+            assertTrue(server.onStatsRequest(a, List.of(DEATHS), 0).isPresent(), "request " + (i + 1) + " of " + (CAP - 1) + " refused");
+        }
+        assertEquals(Optional.empty(), server.onStatsRequest(a, List.of(DEATHS), 0), "the hello took one");
+        game.sent.clear();
+
+        changeLanguage(a, "en_us", 0);
+        assertEquals(List.of(), game.sent, "the budget is used up");
+
+        // The client still has the German hello, so the next event after the refill sends the English one
+        server.onClientOptionsChanged(a, T);
+        assertEquals(List.of(new FakeGameServer.Sent(a, translatedHello(1000, "Quests Done"))), game.sent);
     }
 }

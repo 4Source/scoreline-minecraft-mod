@@ -26,6 +26,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLConfig;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.ClientInformationUpdatedEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -77,6 +78,7 @@ public final class ScorelineNeoForge {
         NeoForge.EVENT_BUS.addListener(this::onServerStopped);
         NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedOut);
+        NeoForge.EVENT_BUS.addListener(this::onClientInformationUpdated);
     }
 
     /**
@@ -166,6 +168,17 @@ public final class ScorelineNeoForge {
     private void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (server != null && event.getEntity() instanceof ServerPlayer player) {
             server.onLeave(player);
+        }
+    }
+
+    /**
+     * Forwards a client's options to the server side, which sends the hello again when the language changed.
+     *
+     * @param event the event NeoForge posts after storing the options; it comes for every option, also for unchanged ones
+     */
+    private void onClientInformationUpdated(ClientInformationUpdatedEvent event) {
+        if (server != null) {
+            server.onClientOptionsChanged(event.getEntity(), Util.getMillis());
         }
     }
 }

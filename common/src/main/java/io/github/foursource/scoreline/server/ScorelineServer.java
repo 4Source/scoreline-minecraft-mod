@@ -1,14 +1,18 @@
 package io.github.foursource.scoreline.server;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 import io.github.foursource.scoreline.ScorelineCommon;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.RequestGate;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.wire.PlayerStats;
+import io.github.foursource.scoreline.net.wire.StatDescription;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 
 /**
@@ -38,6 +42,17 @@ public class ScorelineServer<P> {
     /** The stats other mods define, in each player's language, for the hello. */
     private final TranslatedStats translatedStats;
 
+    /** What each player's client has from the last hello, by UUID; a player without an entry has had none. */
+    private final Map<UUID, HelloTexts> helloTexts;
+
+    /**
+     * The stats' texts a client has.
+     *
+     * @param language the language the client reported
+     * @param descriptions the descriptions in it, kept because looking for a language no mod has means searching every pack again
+     */
+    private record HelloTexts(String language, List<StatDescription> descriptions) {}
+
     /**
      * Creates the server side with no player joined yet.
      * <p>
@@ -56,6 +71,7 @@ public class ScorelineServer<P> {
         this.settings = settings;
         this.stats = stats;
         this.translatedStats = translatedStats;
+        this.helloTexts = new HashMap<>();
     }
 
     /**
@@ -76,13 +92,15 @@ public class ScorelineServer<P> {
     }
 
     /**
-     * Forgets a player who logged out, so a request that arrives after the logout is refused.
+     * Forgets a player who logged out, so a request that arrives after the logout is refused, and forgets the texts of their hello.
      *
      * @param player the player who logged out
      */
     public void onLeave(P player) {
-        ScorelineCommon.NET_LOG.debug("Player {} left the server", server.getUUIDOf(player));
-        requestGate.onLeave(server.getUUIDOf(player));
+        UUID uuid = server.getUUIDOf(player);
+        ScorelineCommon.NET_LOG.debug("Player {} left the server", uuid);
+        requestGate.onLeave(uuid);
+        helloTexts.remove(uuid);
     }
 
     /**
@@ -177,11 +195,58 @@ public class ScorelineServer<P> {
     }
 
     /**
+     * Sends the hello again when a player switched to another language, so the API stats' names follow it.
+     * <p>
+     * The client reports its options also when another option or none changed, so only a new language counts, and only one in which some text differs. A new language spends one request of the
+     * player's budget, also when nothing is sent: a hello may be half a megabyte, looking for a language means searching every pack, and a modified client could name another one in every tick.
+     *
+     * @param player the player whose client reported its options
+     * @param nowMillis the current time in milliseconds, for the budget
+     */
+    public void onClientOptionsChanged(P player, long nowMillis) {
+        // Without API stats the hello has no text in any language
+        if (translatedStats.mods().isEmpty()) {
+            return;
+        }
+        UUID uuid = server.getUUIDOf(player);
+        HelloTexts had = helloTexts.get(uuid);
+        // No entry: the player has had no hello, so there is nothing to bring up to date
+        String language = server.getLanguageOf(player);
+        if (had == null || had.language.equals(language)) {
+            return;
+        }
+        // Before the texts are compared, because that may read language files
+        if (!server.checkPlayerHasChannel(player, HelloPayload.TYPE) || !requestGate.tryAcquire(uuid, nowMillis)) {
+            return;
+        }
+        // Most mods are translated into few languages, so the client often has the right texts already
+        List<StatDescription> descriptions = translatedStats.descriptionsIn(language);
+        if (descriptions.equals(had.descriptions)) {
+            helloTexts.put(uuid, new HelloTexts(language, descriptions));
+            return;
+        }
+        sendHello(player, language, descriptions);
+    }
+
+    /**
      * Sends a player the hello in the language their client reports.
      *
      * @param player a player whose client has the hello channel
      */
     private void sendHello(P player) {
-        server.sendTo(player, new HelloPayload(Protocol.VERSION, settings.get(ServerSettings.REFRESH_INTERVAL), translatedStats.mods(), translatedStats.descriptionsIn(server.getLanguageOf(player))));
+        String language = server.getLanguageOf(player);
+        sendHello(player, language, translatedStats.descriptionsIn(language));
+    }
+
+    /**
+     * Sends a player the hello, and remembers the texts in it.
+     *
+     * @param player a player whose client has the hello channel
+     * @param language the language the player's client reports
+     * @param descriptions the descriptions in that language
+     */
+    private void sendHello(P player, String language, List<StatDescription> descriptions) {
+        helloTexts.put(server.getUUIDOf(player), new HelloTexts(language, descriptions));
+        server.sendTo(player, new HelloPayload(Protocol.VERSION, settings.get(ServerSettings.REFRESH_INTERVAL), translatedStats.mods(), descriptions));
     }
 }
