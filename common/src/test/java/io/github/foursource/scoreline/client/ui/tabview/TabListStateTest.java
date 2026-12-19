@@ -42,7 +42,7 @@ public class TabListStateTest {
     private static final int REFRESH_MILLIS = ServerSettings.REFRESH_INTERVAL.defaultValue();
 
     /** The hello a server with default settings sends. */
-    private static final HelloPayload HELLO = new HelloPayload(Protocol.VERSION, REFRESH_MILLIS);
+    private static final HelloPayload HELLO = new HelloPayload(Protocol.VERSION, REFRESH_MILLIS, List.of(), List.of());
 
     private static final PlayerEntry<String> A = player(1, "a");
     private static final PlayerEntry<String> B = player(2, "b");
@@ -280,7 +280,7 @@ public class TabListStateTest {
     void t304_statColumnsOnlyAfterValidHello() {
         TabListFrame<String> noHello = state.decideFrame(new Input().build());
 
-        client.onHello(new HelloPayload(0, REFRESH_MILLIS));
+        client.onHello(new HelloPayload(0, REFRESH_MILLIS, List.of(), List.of()));
         TabListFrame<String> invalidHello = state.decideFrame(new Input().build());
 
         client.onHello(HELLO);

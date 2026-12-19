@@ -50,7 +50,7 @@ public class ScorelineClientBenchmark {
         public void setUp() {
             client = new ScorelineClient(new BenchmarkServerConnection(), BenchmarkClientSettings.sixColumns());
             // Without a hello the client drops every response, and the benchmark would measure nothing
-            client.onHello(new HelloPayload(Protocol.VERSION, REFRESH_MILLIS));
+            client.onHello(new HelloPayload(Protocol.VERSION, REFRESH_MILLIS, List.of(), List.of()));
             List<PlayerStats> rows = new ArrayList<>(players);
             for (int i = 0; i < players; i++) {
                 rows.add(new PlayerStats(new UUID(0, i), List.of(72_000L + i, (long) i)));
@@ -78,7 +78,7 @@ public class ScorelineClientBenchmark {
         @Setup
         public void setUp() {
             client = new ScorelineClient(new BenchmarkServerConnection(), BenchmarkClientSettings.sixColumns());
-            client.onHello(new HelloPayload(Protocol.VERSION, REFRESH_MILLIS));
+            client.onHello(new HelloPayload(Protocol.VERSION, REFRESH_MILLIS, List.of(), List.of()));
 
             // Playtime and deaths, and 14 IDs of 256 CJK characters the client does not show
             List<String> statIds = new ArrayList<>(Protocol.MAX_STAT_IDS);
@@ -128,7 +128,7 @@ public class ScorelineClientBenchmark {
 
     @Setup
     public void setUp() {
-        hello = new HelloPayload(Protocol.VERSION, REFRESH_MILLIS);
+        hello = new HelloPayload(Protocol.VERSION, REFRESH_MILLIS, List.of(), List.of());
 
         BenchmarkServerConnection shownConnection = new BenchmarkServerConnection();
         shownClient = new ScorelineClient(shownConnection, BenchmarkClientSettings.sixColumns());

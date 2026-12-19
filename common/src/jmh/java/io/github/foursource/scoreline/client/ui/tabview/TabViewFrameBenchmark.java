@@ -124,7 +124,7 @@ public class TabViewFrameBenchmark {
             settings.set(ClientSettings.HEADER_STYLE, ColumnHeaderStyle.ICON_NAME_AND_TYPE);
             ScorelineClient client = new ScorelineClient(new BenchmarkServerConnection(), settings);
             // Without a hello the client drops the response and the view shows no stat columns
-            client.onHello(new HelloPayload(Protocol.VERSION, ServerSettings.REFRESH_INTERVAL.defaultValue()));
+            client.onHello(new HelloPayload(Protocol.VERSION, ServerSettings.REFRESH_INTERVAL.defaultValue(), List.of(), List.of()));
             // The decimal format, vanilla's, so the frames stay those measured before the setting existed and still pair up with older versions
             settings.set(ClientSettings.TIME_FORMAT, TimeFormat.DECIMAL);
             state = new TabListState(client, settings, catalog::lookUp, new StatFormatters(settings), TabListOrder.VANILLA);

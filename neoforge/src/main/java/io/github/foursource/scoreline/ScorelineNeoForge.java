@@ -10,7 +10,10 @@ import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import io.github.foursource.scoreline.platform.NeoForgeGameServer;
+import io.github.foursource.scoreline.platform.Services;
 import io.github.foursource.scoreline.server.GameServer;
+import io.github.foursource.scoreline.server.TranslatedStats;
+import io.github.foursource.scoreline.server.PackLanguageFiles;
 import io.github.foursource.scoreline.server.ScorelineServer;
 import io.github.foursource.scoreline.server.ServerSettings;
 import io.github.foursource.scoreline.server.ServerStats;
@@ -114,8 +117,8 @@ public final class ScorelineNeoForge {
     }
 
     /**
-     * Collects the stats other mods define, loads the server settings and creates the protocol's server side before any player can join; a change of the settings reaches the server side through a
-     * listener.
+     * Collects the stats other mods define and describes them for the hello, loads the server settings and creates the protocol's server side before any player can join; a change of the settings
+     * reaches the server side through a listener.
      *
      * @param event the server start event
      */
@@ -125,7 +128,10 @@ public final class ScorelineNeoForge {
         List<StatDefinition> definitions = StatProviders.definitionsOf(ServiceLoader.load(StatProvider.class, StatProvider.class.getClassLoader()).iterator(), ScorelineCommon.LOG::warn);
         ServerStats<ServerPlayer> serverStats = new ServerStats<>(gameServer, definitions, ScorelineCommon.LOG::warn, System::nanoTime);
         ServerSettings settings = ServerSettings.load(FMLPaths.CONFIGDIR.get(), FMLPaths.GAMEDIR.get().resolve(FMLConfig.defaultConfigPath()), ScorelineCommon.LOG::warn);
-        server = new ScorelineServer<>(gameServer, settings, serverStats);
+        // The resource manager is asked on every read, because /reload replaces it
+        PackLanguageFiles files = new PackLanguageFiles(() -> event.getServer().getServerResources().resourceManager(), ScorelineCommon.LOG::warn);
+        TranslatedStats translatedStats = new TranslatedStats(serverStats.definitions(), files, Services.PLATFORM::modNameOf, ScorelineCommon.LOG::warn);
+        server = new ScorelineServer<>(gameServer, settings, serverStats, translatedStats);
         settings.addListener(server::onRefreshIntervalChanged, ServerSettings.REFRESH_INTERVAL);
         settings.addListener(server::onBudgetCapacityChanged, ServerSettings.BUDGET_CAPACITY);
         ScorelineNeoForge.settings = settings;

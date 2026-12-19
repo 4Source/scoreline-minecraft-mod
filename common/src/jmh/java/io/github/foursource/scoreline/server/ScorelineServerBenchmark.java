@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -232,7 +233,10 @@ public class ScorelineServerBenchmark {
         if (!warnings.isEmpty()) {
             throw new IllegalStateException("unexpected warnings about the API stats: " + warnings);
         }
-        ScorelineServer<UUID> server = new ScorelineServer<>(game, defaultSettings(), stats);
+        // Only the hello needs the texts, and no benchmark here measures it: without language files each stat has only its key, with a warning nobody needs
+        TranslatedStats translatedStats = new TranslatedStats(definitions, (namespace, language) -> Map.of(), modId -> Optional.empty(), warning -> {
+        });
+        ScorelineServer<UUID> server = new ScorelineServer<>(game, defaultSettings(), stats, translatedStats);
         for (UUID player : online) {
             server.onJoin(player);
         }

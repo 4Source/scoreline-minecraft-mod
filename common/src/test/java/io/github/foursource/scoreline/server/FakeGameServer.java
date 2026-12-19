@@ -46,6 +46,9 @@ class FakeGameServer implements GameServer<FakePlayer> {
     /** Every value of an API stat asked for so far, in order, also where the answer was an error. */
     final List<ApiRead> apiReads = new ArrayList<>();
 
+    /** The language each player's client reports, by the player's UUID; tests change it. A player without an entry plays in {@code en_us}. */
+    final Map<UUID, String> languages = new HashMap<>();
+
     /** What the mods' value functions do, per player and definition. */
     private final Map<ApiKey, LongSupplier> apiValues = new HashMap<>();
 
@@ -68,6 +71,11 @@ class FakeGameServer implements GameServer<FakePlayer> {
     @Override
     public UUID getUUIDOf(FakePlayer player) {
         return player.uuid();
+    }
+
+    @Override
+    public String getLanguageOf(FakePlayer player) {
+        return languages.getOrDefault(player.uuid(), "en_us");
     }
 
     @Override

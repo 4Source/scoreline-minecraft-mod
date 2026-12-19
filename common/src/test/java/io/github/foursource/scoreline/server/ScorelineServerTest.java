@@ -28,8 +28,13 @@ import io.github.foursource.scoreline.api.StatDefinition;
 import io.github.foursource.scoreline.api.StatKind;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
+import io.github.foursource.scoreline.net.wire.ModName;
 import io.github.foursource.scoreline.net.wire.PlayerStats;
+import io.github.foursource.scoreline.net.wire.StatDescription;
+import io.github.foursource.scoreline.net.wire.StatText;
+import io.github.foursource.scoreline.api.StatFormat.Form;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+import io.github.foursource.scoreline.net.wire.ValueFormat;
 import net.minecraft.SharedConstants;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
@@ -71,6 +76,9 @@ public class ScorelineServerTest {
 
     /** Every warning the settings and the API stats gave, in order. */
     private final List<String> warnings = new ArrayList<>();
+
+    /** The mods' language files: English names for the API stats the tests define, as a missing one is a warning. */
+    private final FakeLanguageFiles languageFiles = new FakeLanguageFiles().with("questmod", "en_us", Map.of("stat.done", "Quests Done")).with("shopmod", "en_us", Map.of("stat.sold", "Times Sold"));
 
     private FakeGameServer game;
     /** The server's settings, loaded from {@link #dir}; the server listens to them as the loader wires it. */
@@ -118,7 +126,8 @@ public class ScorelineServerTest {
      */
     private ScorelineServer<FakePlayer> newServer(StatDefinition... definitions) {
         settings = ServerSettings.load(dir, dir.resolve("defaultconfigs"), warnings::add);
-        ScorelineServer<FakePlayer> built = new ScorelineServer<>(game, settings, new ServerStats<>(game, List.of(definitions), (message, error) -> warnings.add(message), () -> 0));
+        ServerStats<FakePlayer> stats = new ServerStats<>(game, List.of(definitions), (message, error) -> warnings.add(message), () -> 0);
+        ScorelineServer<FakePlayer> built = new ScorelineServer<>(game, settings, stats, new TranslatedStats(List.of(definitions), languageFiles, modId -> Optional.of("Mod " + modId), warnings::add));
         settings.addListener(built::onRefreshIntervalChanged, ServerSettings.REFRESH_INTERVAL);
         settings.addListener(built::onBudgetCapacityChanged, ServerSettings.BUDGET_CAPACITY);
         return built;
@@ -129,9 +138,9 @@ public class ScorelineServerTest {
         return dir.resolve(ServerSettings.FILE_NAME);
     }
 
-    /** The hello a server sends with the given interval. */
+    /** The hello a server without API stats sends with the given interval. */
     private static HelloPayload hello(int refreshMillis) {
-        return new HelloPayload(Protocol.VERSION, refreshMillis);
+        return new HelloPayload(Protocol.VERSION, refreshMillis, List.of(), List.of());
     }
 
     /** A player whose client has both client-bound channels; the channel set can be changed. */
@@ -586,5 +595,55 @@ public class ScorelineServerTest {
             return 11;
         });
         assertEquals(both, server.onStatsRequest(a, List.of("questmod:done", DEATHS), 0), "one joins");
+    }
+
+    /**
+     * Replaces the server by one with the stat {@code questmod:done}, named "Quests Done" in English and "Erledigte Quests" in German.
+     */
+    private void newTranslatedServer() {
+        languageFiles.with("questmod", "de_de", Map.of("stat.done", "Erledigte Quests"));
+        server = newServer(StatDefinition.general(Identifier.parse("questmod:done"), "stat.done", StatKind.COUNTER, player -> 0).build());
+    }
+
+    /**
+     * Makes the hello the server of {@link #newTranslatedServer} sends.
+     *
+     * @param refreshMillis the refresh interval
+     * @param name the stat's name in the player's language
+     * @return the hello
+     */
+    private static HelloPayload translatedHello(int refreshMillis, String name) {
+        StatDescription description = new StatDescription(Identifier.parse("questmod:done"), StatKind.COUNTER, new StatText("stat.done", name), null, ValueFormat.of(Form.NUMBER), null, null);
+        return new HelloPayload(3, refreshMillis, List.of(new ModName("questmod", "Mod questmod")), List.of(description));
+    }
+
+    /**
+     * Bug: the definitions missing from the hello at the join, or their names in the server's language
+     */
+    @Test
+    void t695_joinSendsTheStatsInThePlayersLanguage() {
+        newTranslatedServer();
+        game.languages.put(A_ID, "de_de");
+
+        server.onJoin(a);
+
+        assertEquals(List.of(new FakeGameServer.Sent(a, translatedHello(1000, "Erledigte Quests"))), game.sent);
+    }
+
+    /**
+     * Bug: one player's language sent to all; the definitions lost when the interval changes
+     */
+    @Test
+    void t695_changeOfTheIntervalKeepsEachPlayersLanguage() {
+        newTranslatedServer();
+        game.languages.put(A_ID, "de_de");
+        game.online.add(b);
+        server.onJoin(a);
+        server.onJoin(b);
+        game.sent.clear();
+
+        settings.set(ServerSettings.REFRESH_INTERVAL, 5000);
+
+        assertEquals(List.of(new FakeGameServer.Sent(a, translatedHello(5000, "Erledigte Quests")), new FakeGameServer.Sent(b, translatedHello(5000, "Quests Done"))), game.sent);
     }
 }

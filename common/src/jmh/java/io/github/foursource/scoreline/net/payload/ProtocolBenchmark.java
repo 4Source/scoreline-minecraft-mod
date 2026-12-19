@@ -1,6 +1,11 @@
 package io.github.foursource.scoreline.net.payload;
 
+import io.github.foursource.scoreline.net.wire.ModName;
 import io.github.foursource.scoreline.net.wire.PlayerStats;
+import io.github.foursource.scoreline.net.wire.StatDescription;
+import io.github.foursource.scoreline.net.wire.StatTarget;
+import io.github.foursource.scoreline.net.wire.StatText;
+import io.github.foursource.scoreline.net.wire.ValueFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -11,6 +16,10 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 
+import io.github.foursource.scoreline.api.StatAbout;
+import io.github.foursource.scoreline.api.StatAbout.Sort;
+import io.github.foursource.scoreline.api.StatFormat.Form;
+import io.github.foursource.scoreline.api.StatKind;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.server.ServerSettings;
 import io.netty.buffer.ByteBuf;
@@ -20,7 +29,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
 /**
- * The three payloads on the wire: typical messages, the most a client can make the server decode, the most a server can make a client decode, and a hello from a newer server.
+ * The three payloads on the wire: typical messages, the most a client can make the server decode, the most a server can make a client decode, the largest hello, and a hello from a newer server.
  * <p>
  * Encode benchmarks write into a buffer from {@link ByteBufAllocator#DEFAULT}, as the game's network pipeline does: Minecraft's string writer takes a temporary buffer from the output buffer's
  * allocator for every string, and with Netty's unpooled allocator that is a slow native allocation the game never makes. Decode benchmarks read bytes written once in setup, into a buffer from the
@@ -30,6 +39,9 @@ import net.minecraft.resources.Identifier;
 public class ProtocolBenchmark {
     /** Players in the largest response: the spec's largest server. */
     private static final int LARGEST_RESPONSE_PLAYERS = 50;
+
+    /** Stat definitions in the typical hello: those of a server with two mods that define stats. */
+    private static final int TYPICAL_DEFINITIONS = 30;
 
     /** Bytes a later protocol version could append to the hello. */
     private static final int NEWER_HELLO_EXTRA_BYTES = 1024;
@@ -45,6 +57,9 @@ public class ProtocolBenchmark {
     private ByteBuf helloOut;
     private ByteBuf helloEncoded;
     private ByteBuf newerHelloEncoded;
+    private HelloPayload largestHello;
+    private ByteBuf largestHelloOut;
+    private ByteBuf largestHelloEncoded;
 
     @Setup
     public void setUp() {
@@ -77,16 +92,83 @@ public class ProtocolBenchmark {
             throw new IllegalStateException("the largest response should take " + largestResponseBytes + " bytes, not " + largestResponseEncoded.readableBytes());
         }
 
-        hello = new HelloPayload(Protocol.VERSION, ServerSettings.REFRESH_INTERVAL.defaultValue());
+        hello = typicalHello(Protocol.VERSION);
         helloOut = ByteBufAllocator.DEFAULT.buffer();
         helloEncoded = encoded(HelloPayload.STREAM_CODEC, hello);
 
-        // A hello as a later protocol version could send it: today's three fields (version, seconds, and milliseconds, which takes two bytes as a VarInt), then bytes the decoder must skip
-        newerHelloEncoded = encoded(HelloPayload.STREAM_CODEC, hello);
+        // A hello as a later protocol version could send it: today's fields with the same definitions, then bytes the decoder must skip
+        newerHelloEncoded = encoded(HelloPayload.STREAM_CODEC, typicalHello(Protocol.VERSION + 1));
         newerHelloEncoded.writeZero(NEWER_HELLO_EXTRA_BYTES);
-        if (newerHelloEncoded.readableBytes() != 4 + NEWER_HELLO_EXTRA_BYTES) {
-            throw new IllegalStateException("the newer hello should take today's 4 bytes and " + NEWER_HELLO_EXTRA_BYTES + " more, not " + newerHelloEncoded.readableBytes());
+        if (newerHelloEncoded.readableBytes() != helloEncoded.readableBytes() + NEWER_HELLO_EXTRA_BYTES) {
+            throw new IllegalStateException(
+                    "the newer hello should take today's " + helloEncoded.readableBytes() + " bytes and " + NEWER_HELLO_EXTRA_BYTES + " more, not " + newerHelloEncoded.readableBytes());
         }
+
+        largestHello = largestHello();
+        largestHelloOut = ByteBufAllocator.DEFAULT.buffer();
+        largestHelloEncoded = encoded(HelloPayload.STREAM_CODEC, largestHello);
+        // Per mod its ID and name, per definition two IDs, three keys, two texts and the unit: their characters alone, without lengths and numbers.
+        // Checked, so a change to the input cannot quietly make them shorter
+        int largestHelloTextBytes = Protocol.MAX_DEFINITIONS * (Protocol.MAX_DEFINITION_ID_LENGTH - 2 + Protocol.MAX_MOD_NAME_BYTES)
+                + Protocol.MAX_DEFINITIONS * (2 * Protocol.MAX_DEFINITION_ID_LENGTH + 3 * Protocol.MAX_KEY_LENGTH + 2 * Protocol.MAX_TEXT_BYTES + Protocol.MAX_UNIT_BYTES);
+        if (largestHelloEncoded.readableBytes() <= largestHelloTextBytes) {
+            throw new IllegalStateException("the largest hello should take more than the " + largestHelloTextBytes + " bytes of its texts, not " + largestHelloEncoded.readableBytes());
+        }
+    }
+
+    /**
+     * A hello of a server with two mods: of three definitions each, one is a plain general stat, one a general stat with every optional field, and one about items, which come in a tag or all together
+     * in turn.
+     *
+     * @param protocolVersion the protocol version it names
+     * @return the hello
+     */
+    private static HelloPayload typicalHello(int protocolVersion) {
+        List<StatDescription> definitions = new ArrayList<>(TYPICAL_DEFINITIONS);
+        for (int i = 0; i < TYPICAL_DEFINITIONS; i++) {
+            StatText name = new StatText("stat.questmod.quest_line_" + i, "Quest Line " + i + " Completed");
+            StatText type = new StatText("stat_type.shopmod.sold_" + i, "Times Sold in Shop " + i);
+            definitions.add(switch (i % 3) {
+            case 0 -> new StatDescription(Identifier.parse("questmod:quest_line_" + i), StatKind.COUNTER, name, null, ValueFormat.of(Form.NUMBER), null, null);
+            case 1 -> new StatDescription(Identifier.parse("questmod:gold_" + i), StatKind.GAUGE, name, type, new ValueFormat(Form.DECIMALS, 2, new StatText("unit.questmod.gold", "%s Gold")), null,
+                    Identifier.parse("minecraft:gold_ingot"));
+            default -> new StatDescription(Identifier.parse("shopmod:sold_" + i), StatKind.COUNTER, null, type, ValueFormat.of(Form.NUMBER),
+                    i % 2 == 0 ? new StatTarget(Sort.ITEM, StatAbout.Scope.TAG, Identifier.parse("minecraft:swords")) : new StatTarget(Sort.ITEM, StatAbout.Scope.EVERY, null), null);
+            });
+        }
+        return new HelloPayload(protocolVersion, ServerSettings.REFRESH_INTERVAL.defaultValue(), List.of(new ModName("questmod", "Quest Mod"), new ModName("shopmod", "The Shop")), definitions);
+    }
+
+    /**
+     * The largest hello a server can send: the most mods and definitions, each definition a general one, the form that takes the most bytes, with every field at its limit. The names are CJK
+     * ideographs of 3 bytes each, filled up with letters, as they are in a hello for a player who reads them.
+     *
+     * @return the hello
+     */
+    private static HelloPayload largestHello() {
+        String key = "k".repeat(Protocol.MAX_KEY_LENGTH);
+        StatText text = new StatText(key, textOf(Protocol.MAX_TEXT_BYTES));
+        ValueFormat format = new ValueFormat(Form.DECIMALS, 9, new StatText(key, textOf(Protocol.MAX_UNIT_BYTES)));
+        List<ModName> mods = new ArrayList<>(Protocol.MAX_DEFINITIONS);
+        List<StatDescription> definitions = new ArrayList<>(Protocol.MAX_DEFINITIONS);
+        for (int i = 0; i < Protocol.MAX_DEFINITIONS; i++) {
+            // All different: a three-digit number, then the same character up to the limit. A namespace leaves room for the colon and a path of one character
+            String number = String.format("%03d", i);
+            mods.add(new ModName(number + "m".repeat(Protocol.MAX_DEFINITION_ID_LENGTH - 2 - number.length()), textOf(Protocol.MAX_MOD_NAME_BYTES)));
+            Identifier id = Identifier.parse("m:" + number + "s".repeat(Protocol.MAX_DEFINITION_ID_LENGTH - 2 - number.length()));
+            definitions.add(new StatDescription(id, StatKind.GAUGE, text, text, format, null, id));
+        }
+        return new HelloPayload(Protocol.VERSION, ServerSettings.REFRESH_INTERVAL.defaultValue(), mods, definitions);
+    }
+
+    /**
+     * A text of exactly the given length in UTF-8, as many ideographs as fit and then letters.
+     *
+     * @param bytes the length in bytes
+     * @return the text
+     */
+    private static String textOf(int bytes) {
+        return "\u4E00".repeat(bytes / 3) + "a".repeat(bytes % 3);
     }
 
     /**
@@ -166,13 +248,13 @@ public class ProtocolBenchmark {
         return send(largestResponseOut, StatsResponsePayload.STREAM_CODEC, largestResponse);
     }
 
-    // B-20: a payload or buffer created per hello
+    // B-20: a payload created per hello, or more buffers than the one each definition and each format needs to find its length
     @Benchmark
     public int b20_encodeHello() {
         return send(helloOut, HelloPayload.STREAM_CODEC, hello);
     }
 
-    // B-21: fields read through an intermediate buffer, or more than the one payload record created
+    // B-21: fields read through an intermediate buffer, a string decoded twice, or more than the hello's records and lists created
     @Benchmark
     public HelloPayload b21_decodeHello() {
         return HelloPayload.STREAM_CODEC.decode(helloEncoded.readerIndex(0));
@@ -182,6 +264,18 @@ public class ProtocolBenchmark {
     @Benchmark
     public HelloPayload b22_decodeNewerHello() {
         return HelloPayload.STREAM_CODEC.decode(newerHelloEncoded.readerIndex(0));
+    }
+
+    // B-44: the length of a definition found by encoding it twice, or a buffer per definition that is allocated instead of taken from the pool; every join of a player pays it
+    @Benchmark
+    public int b44_encodeLargestHello() {
+        return send(largestHelloOut, HelloPayload.STREAM_CODEC, largestHello);
+    }
+
+    // B-45: a list that grows step by step although the count is known, or a definition's bytes copied before they are read
+    @Benchmark
+    public HelloPayload b45_decodeLargestHello() {
+        return HelloPayload.STREAM_CODEC.decode(largestHelloEncoded.readerIndex(0));
     }
 
     /**

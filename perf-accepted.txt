@@ -3,3 +3,9 @@
 #   scripts/accept-regression.sh 'ProtocolBenchmark.encodeHello (time)' 'the hello carries the stat definitions now'
 # in the pull request that causes the regression. The pull request, nightly and release comparisons then report it as
 # ACCEPTED instead of failing; the release commit empties the list (comment lines stay).
+ProtocolBenchmark.b20_encodeHello (time)	The hello carries the server's stat definitions with their texts now; before it was a few bytes
+ProtocolBenchmark.b20_encodeHello (allocation)	The hello carries the server's stat definitions with their texts now; before it was a few bytes
+ProtocolBenchmark.b21_decodeHello (time)	The hello carries the server's stat definitions with their texts now; before it was a few bytes
+ProtocolBenchmark.b21_decodeHello (allocation)	The hello carries the server's stat definitions with their texts now; before it was a few bytes
+ProtocolBenchmark.b22_decodeNewerHello (time)	The hello carries the server's stat definitions with their texts now; before it was a few bytes
+ProtocolBenchmark.b22_decodeNewerHello (allocation)	The hello carries the server's stat definitions with their texts now; before it was a few bytes

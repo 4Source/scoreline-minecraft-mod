@@ -11,7 +11,7 @@ public final class Protocol {
      * The protocol version this code speaks; sent in the hello. Raised for each compatible change, such as a new payload type or a field appended to the hello; an incompatible change raises
      * NeoForge's channel version instead.
      */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
 
     /**
      * The shortest refresh interval, in milliseconds: one game tick. Stats change at most once per tick and the client checks once per tick, so a shorter interval would ask for the same values again.

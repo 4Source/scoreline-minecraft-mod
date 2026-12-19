@@ -10,7 +10,8 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.stats.Stat;
 
 /**
- * A game server that allocates nothing, so a benchmark measures only {@link ScorelineServer}: a player is its UUID, every client has every channel, sending does nothing, and every stat value is 1.
+ * A game server that allocates nothing, so a benchmark measures only {@link ScorelineServer}: a player is its UUID, every client has every channel and plays in English, sending does nothing, and
+ * every stat value is 1.
  */
 class BenchmarkGameServer implements GameServer<UUID> {
     /** The players online, built once in the benchmark's setup. */
@@ -33,6 +34,11 @@ class BenchmarkGameServer implements GameServer<UUID> {
     @Override
     public UUID getUUIDOf(UUID player) {
         return player;
+    }
+
+    @Override
+    public String getLanguageOf(UUID player) {
+        return "en_us";
     }
 
     @Override

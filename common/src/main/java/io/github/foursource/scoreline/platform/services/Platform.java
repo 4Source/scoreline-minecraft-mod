@@ -1,5 +1,7 @@
 package io.github.foursource.scoreline.platform.services;
 
+import java.util.Optional;
+
 /**
  * Loader-specific behavior that common code needs. Each loader implements it; {@link io.github.foursource.scoreline.platform.Services#PLATFORM} holds the instance.
  */
@@ -28,4 +30,12 @@ public interface Platform {
 
         return isDevelopmentEnvironment() ? "development" : "production";
     }
+
+    /**
+     * Gives the display name of an installed mod.
+     *
+     * @param modId the mod's ID
+     * @return the name its metadata gives; empty if no such mod is installed
+     */
+    Optional<String> modNameOf(String modId);
 }

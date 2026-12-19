@@ -67,4 +67,12 @@ public interface GameServer<P> {
      * @return the value, or {@link StatDefinition#NO_VALUE} if the player has none
      */
     long getApiValueOf(P player, StatDefinition definition, @Nullable Object object);
+
+    /**
+     * Gives the language a player's client reports.
+     *
+     * @param player the player
+     * @return the language code, for example {@code de_de}; any text of at most 16 characters, as the client sends it
+     */
+    String getLanguageOf(P player);
 }

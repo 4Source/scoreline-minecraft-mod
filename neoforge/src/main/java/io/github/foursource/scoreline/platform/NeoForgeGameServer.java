@@ -59,4 +59,9 @@ public class NeoForgeGameServer implements GameServer<ServerPlayer> {
     public long getApiValueOf(ServerPlayer player, StatDefinition definition, @Nullable Object object) {
         return definition.valueOf(player, object);
     }
+
+    @Override
+    public String getLanguageOf(ServerPlayer player) {
+        return player.clientInformation().language();
+    }
 }

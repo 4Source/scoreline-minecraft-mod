@@ -35,6 +35,8 @@ public class ScorelineServer<P> {
     private final ServerSettings settings;
     /** Every stat the server can answer, Minecraft's and those of other mods. */
     private final ServerStats<P> stats;
+    /** The stats other mods define, in each player's language, for the hello. */
+    private final TranslatedStats translatedStats;
 
     /**
      * Creates the server side with no player joined yet.
@@ -45,13 +47,15 @@ public class ScorelineServer<P> {
      * @param server the running game server, as the loader sees it
      * @param settings the server's settings, already loaded
      * @param stats the stats it answers
+     * @param translatedStats the API stats in each player's language, for the hello
      */
-    public ScorelineServer(GameServer<P> server, ServerSettings settings, ServerStats<P> stats) {
+    public ScorelineServer(GameServer<P> server, ServerSettings settings, ServerStats<P> stats, TranslatedStats translatedStats) {
         this.requestGate = new RequestGate(id -> stats.find(id).isPresent(), settings.get(ServerSettings.BUDGET_CAPACITY), settings.get(ServerSettings.REFRESH_INTERVAL), BUDGET_HEADROOM_PERCENT,
                 MIN_HEADROOM_MILLIS);
         this.server = server;
         this.settings = settings;
         this.stats = stats;
+        this.translatedStats = translatedStats;
     }
 
     /**
@@ -67,7 +71,7 @@ public class ScorelineServer<P> {
 
         // A vanilla client does not know the channel, and NeoForge refuses to send on it
         if (server.checkPlayerHasChannel(player, HelloPayload.TYPE)) {
-            server.sendTo(player, new HelloPayload(Protocol.VERSION, settings.get(ServerSettings.REFRESH_INTERVAL)));
+            sendHello(player);
         }
     }
 
@@ -160,7 +164,7 @@ public class ScorelineServer<P> {
         for (P player : server.getOnlinePlayers()) {
             // A vanilla client does not know the channel, and NeoForge refuses to send on it
             if (server.checkPlayerHasChannel(player, HelloPayload.TYPE)) {
-                server.sendTo(player, new HelloPayload(Protocol.VERSION, refreshInterval));
+                sendHello(player);
             }
         }
     }
@@ -170,5 +174,14 @@ public class ScorelineServer<P> {
      */
     public void onBudgetCapacityChanged() {
         requestGate.setCapacity(settings.get(ServerSettings.BUDGET_CAPACITY));
+    }
+
+    /**
+     * Sends a player the hello in the language their client reports.
+     *
+     * @param player a player whose client has the hello channel
+     */
+    private void sendHello(P player) {
+        server.sendTo(player, new HelloPayload(Protocol.VERSION, settings.get(ServerSettings.REFRESH_INTERVAL), translatedStats.mods(), translatedStats.descriptionsIn(server.getLanguageOf(player))));
     }
 }
