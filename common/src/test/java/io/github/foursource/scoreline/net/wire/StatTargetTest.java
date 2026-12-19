@@ -2,6 +2,7 @@ package io.github.foursource.scoreline.net.wire;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 import io.github.foursource.scoreline.RegistryTags;
 import io.github.foursource.scoreline.api.StatAbout;
+import io.netty.buffer.Unpooled;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -181,5 +183,13 @@ public class StatTargetTest {
         }
         assertFindsNone(StatTarget.of(StatAbout.everyItem()), "diamond_sword", ".diamond_sword", "minecraft:diamond_sword", "Minecraft.diamond_sword", "minecraft.Diamond_sword",
                 "minecraft/x.diamond_sword");
+    }
+
+    /**
+     * Bug: an empty target written as if it were one, so the description's flags announce a target that is not there
+     */
+    @Test
+    void t683_refusesToEncodeAnEmptyTarget() {
+        assertThrows(IllegalArgumentException.class, () -> StatTarget.STREAM_CODEC.encode(Unpooled.buffer(), Optional.empty()));
     }
 }

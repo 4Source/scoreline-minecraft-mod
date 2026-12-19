@@ -8,8 +8,10 @@ import org.jspecify.annotations.Nullable;
 import io.github.foursource.scoreline.api.StatAbout;
 import io.github.foursource.scoreline.api.StatAbout.Scope;
 import io.github.foursource.scoreline.api.StatAbout.Sort;
+import io.netty.buffer.ByteBuf;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
@@ -36,6 +38,12 @@ public record StatTarget(Sort sort, Scope scope, @Nullable Identifier id) {
     public static StatTarget of(StatAbout<?> about) {
         return new StatTarget(about.sort(), about.scope(), about.id());
     }
+
+    /**
+     * Turns a target into bytes and back: the scope, the sort, then the ID unless the scope is {@link Scope#EVERY}. Empty when read means a sort or scope a newer version added, which the client
+     * cannot show; an empty one cannot be written.
+     */
+    public static final StreamCodec<ByteBuf, Optional<StatTarget>> STREAM_CODEC = StreamCodec.of(StatTarget::encode, StatTarget::decode);
 
     /**
      * Lists every object the target includes now; a reload of the data packs can change a tag. Goes through the whole registry, unless the target is about one object.
@@ -140,6 +148,100 @@ public record StatTarget(Sort sort, Scope scope, @Nullable Identifier id) {
         case ITEM -> BuiltInRegistries.ITEM;
         case BLOCK -> BuiltInRegistries.BLOCK;
         case MOB -> BuiltInRegistries.ENTITY_TYPE;
+        };
+    }
+
+    /**
+     * Writes a target.
+     *
+     * @param buffer the buffer to write to
+     * @param statTarget the target
+     * @throws IllegalArgumentException if the target is empty: the description's flag would announce a target that is not there
+     */
+    private static void encode(ByteBuf buffer, Optional<StatTarget> statTarget) {
+        StatTarget target = statTarget.orElseThrow(() -> new IllegalArgumentException("Only a target that is there can be written"));
+        buffer.writeByte(numberOf(target.scope));
+        buffer.writeByte(numberOf(target.sort));
+        if (target.scope == Scope.ONE || target.scope == Scope.TAG) {
+            WireCodecs.IDENTIFIER.encode(buffer, target.id);
+        }
+    }
+
+    /**
+     * Reads a target.
+     *
+     * @param buffer the description's part, at the target
+     * @return the target, or empty for a sort or scope this version does not know
+     * @throws io.netty.handler.codec.DecoderException if the ID is broken or over its limit
+     */
+    private static Optional<StatTarget> decode(ByteBuf buffer) {
+        Scope scope = scopeOf(buffer.readUnsignedByte());
+        Sort sort = sortOf(buffer.readUnsignedByte());
+
+        Identifier id = scope == Scope.ONE || scope == Scope.TAG ? WireCodecs.IDENTIFIER.decode(buffer) : null;
+
+        // An unknown scope may have an ID or not; what is left is skipped with the description's length
+        if (scope == null || sort == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new StatTarget(sort, scope, id));
+    }
+
+    /**
+     * Gives a sort's number on the wire. Fixed for each constant, so the order of the API's constants never changes the bytes.
+     *
+     * @param sort the sort
+     * @return its number, from 0 to 255
+     */
+    private static int numberOf(Sort sort) {
+        return switch (sort) {
+        case ITEM -> 0;
+        case BLOCK -> 1;
+        case MOB -> 2;
+        };
+    }
+
+    /**
+     * Finds the sort a number on the wire stands for.
+     *
+     * @param number the number, from 0 to 255
+     * @return the sort, or {@code null} for a number that a newer version gave to a sort of its own
+     */
+    private static @Nullable Sort sortOf(int number) {
+        return switch (number) {
+        case 0 -> Sort.ITEM;
+        case 1 -> Sort.BLOCK;
+        case 2 -> Sort.MOB;
+        default -> null;
+        };
+    }
+
+    /**
+     * Gives a scope's number on the wire. Fixed for each constant, so the order of the API's constants never changes the bytes.
+     *
+     * @param scope the scope
+     * @return its number, from 0 to 255
+     */
+    private static int numberOf(Scope scope) {
+        return switch (scope) {
+        case ONE -> 0;
+        case TAG -> 1;
+        case EVERY -> 2;
+        };
+    }
+
+    /**
+     * Finds the scope a number on the wire stands for.
+     *
+     * @param number the number, from 0 to 255
+     * @return the scope, or {@code null} for a number that a newer version gave to a scope of its own
+     */
+    private static @Nullable Scope scopeOf(int number) {
+        return switch (number) {
+        case 0 -> Scope.ONE;
+        case 1 -> Scope.TAG;
+        case 2 -> Scope.EVERY;
+        default -> null;
         };
     }
 }
