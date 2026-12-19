@@ -14,3 +14,6 @@
 *.cfg text eol=lf
 *.jks binary
 *.ogg binary
+# Golden files and fuzz inputs: a line ending changed in them is another payload
+*.bin binary
+**/*FuzzTestInputs/** binary
