@@ -28,11 +28,11 @@ Scoreline is a Minecraft mod that shows player statistics as extra columns in th
 | v0.9 | Graph interaction | Selecting players, hover box, prefetching, remembered state |
 | v0.10 | History privacy | Detail limits for others, deletion, graph access, allowed players, docs |
 | v0.11 | Server load and operators | Shared snapshot, change tracking, server settings for operators |
-| v0.12 | Public launch | Fabric build, Modrinth, daily version check, project pages |
+| v0.12 | Public launch | Fabric build (also for Quilt), also of Example Mod, the same game tests and client check on every loader, Modrinth, releases per Minecraft version, daily version check with a manual run for older Minecraft versions, project pages |
 | v0.13 | Combined stats | Totals over tags in a Tags tab of the stat picker; API stats made from other stats (sums, formulas, value functions that declare what they read), each with the strictest mode of its inputs |
 | v0.14 | Storage review | Decide from measured data whether levels and tiles change; if so, the new level table, packed files and the conversion of existing data |
 | v1.0 | Stable | Stabilization after real-server testing; API declared stable |
-| Later |  | A view that includes offline players, support for larger servers |
+| Later |  | A view that includes offline players, support for larger servers, ports to popular Minecraft versions before 26.1 |
 
 Each step gets one or more implementation plans and ends with something that can be tried out.
 
@@ -83,7 +83,7 @@ v0.1 to v0.7 build the TAB leaderboard for online players in small steps; v0.8 t
 **v0.11 to v1.0: launch and stability**
 
 - **v0.11 Server load and operators:** the shared snapshot and the change tracking replace direct reads and comparisons. Those are expected to be fast enough for up to 50 players; the debug command from v0.8 shows whether that holds, and if not, this step moves forward. Operators of a dedicated server change the server settings while it runs, in the settings screen or by command, with a permission per setting that permission mods can grant or deny.
-- **v0.12 Public launch:** Fabric build, publishing to Modrinth as well, daily version check, project pages. It comes before the storage review, which needs figures from real servers.
+- **v0.12 Public launch:** Fabric build, whose jar is offered for Quilt too, publishing to Modrinth as well, releases per Minecraft version, daily version check, project pages (see Minecraft versions and loaders). It comes before the storage review, which needs figures from real servers.
 - **v0.13 Combined stats:** players pick totals over tags, such as both diamond ores together, in a new Tags tab of the stat picker, and mods define stats made from other stats: sums, formulas, and value functions that declare what they read. Each takes the strictest mode of its inputs. It comes after the public launch, when every privacy rule is in place and the Fabric build shows whether Fabric names the convention tags as NeoForge does (see Combined stats under Stats API).
 - **v0.14 Storage review:** the levels and tiles are checked against figures measured on real servers, and changed if the figures support it (see Review of levels and tiles).
 - **v1.0 Stable:** fixes from real-server testing; the API is declared stable; the changes listed under Changes due with v1.0.
@@ -107,7 +107,8 @@ Everything that is postponed to v1.0 is listed here, so nothing is forgotten whe
 - Offline players in the TAB list.
 - Sorting the TAB list by a stat.
 - Web dashboard or database storage.
-- Forge support.
+- Forge. It needs a module of its own, ForgeGradle 7 as a third build plugin beside ModDevGradle and Loom, and its own networking and test glue. The MultiLoader Template dropped it for 26.1. It is looked at again with a port to Minecraft 1.20.1, where most modded players use it. Decided in December 2026.
+- Minecraft versions before 26.1, until v1.0 (see Minecraft versions and loaders).
 
 ## Project structure
 
@@ -118,7 +119,7 @@ The project uses the MultiLoader Template: almost all code lives in a shared mod
 | `common` | Stat providers, payload definitions, TAB view (with the mixin that puts it in place of vanilla's list), settings, history engine, graph view |
 | `api` | The small public API for other mods, from v0.6. Published as its own jar on Maven Central, for other mod developers to compile against; one jar for every loader, because it uses only vanilla classes. Players install only the one Scoreline jar, which contains the API too |
 | `neoforge` | Payload registration, mod start, config screen hook. Built and tested from v0.1 |
-| `fabric` | Same glue for Fabric. Removed in v0.1 and re-created from the then-current template for the public launch in v0.12 |
+| `fabric` | Same glue for Fabric. Removed in v0.1 and re-created from the then-current template for the public launch in v0.12. Its jar runs on Quilt too, so Quilt has no module |
 
 **Rules**
 
@@ -947,7 +948,8 @@ The individual test cases, including boundaries, invalid input and failure cases
 - The slower checks run where their code changed: mutation testing on pull requests that change logic code or its tests, fuzzing on pull requests that change payload code, and from v0.8 the simulation on pull requests that change history code. The release workflow runs all of them, with every crash position and fuzzing for its full time. The saved fuzzing inputs run in every build. Each check also has a manual button.
 - The smoke test, the load run and, from v0.3, the client startup check run nightly, before a release and on the pull request the version check opens for a new Minecraft version. The client startup check also runs on pull requests that change the drawing code, so their screenshots are there to look at. The jar check runs in every build.
 - Before a release that changed a stored example message, the golden test of one earlier release per protocol version of the current major version reads today's messages (from v1.0; see Mixed mod versions). That release's own test is used, so the check runs the code players actually have.
-- The released example messages never change: the build fails if a protocol version folder differs from a release that contains it.
+- The released example messages never change: the build fails if a protocol version folder differs from a release that contains it. Only releases the branch contains count, so a branch for an older Minecraft version does not fail over messages it does not have yet.
+- Every loader gets the same game tests and the same client startup check (from v0.12), so any loader can be the first one released for a new Minecraft version. The test cases are shared code; each loader adds only how the tests start and how a mock player connects. Quilt runs the Fabric jar, so it gets the smoke test with the built jar. The API's game tests and the smoke test need Example Mod, so it gets a Fabric build too.
 
 **New Minecraft versions: what the tests can and cannot tell**
 
@@ -961,7 +963,7 @@ The individual test cases, including boundaries, invalid input and failure cases
 - The unit tests in `common` do not run the game and say little about compatibility: they only show that the Minecraft classes they use still compile and behave the same outside a running game.
 - The client startup check starts a real client once with the built jar, just far enough to confirm that Scoreline loaded with the right version and all client hooks attach, and takes the screenshots. It then joins a local vanilla server (offline mode) and a local modded server in turn, and quits. It passes when the client's log shows no request on the vanilla server and a response on the modded one. Nothing else is compared automatically: on a new Minecraft version, and when the drawing code changed, a person looks at the screenshots in the pull request before merging. It needs the vanilla server jar from Mojang, whose EULA the workflow accepts. How it runs on a build machine (a virtual display, or a lighter launch if NeoForge offers one) is decided in v0.3.
 - Each mod file declares the Minecraft line it supports, for example 26.3.x. Patch versions need nothing; a new line such as 26.4 always needs a new release.
-- Green pull request: look at the screenshots and press release, no code changes. Red pull request: the log shows what broke.
+- Green pull request: look at the screenshots and merge, no code changes. Red pull request: the log shows what broke.
 
 ## GitHub setup: tests, releases, version checks
 
@@ -974,8 +976,8 @@ Five GitHub Actions workflows cover the routine work: every change is built and 
 | Build and test | Every push and pull request | Builds all loader modules, runs unit tests, the saved fuzzing inputs and game tests, checks coverage and the jar's contents, uploads the jars |
 | Thorough checks | Every pull request; nightly on `master` if it changed since the last nightly run; plus a manual button with an optional baseline (a tag or commit) | On a pull request: compares the allocated bytes of the microbenchmarks with the pull request's base, and runs mutation testing, fuzzing, (from v0.3) the client startup check (screenshots, then a vanilla and a modded server) and (from v0.8) the simulation where their code changed. Nightly: compares time and allocation of the microbenchmarks for the last checked commit and `master` on the same machine, runs the smoke test with the built jar, the load run and (from v0.3) the client startup check, and opens an issue on a failure. Writes the comparison into the job summary and uploads the JMH results and reports |
 | Release | Started by hand, with two dropdowns: patch, minor or major; release, alpha or beta (from v0.8) | Runs the release checks, then opens the release pull request with auto-merge and ends |
-| Publish | A release pull request from the GitHub App is merged (closed as merged) | Tags the merge commit, builds once, drafts the GitHub Release; store uploads and publishing the draft wait for approval |
-| Version check | Daily, plus a manual button | Compares the newest Minecraft release with the supported one and checks whether NeoForge, Fabric and spark have builds for it |
+| Publish | A release pull request from the GitHub App is merged (closed as merged), into `master` or an `mc/` branch | Tags the release's commit, builds once, drafts the GitHub Release; store uploads and publishing the draft wait for approval |
+| Version check | Daily, plus a manual button | Compares the newest Minecraft release with the supported one and checks whether NeoForge, Fabric, Quilt and spark have builds for it. The manual run takes a Minecraft version and a mod version and prepares that port, also for an older Minecraft version (see Minecraft versions and loaders) |
 
 By step: build and test and the release flow up to GitHub Releases exist from v0.1; game tests and the thorough checks from v0.2; the client startup check and the CurseForge upload from v0.3; the Modrinth upload and the version check from v0.12.
 
@@ -987,23 +989,24 @@ The build-and-test workflow runs them on every change, so a failing test blocks 
 
 **Release details**
 
-1. **Version:** next version = last release's tag (`vX.Y.Z`) plus the chosen bump; for an alpha or a beta also its number (see Pre-releases). Without any tag the release stops with an error, because since v0.1.0 that can only mean a checkout without tags.
+1. **Version:** next version = last release's tag (`vX.Y.Z`) plus the chosen bump; for an alpha or a beta also its number (see Pre-releases). Without any tag the release stops with an error, because since v0.1.0 that can only mean a checkout without tags. From v0.12 the last release is the newest one the branch contains, and a number already used for any Minecraft version is skipped (see Minecraft versions and loaders).
 2. **Prepare:** with the GitHub App token, create `release/vX.Y.Z`, update the version in `gradle.properties`, run git-cliff so the unreleased changelog section becomes this version's, commit `chore(release): vX.Y.Z`, open the pull request and enable auto-merge. The Release workflow ends here: nothing waits for the merge, so the pull request's checks may take as long as they need, and no token has to outlive them.
-3. **Tag:** the merge of that pull request starts the Publish workflow. It runs only for a merged pull request from a `release/v*` branch that the GitHub App opened, takes the version from the branch name, tags the merge commit `vX.Y.Z` and verifies that it equals the version in `gradle.properties` on that commit.
+3. **Tag:** the merge of that pull request starts the Publish workflow. It runs only for a merged pull request from a `release/v*` branch that the GitHub App opened, takes the version from the branch name, tags the merge commit `vX.Y.Z` and verifies that it equals the version in `gradle.properties` on that commit. When an existing mod version comes to another Minecraft version or loader, the release branch's last commit is tagged instead (see Minecraft versions and loaders).
 4. **Build:** build the jars once, after the full test suite has passed.
 5. **Draft:** create a draft GitHub Release with this version's `CHANGELOG.md` section as its body and the jars attached.
 6. **Publish:** the upload to CurseForge (from v0.3) and to Modrinth (from v0.12) waits for the maintainer's approval. The project page comes from `store/` (name, summary, description and gallery): a feature's pull request updates it, and once the release is published, the maintainer copies the changes to CurseForge by hand, because its upload API only takes files. Modrinth's API can change all of it, so `store/` is laid out to be uploaded from v0.12. From v0.6 the API jar goes to Maven Central, after the same approval: a published version can never be changed or deleted there.
 7. **Announce (from v0.3):** publishing the draft updates `update.json` on the docs site (see Update check), so the update runs on the release's published event. Until v0.4 the maintainer publishes it by hand; from v0.5 the Publish workflow publishes it after the maintainer's approval, in an environment of its own next to the uploads'. The review dialog lists the waiting environments with a checkbox each, so the draft and the uploads are approved together or one at a time.
 
-- A release pull request whose checks fail stays open: fixed on its branch, it merges by itself and the release goes on. Closed without merging, it ends the release; deleting its branch lets the same version start again. While a `release/v*` branch exists, the Release workflow refuses to start, so only one release is open at a time. If the Publish workflow fails after the merge, re-running it finishes the release.
+- A release pull request whose checks fail stays open: fixed on its branch, it merges by itself and the release goes on. Closed without merging, it ends the release; deleting its branch lets the same version start again. While a `release/v*` branch exists, the Release workflow refuses to start, so only one release is open at a time. Branches that bring an existing mod version to another Minecraft version or loader do not count (from v0.12): a port that waits for a fix must not hold up a release. If the Publish workflow fails after the merge, re-running it finishes the release.
 - The version lives in `gradle.properties`; the build writes it into the mod metadata of each loader. Only the Publish workflow builds with `-Prelease` and gets exactly that version. Every other build is a development build and says so in the mod list, the log and the jar's name: `0.5.1-dev.g56f4445` after 0.5.0, with the patch raised so that it sorts after the last release, the commit's short hash, and `.dirty` for uncommitted changes.
 - A dry-run option shows the next version and changelog without creating anything.
 - v0.1 to v0.4 are published as alpha, v0.5 to v0.14 as beta, and 1.0 onwards as release; a pre-release named alpha is always published as alpha, one named beta as beta. CurseForge leaves a project whose files are all alpha out of its search, which suits the builds meant only for the modpack test; from v0.5, when the columns can be chosen, the mod is worth finding.
 - The changelog is generated from commit messages, so commits follow the conventional format (`feat:`, `fix:`, `chore:`).
 - Store uploads use an existing action for mod uploads (for example `mc-publish`); its support for 26.x must be checked first. API tokens are stored as repository secrets.
-- Jar names follow `scoreline-<mod version>+<Minecraft version>-<loader>.jar`.
+- Jar names follow `scoreline-<mod version>+<Minecraft version>-<loader>.jar`. From v0.12 the tags carry the Minecraft version too, such as `v0.12.0+26.4` (see Minecraft versions and loaders); the steps above write `vX.Y.Z` for short.
+- GitHub's immutable releases are on until v0.11 and are switched off before the first v0.12 release, because a late loader's jar is added to a published release (see Minecraft versions and loaders). In their place, the workflows only ever add a file to a published release: they never replace or delete one, and never move a tag.
 - **The API jar (v0.6)** is published to Maven Central, signed and with its sources and Javadoc, as Central requires. Decided in v0.6: most Gradle builds already use Central, so a mod author adds one line. GitHub Packages needs a personal token even for public packages; a repository on the docs site would make other mods' builds depend on the docs branch.
-- The `master` branch is protected: changes arrive by pull request, and the build workflow must pass.
+- The `master` branch, and from v0.12 every `mc/` branch, is protected: changes arrive by pull request, and the build workflow must pass.
 
 **Pre-releases (from v0.8)**
 
@@ -1023,22 +1026,61 @@ The Release workflow can publish any later version as an alpha or a beta first, 
 
 NeoForge checks for mod updates at game start: it reads the JSON file named by `updateJSONURL` in `neoforge.mods.toml` and marks the mod in the mods list when a newer version exists.
 
-- One `update.json` covers every supported Minecraft version. Its `promos` hold `<Minecraft version>-latest` (and from 1.0 `<Minecraft version>-recommended`), and one section per Minecraft version holds the changelog line of each release. A game reads only the entries for its own Minecraft version, so a fix for an older Minecraft version on a maintenance branch updates only that version's entries.
+- One `update.json` covers every supported Minecraft version. Its `promos` hold `<Minecraft version>-latest` (and from 1.0 `<Minecraft version>-recommended`), and one section per Minecraft version holds the changelog line of each release. A game reads only the entries for its own Minecraft version, so a release for an older Minecraft version updates only that version's entries. A version is written into it only once its release holds a NeoForge jar, because only NeoForge reads it.
 - The file lives at the root of the docs site, outside the versioned docs, because it holds the state of all Minecraft versions while `master` knows only the newest one. Each release reads the current file, updates its own Minecraft version's entries and writes it back. The docs workflow writes it and never runs twice at once, so two releases cannot overwrite each other.
 - It is updated only after the release is published (Release details, step 7), so it never announces a version players cannot download. The GitHub Release is available at once, also while a store upload is still in CurseForge's review.
 - Its `homepage`, which the "Open update site" button of NeoForge's update screen opens, is the changelog page of the docs (see Documentation), not a store page, so players land on the docs and see what is new. Decided in v0.5; before, it was the download page.
 - Fabric has no built-in update check. From v0.12, Mod Menu finds updates of mods hosted on Modrinth by itself.
 
-**New Minecraft versions**
+**Minecraft versions and loaders (from v0.12)**
 
-1. The version check finds a new Minecraft release and opens an issue listing which dependencies are ready.
-2. Once NeoForge has a build, the workflow creates a branch with updated version numbers and runs the build. The spark file ID is updated when spark has a build, and cleared otherwise; the issue says which, so spark is not forgotten.
-   Until the version check exists (v0.12), the spark file ID is updated by hand with a Minecraft update.
-3. A green build becomes a pull request ready for review; a failed build is linked in the issue with its log.
+Decided in December 2026. The mod version says what Scoreline can do. The same mod version can exist for several Minecraft versions and loaders, and these need not appear on the same day.
 
-- `master` always targets the newest supported Minecraft version. Older versions get a maintenance branch only if needed.
+*Which versions get what*
+
+- Only the newest Minecraft version gets every new feature by itself. Any other is brought to a newer mod version by a run started by hand, so an old version costs work only when the maintainer chooses it. There is no promise how long a Minecraft version is updated; the download page shows the newest mod version for each.
+- A feature that an older Minecraft version or its loader cannot support is left out there, and the download page says so.
+- Minecraft versions before 26.1 come after v1.0 at the earliest, chosen by how many players use them (for example 1.21.1 and 1.20.1). They need an older Java (21 and 17) and other network and drawing code.
+- Quilt: the Fabric jar is also offered for Quilt, for the Minecraft versions Quilt supports and after the built jar has started on Quilt. Quilt ended its own API mods with 26.1, and Scoreline would use none of them.
+- A release on a NeoForge beta is fine once every check passes. NeoForge's first build without the beta mark came 54 days after its first beta for 26.2, and 26 days for 26.3.
+- One jar covers the small updates of a Minecraft version (26.4 and 26.4.1), but not two versions such as 26.3 and 26.4, whose screens differ.
+
+*Branches and tags*
+
+| What | Name | Rule |
+| --- | --- | --- |
+| Newest Minecraft version | `master` | All new features |
+| Older Minecraft version | `mc/26.3` | Created with its first update by hand; deleted when it is no longer updated, since its tags keep the history |
+| Release branch | `release/v0.12.0+26.4` | Short-lived; merged into `master` or an `mc/` branch |
+| Tag and GitHub Release | `v0.12.0+26.4` | One per mod version and Minecraft version, with the jars of every loader; a late loader's jar is added to it |
+| Late loader | `v0.12.0+26.4-neoforge` | Only a tag, which marks the commit the jar was built from. The jar goes into the GitHub Release `v0.12.0+26.4`, so players find every loader in one place |
+
+- Tags up to v0.11 keep the form `vX.Y.Z`. The scripts read both forms and look only at tags the branch contains; otherwise a release for an older Minecraft version would pass for the previous one.
+- **Numbers:** a number stands for one set of changes and is never used twice. A fix that only one loader or Minecraft version needs takes the next free patch number and is published only there: 0.13.1 for 26.3 may appear after 0.15.0 for 26.4, because semantic versioning orders versions by number, not by date. The others skip that number.
+- **Only the newest Minecraft version's release** is marked "latest" on GitHub and updates the docs.
+- **The API jar** is published once per mod version and Minecraft version, as `0.12.0+26.4`. A late loader publishes none, and an older Minecraft version can get its own later.
+
+*Bringing an existing mod version to another Minecraft version or loader*
+
+1. The daily version check finds a new Minecraft release and opens an issue listing which loaders and which spark build are ready. It starts as soon as one loader is ready; switches in `gradle.properties` turn each loader on or off for the build and the release. For an older Minecraft version, the maintainer starts the same workflow by hand with the Minecraft version and the mod version.
+2. The workflow creates the release branch:
+   - **New Minecraft version, or a late loader:** from the tag of the newest release, not from `master`, so no unfinished feature gets into the jar. The pull request goes to `master`.
+   - **Older Minecraft version:** from its `mc/` branch, into which it merges the tag of the chosen mod version. If there is no such branch yet, it is created from the newest release for that Minecraft version, or from the chosen mod version's tag if there never was one. The pull request goes to the `mc/` branch.
+3. It sets the version numbers (Minecraft, the loaders, spark, whose file ID is cleared if it has no build yet) and runs every check. A merge conflict or a failed build is linked in the issue or on the pull request with its log, and is fixed on that branch. These pull requests do not merge by themselves, because a person looks at the screenshots first.
+4. A late loader's branch may change only that loader's module and its version numbers, and the workflow checks this. If shared code needs a fix, it becomes a new patch version for every loader.
+5. After the merge, the last commit of the release branch is tagged, built and published, not the merge commit, which may hold newer features from `master`. For the same reason `master` is never merged into such a branch; the workflow checks this too. A late loader's jar is added to the existing GitHub Release after the maintainer's approval, with a line in its notes, and uploaded to the stores as a further file of the same version. Adding a file does not publish the release again, so for a NeoForge jar the workflow starts the update of `update.json` itself. If the pull request conflicts with `master`, the conflict is resolved on a second branch that merges both.
+
+Until the version check exists, the spark file ID is updated by hand with a Minecraft update.
+
 - Bot pull requests (release, version check) are opened by the GitHub App.
 - Workflow actions are referenced by major-version tag and updated by hand; no Dependabot.
+
+*Considered and left out*
+
+- One branch for all 26.x versions, with the differences marked in the code: every change would have to build for every version, which does not fit updating older ones by hand, and versions before 26.1 would need their own branches anyway. A test build of the v0.6 code in December 2026 failed to compile in 2 files on 26.2, 4 on 26.1.2 and 3 on 26.4.1, so merging a release into a 26.x branch is small work.
+- A branch per Minecraft version without `master`: many branches, and the release, docs and protection rules are built around `master`.
+- A new mod version for every loader when a late one arrives: players would be offered an update without changes.
+- A GitHub Release of its own for a late loader, which would allow immutable releases to stay on: players would have to look for their loader in several releases.
 
 ## Documentation
 
@@ -1070,7 +1112,7 @@ A page's address does not follow its section: the pages without a section and th
 - The API reference is part of the docs site, an overview and a page per class in a menu group that folds, written from the `api` module's Javadoc when the site is built, so each docs version has its own. Not Javadoc's own HTML: it looks different and has neither the site's navigation nor its search. The generator, a doclet, is part of the `tools` module.
 - The configuration reference is two hand-written pages, one per settings file: the client configuration under Players, the server configuration under Server admins, each linking to the other. Each has one generated block per setting of its file. The block holds the facts from the setting definitions in code, which also feed the settings screen: the name in the screen, the key, the default, the allowed values and the version it arrived in. What the setting does and the effect of changing it are written around the block, at whatever length they need; the in-game description is only the short version. The heading above each block carries the setting's key as its id (`{ #key }`), so the settings screen links to the heading (from v0.5) and the link survives a renamed setting. The build fails if a block is out of date, a setting of the page's file has no block, a block names a setting that no longer exists, or the heading above a block lacks the setting's id. The generator is a development tool in the `tools` module and never part of the mod.
 - Publishing a release deploys the docs for that version.
-- The **download page** links to every place the mod can be downloaded from: CurseForge (from v0.3), Modrinth (from v0.12) and GitHub Releases. It lists the supported Minecraft versions and loaders with the newest Scoreline version for each. It has a fixed address that always shows the current page, `download/` at the root of each docs version, because older docs versions load it by its path. It never moves; neither does the changelog's `changelog/`, which the update check's `homepage` points to.
+- The **download page** links to every place the mod can be downloaded from: CurseForge (from v0.3), Modrinth (from v0.12) and GitHub Releases. It lists the supported Minecraft versions and loaders with the newest Scoreline version for each, and from v0.12 the features an older Minecraft version lacks. It has a fixed address that always shows the current page, `download/` at the root of each docs version, because older docs versions load it by its path. It never moves; neither does the changelog's `changelog/`, which the update check's `homepage` points to.
 - **Shared pages:** the download page and the changelog keep their place in every docs version, but every version shows their newest content: in a version older than `latest`, the page loads the same page from `latest` when it opens. The newest Scoreline version for each Minecraft version comes from `update.json` at the site root, which knows every Minecraft version while `master` knows only the newest. Without JavaScript a page shows the content it was built with.
 - The **changelog** opens at the newest entry of the docs version it is visited from; newer entries stay above it. An address with its own anchor opens there instead.
 - The install page says that NeoForge's update check contacts the docs site at every game start, and how to turn it off in NeoForge's own config.
@@ -1162,6 +1204,10 @@ One design question is open, and waits for the graphs: whether combined stats ar
 - [ ] Storage estimates against real data, including the cost of the start values (v0.8).
 - [ ] The wording of the OpenTelemetry data model on resets, unknown start times and gaps, and that Gorilla stores a block's first value in full, before the spec cites them as fact (v0.8).
 - [x] Whether Minecraft names its tags in 26.3 (checked for v0.13). Vanilla's `en_us.json` has no `tag.` key; NeoForge 26.3 ships English names for 417 of its convention tags in `assets/c/lang/en_us.json`, keyed `tag.<registry>.<namespace>.<path with dots>`.
+- [ ] Whether the Fabric jar runs on Quilt unchanged, with its mixins and payloads, and how the smoke test installs a Quilt server (v0.12).
+- [ ] Whether CurseForge accepts several files with the same version for different loaders and Minecraft versions, uploaded at different times (v0.12). Modrinth does: JEI's Fabric and NeoForge files share one version number.
+- [ ] Whether every tool in the release flow accepts a `+` in tags and branch names: git-cliff, `gh`, the workflow filters and the docs' links (v0.12).
+- [ ] Whether a Fabric or Quilt client can join a NeoForge server with Scoreline on both sides, and the other way round, and what it then shows (v0.12).
 - [ ] Whether Fabric API names the convention tags as NeoForge does (v0.12, for v0.13). If not, the Tags tab on Fabric shows only tags that some mod names.
 
 ## References
