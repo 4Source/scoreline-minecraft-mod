@@ -2,6 +2,7 @@ package io.github.foursource.scoreline.client.ui.text;
 
 import io.github.foursource.scoreline.client.ClientSettings;
 import io.github.foursource.scoreline.client.CountFormat;
+import io.github.foursource.scoreline.client.DecimalsFormat;
 import io.github.foursource.scoreline.client.DistanceFormat;
 import io.github.foursource.scoreline.client.StatValueFormatter;
 
@@ -14,6 +15,8 @@ import io.github.foursource.scoreline.client.StatValueFormatter;
 public class StatFormatters {
     /** The player's choices, read on each call. */
     private final ClientSettings settings;
+    /** Writes values counted in tenths with one decimal place. One shared object, because the TAB list keeps a cell's text only while its formatter stays the same. */
+    private static final StatValueFormatter TENTHS = new DecimalsFormat(1);
 
     /**
      * Creates the formatters for the given settings.
@@ -31,11 +34,12 @@ public class StatFormatters {
      * @return the formatter to write that column's values with
      */
     public StatValueFormatter formatterFor(StatValueKind kind) {
+
         return switch (kind) {
         case COUNT -> CountFormat.GROUPED;
+        case TENTHS -> TENTHS;
         case TIME -> settings.get(ClientSettings.TIME_FORMAT);
         case DISTANCE -> DistanceFormat.METRIC;
-        case TENTHS -> CountFormat.TENTHS;
         };
     }
 }
