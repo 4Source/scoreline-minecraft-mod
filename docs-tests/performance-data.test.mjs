@@ -163,9 +163,39 @@ test('T-653 values have the fitting unit', () => {
 test('T-654 changes have a sign', () => {
   // T-654: "−0 %"; a change shown as ±0 % is red, or red and green are swapped
   assert.deepEqual([1.123, 0.97, 1.004, 0.996].map((ratio) => data.formatChange({ ratio })), ['+12 %', '−3 %', '±0 %', '±0 %']);
-  assert.deepEqual([48, 0.2].map((bytes) => data.formatChange({ bytes })), ['+48 B', '±0 B']);
+  assert.equal(data.formatChange({ bytes: 48 }), '+48 B');
   assert.deepEqual([1.123, 0.97, 1.004, 0.996].map((ratio) => data.rating({ ratio })), ['worse', 'better', 'same', 'same']);
-  assert.deepEqual([48, 0.2].map((bytes) => data.rating({ bytes })), ['worse', 'same']);
+  assert.equal(data.rating({ bytes: 48 }), 'worse');
+});
+
+/** One benchmark's line with these bytes, one point each; the time never changes. */
+const memoryLine = (...values) => data.linePoints(historyOf({ b1: values.map((memory) => ({ time: 1, memory })) }), 'b1', 0, values.length - 1);
+
+test('T-654 memory from 0 bytes is shown in bytes from 8 bytes on', () => {
+  // T-654: "±0 B"; a few bytes are red; a percentage from 0
+  const shown = (first, last) => {
+    const line = memoryLine(first, last);
+    const change = data.change(line, 'memory', true);
+    // The tooltip follows the same rule
+    assert.equal(data.pointText(line, 1, 'memory')[2], `${data.formatChange(change)} since v1`);
+    return [data.formatChange(change), data.rating(change)];
+  };
+  assert.deepEqual(shown(0, 0), ['±0 %', 'same']);
+  assert.deepEqual(shown(0, 7), ['±0 %', 'same']);
+  assert.deepEqual(shown(0, 8), ['+8 B', 'worse']);
+  assert.deepEqual(shown(0.9, 8), ['+8 B', 'worse']);
+  assert.deepEqual(shown(1, 3), ['+200 %', 'worse']);
+  assert.deepEqual(shown(24, 0.00001), ['−100 %', 'better']);
+});
+
+test('T-647 memory below 1 byte is 0', () => {
+  // T-647: what the JVM allocates beside the benchmark is drawn as a line that goes up and down
+  const line = memoryLine(0.0000073, 0.0000076, 0.0000176, 0.0000076);
+  assert.deepEqual(line.map(({ value }) => [value.memory, value.steadyMemory]), [[0, 0], [0, 0], [0, 0], [0, 0]]);
+  assert.equal(data.formatChange(data.change(line, 'memory', true)), '±0 %');
+  assert.deepEqual(memoryLine(0.99, 1).map(({ value }) => value.memory), [0, 1]);
+  const [{ value }] = data.linePoints(historyOf({ b1: [{ time: 0.5, memory: 500, steadyMemory: 0.4 }] }), 'b1', 0, 0);
+  assert.deepEqual([value.time, value.memory, value.steadyMemory], [0.5, 500, 0]);
 });
 
 test('T-659 an axis has few round marks up to the largest value', () => {

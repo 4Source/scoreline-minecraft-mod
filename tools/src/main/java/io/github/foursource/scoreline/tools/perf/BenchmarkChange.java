@@ -9,8 +9,8 @@ import java.util.List;
  *
  * @param key the line, see {@link BenchmarkVariant#key()}
  * @param timeRatio the last time divided by the first
- * @param memoryRatio the last memory divided by the first, or {@code NaN} if the line started at almost 0 bytes
- * @param memoryDifference the last memory less the first, in bytes
+ * @param memoryRatio the last memory divided by the first, or {@code NaN} if it grew from 0 to {@value PerfCompare#FROM_ZERO_BYTES} bytes or more; a smaller growth from 0 counts as unchanged
+ * @param memoryDifference the last memory less the first, in bytes; memory below {@value PerfCompare#ZERO_BYTES} byte is 0
  */
 public record BenchmarkChange(String key, double timeRatio, double memoryRatio, double memoryDifference) {
 
@@ -25,14 +25,38 @@ public record BenchmarkChange(String key, double timeRatio, double memoryRatio, 
             List<PointValue> line = history.points().stream().filter(point -> point.values().containsKey(key)).map(point -> point.values().get(key)).toList();
             PointValue first = line.getFirst();
             PointValue last = line.getLast();
-            double memoryRatio = first.steadyMemory() < PerfCompare.ZERO_BYTES ? Double.NaN : last.steadyMemory() / first.steadyMemory();
-            return new BenchmarkChange(key, last.steadyTime() / first.steadyTime(), memoryRatio, last.steadyMemory() - first.steadyMemory());
+            double firstMemory = withoutNoise(first.steadyMemory());
+            double lastMemory = withoutNoise(last.steadyMemory());
+            return new BenchmarkChange(key, last.steadyTime() / first.steadyTime(), memoryRatio(firstMemory, lastMemory), lastMemory - firstMemory);
         }).sorted(Comparator.comparingDouble(BenchmarkChange::rank).reversed()).toList();
     }
 
-    /** @return the larger of the two ratios; memory from 0 counts as endlessly larger from {@value PerfCompare#FROM_ZERO_BYTES} bytes on, and as unchanged below */
+    /**
+     * Takes away what the JVM allocates beside the benchmark. Divided by the calls, it leaves a tiny rest instead of 0.
+     *
+     * @param bytes the measured memory
+     * @return 0 below {@value PerfCompare#ZERO_BYTES} byte, otherwise the same number
+     */
+    private static double withoutNoise(double bytes) {
+        return bytes < PerfCompare.ZERO_BYTES ? 0 : bytes;
+    }
+
+    /**
+     * Divides the last memory by the first, where that says something.
+     *
+     * @param first the first memory in bytes, without noise
+     * @param last the last memory in bytes, without noise
+     * @return the ratio; from 0 bytes {@code NaN} if the last memory is {@value PerfCompare#FROM_ZERO_BYTES} bytes or more, and 1 below
+     */
+    private static double memoryRatio(double first, double last) {
+        if (first == 0) {
+            return last >= PerfCompare.FROM_ZERO_BYTES ? Double.NaN : 1;
+        }
+        return last / first;
+    }
+
+    /** @return the larger of the two ratios; growth from 0 bytes counts as endlessly larger */
     private double rank() {
-        double fromZero = memoryDifference >= PerfCompare.FROM_ZERO_BYTES ? Double.POSITIVE_INFINITY : 1;
-        return Math.max(timeRatio, Double.isNaN(memoryRatio) ? fromZero : memoryRatio);
+        return Math.max(timeRatio, Double.isNaN(memoryRatio) ? Double.POSITIVE_INFINITY : memoryRatio);
     }
 }
