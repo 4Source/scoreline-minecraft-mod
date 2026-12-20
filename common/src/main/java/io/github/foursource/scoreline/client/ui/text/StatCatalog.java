@@ -9,6 +9,8 @@ import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 
+import io.github.foursource.scoreline.api.StatFormat.Form;
+import io.github.foursource.scoreline.net.wire.ValueFormat;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -78,23 +80,23 @@ public class StatCatalog {
     }
 
     /**
-     * Finds what kind of value a stat holds from the formatter the game gave it. Vanilla's formatters are lambdas, so only their identity tells them apart.
+     * Finds how a stat's values are written from the formatter the game gave it. Vanilla's formatters are lambdas, so only their identity tells them apart.
      *
      * @param formatter the stat's formatter
-     * @return the kind; {@link StatValueKind#COUNT} for every formatter that is not vanilla's, such as a mod's own
+     * @return the format; one decimal place for vanilla's tenths, such as damage; a whole number for every formatter that is not vanilla's, such as a mod's own
      */
-    public static StatValueKind kindOf(StatFormatter formatter) {
+    public static ValueFormat formatOf(StatFormatter formatter) {
         if (StatFormatter.TIME == formatter) {
-            return StatValueKind.TIME;
+            return ValueFormat.of(Form.TIME);
         }
         else if (StatFormatter.DISTANCE == formatter) {
-            return StatValueKind.DISTANCE;
+            return ValueFormat.of(Form.DISTANCE);
         }
         else if (StatFormatter.DIVIDE_BY_TEN == formatter) {
-            return StatValueKind.TENTHS;
+            return new ValueFormat(Form.DECIMALS, 1, null);
         }
         else {
-            return StatValueKind.COUNT;
+            return ValueFormat.of(Form.NUMBER);
         }
     }
 
@@ -203,12 +205,12 @@ public class StatCatalog {
     private static <T> StatColumn columnOf(Stat<T> stat) {
         StatType<T> type = stat.getType();
         T value = stat.getValue();
-        StatValueKind kind = kindOf(stat.formatter);
+        ValueFormat format = formatOf(stat.formatter);
 
         if (type == Stats.CUSTOM) {
             // A general stat counts no object: its value is its own identifier
             Identifier id = (Identifier) value;
-            return new StatColumn(stat.getName(), "stat." + id.toLanguageKey(), null, null, kind);
+            return new StatColumn(stat.getName(), "stat." + id.toLanguageKey(), null, null, format);
         }
 
         String nameKey;
@@ -230,7 +232,7 @@ public class StatCatalog {
         }
 
         String iconItemId = icon == Items.AIR ? null : BuiltInRegistries.ITEM.getKey(icon).toString();
-        return new StatColumn(stat.getName(), nameKey, typeKeyOf(type), iconItemId, kind);
+        return new StatColumn(stat.getName(), nameKey, typeKeyOf(type), iconItemId, format);
     }
 
     /**

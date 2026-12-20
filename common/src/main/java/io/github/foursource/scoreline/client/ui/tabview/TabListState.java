@@ -57,7 +57,7 @@ public class TabListState {
      * @param client the client side of the protocol, which knows whether the server has Scoreline and the stat values
      * @param settings the client's settings, for the chosen columns and the header style
      * @param lookUp finds a stat's column by its ID; empty for a stat the game does not know, whose column is left out
-     * @param formatters picks the formatter for each stat column's kind of value
+     * @param formatters picks the formatter for each stat column's format
      * @param order the order the rows are listed in
      */
     public TabListState(ScorelineClient client, ClientSettings settings, Function<String, Optional<StatColumn>> lookUp, StatFormatters formatters, Comparator<PlayerEntry<?>> order) {
@@ -106,7 +106,7 @@ public class TabListState {
             headerIcons.add(showsIcon ? statColumn.iconItemId() : "");
             // The icon stands before the text, so the column needs room for both
             statHeaderWidths.add(header.width() + (showsIcon ? TabListLayout.HEADER_ICON_WIDTH : 0));
-            statValueFormatters.add(formatters.formatterFor(statColumn.kind()));
+            statValueFormatters.add(formatters.formatterFor(statColumn.format()));
         }
 
         // A copy, so the caller's list keeps its order

@@ -9,16 +9,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import io.github.foursource.scoreline.api.StatFormat.Form;
 import io.github.foursource.scoreline.client.ColumnHeaderStyle;
+import io.github.foursource.scoreline.net.wire.ValueFormat;
 
 public class StatColumnTest {
     /** A general stat: a name only. */
-    private static final StatColumn JUMPS = new StatColumn("minecraft.custom:minecraft.jump", "stat.minecraft.jump", null, null, StatValueKind.COUNT);
+    private static final StatColumn JUMPS = new StatColumn("minecraft.custom:minecraft.jump", "stat.minecraft.jump", null, null, ValueFormat.of(Form.NUMBER));
     /** An object stat whose object has an item. */
     private static final StatColumn DIAMOND_ORE_MINED = new StatColumn("minecraft.mined:minecraft.diamond_ore", "block.minecraft.diamond_ore", "stat_type.minecraft.mined", "minecraft:diamond_ore",
-            StatValueKind.COUNT);
+            ValueFormat.of(Form.NUMBER));
     /** An object stat whose object has no item: a mob. */
-    private static final StatColumn ZOMBIES_KILLED = new StatColumn("minecraft.killed:minecraft.zombie", "entity.minecraft.zombie", "scoreline.stat_type.killed", null, StatValueKind.COUNT);
+    private static final StatColumn ZOMBIES_KILLED = new StatColumn("minecraft.killed:minecraft.zombie", "entity.minecraft.zombie", "scoreline.stat_type.killed", null, ValueFormat.of(Form.NUMBER));
 
     /**
      * The header as a string that names the function that made it and the keys it got, so a test sees which of the two was called.

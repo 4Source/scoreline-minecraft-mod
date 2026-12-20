@@ -7,10 +7,11 @@ import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
+import io.github.foursource.scoreline.api.StatFormat.Form;
 import io.github.foursource.scoreline.client.ClientSettings;
 import io.github.foursource.scoreline.client.TimeFormat;
 import io.github.foursource.scoreline.client.ui.text.StatColumn;
-import io.github.foursource.scoreline.client.ui.text.StatValueKind;
+import io.github.foursource.scoreline.net.wire.ValueFormat;
 import io.github.foursource.scoreline.server.ServerSettings;
 import io.github.foursource.scoreline.settings.Setting.EnumSetting;
 import net.minecraft.network.chat.Component;
@@ -58,7 +59,8 @@ public class SettingValueTextsTest {
      */
     @Test
     void t530_statNamedAsItsHeaderOrNoneOrItsId() {
-        StatColumn diamondOreMined = new StatColumn("minecraft.mined:minecraft.diamond_ore", "block.minecraft.diamond_ore", "stat_type.minecraft.mined", "minecraft:diamond_ore", StatValueKind.COUNT);
+        StatColumn diamondOreMined = new StatColumn("minecraft.mined:minecraft.diamond_ore", "block.minecraft.diamond_ore", "stat_type.minecraft.mined", "minecraft:diamond_ore",
+                ValueFormat.of(Form.NUMBER));
         // Knows one stat only, as a game without the mod that added the other
         Function<String, Optional<StatColumn>> lookUp = statId -> Optional.of(diamondOreMined).filter(column -> column.statId().equals(statId));
 

@@ -6,6 +6,7 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 import io.github.foursource.scoreline.client.ColumnHeaderStyle;
+import io.github.foursource.scoreline.net.wire.ValueFormat;
 
 /**
  * How one stat is shown in every view: its name, the item that stands for it and how its values are written.
@@ -16,9 +17,9 @@ import io.github.foursource.scoreline.client.ColumnHeaderStyle;
  * @param nameKey the translation key of a general stat's name ({@code stat.minecraft.jump}) or of the block, item or mob an object stat counts ({@code block.minecraft.diamond_ore})
  * @param typeKey the translation key of an object stat's type ({@code stat_type.minecraft.mined}), or null for a general stat
  * @param iconItemId the ID of the item drawn as the stat's icon ({@code minecraft:diamond_ore}), or null when it has none, as general stats and mobs
- * @param kind what kind of value the column holds, which decides how it is written
+ * @param format how the stat's values are written
  */
-public record StatColumn(String statId, String nameKey, @Nullable String typeKey, @Nullable String iconItemId, StatValueKind kind) {
+public record StatColumn(String statId, String nameKey, @Nullable String typeKey, @Nullable String iconItemId, ValueFormat format) {
     /** Scoreline's translation key that joins an object's name and the stat type, its two arguments: "Diamond Ore: Times Mined". */
     public static final String NAME_AND_TYPE_KEY = "scoreline.column.name_and_type";
 

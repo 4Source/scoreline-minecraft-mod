@@ -6,13 +6,19 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import io.github.foursource.scoreline.api.StatFormat.Form;
+import io.github.foursource.scoreline.client.ClientSettings;
+import io.github.foursource.scoreline.net.wire.StatText;
+import io.github.foursource.scoreline.net.wire.ValueFormat;
 import net.minecraft.stats.StatFormatter;
 
 public class StatCatalogTest {
@@ -23,6 +29,7 @@ public class StatCatalogTest {
     private static final String KILLED_BY_ZOMBIES = "minecraft.killed_by:minecraft.zombie";
     private static final String FIRE_MINED = "minecraft.mined:minecraft.fire";
     private static final String PLAY_TIME = "minecraft.custom:minecraft.play_time";
+    private static final String DAMAGE_DEALT = "minecraft.custom:minecraft.damage_dealt";
     private static final String WALK_ONE_CM = "minecraft.custom:minecraft.walk_one_cm";
     /** A stat of a block no mod registered: the stat type exists, the block does not. */
     private static final String UNKNOWN = "minecraft.mined:somemod.ore";
@@ -70,7 +77,7 @@ public class StatCatalogTest {
     void t486_generalStatHasOnlyAName() {
         Optional<StatColumn> column = catalog.lookUp(JUMPS);
 
-        assertAll(() -> assertEquals(Optional.of(new StatColumn(JUMPS, "stat.minecraft.jump", null, null, StatValueKind.COUNT)), column, "column"),
+        assertAll(() -> assertEquals(Optional.of(new StatColumn(JUMPS, "stat.minecraft.jump", null, null, ValueFormat.of(Form.NUMBER))), column, "column"),
                 () -> assertSame(column.orElseThrow(), catalog.lookUp(JUMPS).orElseThrow(), "the second lookup from the cache"), () -> assertEquals(List.of(), warnings, "warnings"));
     }
 
@@ -80,9 +87,10 @@ public class StatCatalogTest {
     @Test
     void t487_blockAndItemStatsHaveNameTypeAndIcon() {
         assertAll(
-                () -> assertEquals(Optional.of(new StatColumn(DIAMOND_ORE_MINED, "block.minecraft.diamond_ore", "stat_type.minecraft.mined", "minecraft:diamond_ore", StatValueKind.COUNT)),
+                () -> assertEquals(Optional.of(new StatColumn(DIAMOND_ORE_MINED, "block.minecraft.diamond_ore", "stat_type.minecraft.mined", "minecraft:diamond_ore", ValueFormat.of(Form.NUMBER))),
                         catalog.lookUp(DIAMOND_ORE_MINED), "block"),
-                () -> assertEquals(Optional.of(new StatColumn(DIAMOND_PICKAXE_USED, "item.minecraft.diamond_pickaxe", "stat_type.minecraft.used", "minecraft:diamond_pickaxe", StatValueKind.COUNT)),
+                () -> assertEquals(
+                        Optional.of(new StatColumn(DIAMOND_PICKAXE_USED, "item.minecraft.diamond_pickaxe", "stat_type.minecraft.used", "minecraft:diamond_pickaxe", ValueFormat.of(Form.NUMBER))),
                         catalog.lookUp(DIAMOND_PICKAXE_USED), "item"));
     }
 
@@ -92,9 +100,9 @@ public class StatCatalogTest {
     @Test
     void t488_mobStatsHaveScorelinesTypeKeysAndNoIcon() {
         assertAll(
-                () -> assertEquals(Optional.of(new StatColumn(ZOMBIES_KILLED, "entity.minecraft.zombie", "scoreline.stat_type.killed", null, StatValueKind.COUNT)), catalog.lookUp(ZOMBIES_KILLED),
-                        "killed"),
-                () -> assertEquals(Optional.of(new StatColumn(KILLED_BY_ZOMBIES, "entity.minecraft.zombie", "scoreline.stat_type.killed_by", null, StatValueKind.COUNT)),
+                () -> assertEquals(Optional.of(new StatColumn(ZOMBIES_KILLED, "entity.minecraft.zombie", "scoreline.stat_type.killed", null, ValueFormat.of(Form.NUMBER))),
+                        catalog.lookUp(ZOMBIES_KILLED), "killed"),
+                () -> assertEquals(Optional.of(new StatColumn(KILLED_BY_ZOMBIES, "entity.minecraft.zombie", "scoreline.stat_type.killed_by", null, ValueFormat.of(Form.NUMBER))),
                         catalog.lookUp(KILLED_BY_ZOMBIES), "killed by"));
     }
 
@@ -103,23 +111,37 @@ public class StatCatalogTest {
      */
     @Test
     void t489_blockWithoutItemHasNoIcon() {
-        assertEquals(Optional.of(new StatColumn(FIRE_MINED, "block.minecraft.fire", "stat_type.minecraft.mined", null, StatValueKind.COUNT)), catalog.lookUp(FIRE_MINED));
+        assertEquals(Optional.of(new StatColumn(FIRE_MINED, "block.minecraft.fire", "stat_type.minecraft.mined", null, ValueFormat.of(Form.NUMBER))), catalog.lookUp(FIRE_MINED));
     }
 
     /**
-     * Bug: a distance written in centimetres; a modded formatter crashing
+     * Bug: damage shown ten times too large; a distance written in centimetres; a modded formatter crashing
      */
     @Test
-    void t490_valueKindFromTheFormatter() {
+    void t707_valueFormatFromTheFormatter(@TempDir Path dir) {
+        ClientSettings settings = ClientSettings.load(dir, dir.resolve("defaultconfigs"), warning -> {
+            throw new AssertionError("unexpected settings warning: " + warning);
+        });
+        StatFormatters formatters = new StatFormatters(settings, StatText::key);
+        ValueFormat damage = formatOfStat(DAMAGE_DEALT);
         StatFormatter modded = value -> "modded " + value;
 
-        assertAll(() -> assertEquals(StatValueKind.TIME, catalog.lookUp(PLAY_TIME).orElseThrow().kind(), "play time"),
-                () -> assertEquals(StatValueKind.DISTANCE, catalog.lookUp(WALK_ONE_CM).orElseThrow().kind(), "walk one cm"),
-                () -> assertEquals(StatValueKind.TIME, StatCatalog.kindOf(StatFormatter.TIME), "TIME"),
-                () -> assertEquals(StatValueKind.DISTANCE, StatCatalog.kindOf(StatFormatter.DISTANCE), "DISTANCE"),
-                () -> assertEquals(StatValueKind.TENTHS, StatCatalog.kindOf(StatFormatter.DIVIDE_BY_TEN), "DIVIDE_BY_TEN"),
-                () -> assertEquals(StatValueKind.COUNT, StatCatalog.kindOf(StatFormatter.DEFAULT), "DEFAULT"),
-                () -> assertEquals(StatValueKind.COUNT, StatCatalog.kindOf(modded), "a mod's own formatter"));
+        assertAll(() -> assertEquals(new ValueFormat(Form.DECIMALS, 1, null), damage, "damage dealt"),
+                () -> assertEquals("1,234.5", formatters.formatterFor(damage).format(12_345), "damage dealt, written"),
+                () -> assertEquals(new ValueFormat(Form.TIME, 0, null), formatOfStat(PLAY_TIME), "play time"),
+                () -> assertEquals(new ValueFormat(Form.DISTANCE, 0, null), formatOfStat(WALK_ONE_CM), "walk one cm"),
+                () -> assertEquals(new ValueFormat(Form.NUMBER, 0, null), formatOfStat(JUMPS), "jumps"),
+                () -> assertEquals(new ValueFormat(Form.NUMBER, 0, null), StatCatalog.formatOf(modded), "a mod's own formatter"));
+    }
+
+    /**
+     * Finds how the catalog's column of a stat is written.
+     *
+     * @param statId the ID of a stat the game knows
+     * @return the column's format
+     */
+    private ValueFormat formatOfStat(String statId) {
+        return catalog.lookUp(statId).orElseThrow().format();
     }
 
     /**

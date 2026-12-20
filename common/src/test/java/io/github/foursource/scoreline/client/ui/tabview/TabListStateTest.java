@@ -22,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.github.foursource.scoreline.api.StatFormat.Form;
 import io.github.foursource.scoreline.client.FakeServerConnection;
 import io.github.foursource.scoreline.client.ClientSettings;
 import io.github.foursource.scoreline.client.ColumnHeaderStyle;
@@ -30,11 +31,12 @@ import io.github.foursource.scoreline.client.ScorelineClient;
 import io.github.foursource.scoreline.client.TimeFormat;
 import io.github.foursource.scoreline.client.ui.text.StatColumn;
 import io.github.foursource.scoreline.client.ui.text.StatFormatters;
-import io.github.foursource.scoreline.client.ui.text.StatValueKind;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.wire.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+import io.github.foursource.scoreline.net.wire.StatText;
+import io.github.foursource.scoreline.net.wire.ValueFormat;
 import io.github.foursource.scoreline.server.ServerSettings;
 
 public class TabListStateTest {
@@ -63,9 +65,9 @@ public class TabListStateTest {
     private static final String UNKNOWN = "minecraft.mined:somemod.ore";
 
     /** The columns the fake catalog knows, as {@code StatCatalog} would give them; {@link #UNKNOWN} is not among them. */
-    private static final Map<String, StatColumn> KNOWN_COLUMNS = Map.of(PLAY_TIME, new StatColumn(PLAY_TIME, PLAY_TIME_KEY, null, null, StatValueKind.TIME), DEATHS,
-            new StatColumn(DEATHS, DEATHS_KEY, null, null, StatValueKind.COUNT), JUMPS, new StatColumn(JUMPS, JUMPS_KEY, null, null, StatValueKind.COUNT), DIAMOND_ORE_MINED,
-            new StatColumn(DIAMOND_ORE_MINED, "block.minecraft.diamond_ore", "stat_type.minecraft.mined", "minecraft:diamond_ore", StatValueKind.COUNT));
+    private static final Map<String, StatColumn> KNOWN_COLUMNS = Map.of(PLAY_TIME, new StatColumn(PLAY_TIME, PLAY_TIME_KEY, null, null, ValueFormat.of(Form.TIME)), DEATHS,
+            new StatColumn(DEATHS, DEATHS_KEY, null, null, ValueFormat.of(Form.NUMBER)), JUMPS, new StatColumn(JUMPS, JUMPS_KEY, null, null, ValueFormat.of(Form.NUMBER)), DIAMOND_ORE_MINED,
+            new StatColumn(DIAMOND_ORE_MINED, "block.minecraft.diamond_ore", "stat_type.minecraft.mined", "minecraft:diamond_ore", ValueFormat.of(Form.NUMBER)));
 
     @TempDir
     Path dir;
@@ -88,7 +90,7 @@ public class TabListStateTest {
 
     /** A fresh state on the shared client and settings, with the fake catalog and vanilla's order. */
     private TabListState newState() {
-        return new TabListState(client, settings, this::lookUp, new StatFormatters(settings), TabListOrder.VANILLA);
+        return new TabListState(client, settings, this::lookUp, new StatFormatters(settings, StatText::key), TabListOrder.VANILLA);
     }
 
     /**

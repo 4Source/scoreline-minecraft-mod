@@ -18,13 +18,14 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
+import io.github.foursource.scoreline.api.StatFormat.Form;
 import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.HeadingRow;
 import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.Opening;
 import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.StatRow;
 import io.github.foursource.scoreline.client.ui.text.GameRegistries;
 import io.github.foursource.scoreline.client.ui.text.StatCatalog;
 import io.github.foursource.scoreline.client.ui.text.StatColumn;
-import io.github.foursource.scoreline.client.ui.text.StatValueKind;
+import io.github.foursource.scoreline.net.wire.ValueFormat;
 import net.minecraft.locale.Language;
 
 /**
@@ -38,7 +39,7 @@ public class StatPickerStateTest {
     private static final StatColumn DIAMOND_ORE_MINED = blockStat("mined", "diamond_ore");
     private static final StatColumn DIAMOND_ORE_USED = blockStat("used", "diamond_ore");
     private static final StatColumn DEEPSLATE_DIAMOND_ORE_MINED = blockStat("mined", "deepslate_diamond_ore");
-    private static final StatColumn ZOMBIES_KILLED = new StatColumn("minecraft.killed:minecraft.zombie", "entity.minecraft.zombie", "scoreline.stat_type.killed", null, StatValueKind.COUNT);
+    private static final StatColumn ZOMBIES_KILLED = new StatColumn("minecraft.killed:minecraft.zombie", "entity.minecraft.zombie", "scoreline.stat_type.killed", null, ValueFormat.of(Form.NUMBER));
 
     /** The English texts the tests read. "Time Played" has no underscore, so only play time's ID matches "play_time". */
     private static final Map<String, String> ENGLISH = Map.ofEntries(Map.entry("stat.minecraft.play_time", "Time Played"), Map.entry("stat.minecraft.jump", "Jumps"),
@@ -60,7 +61,7 @@ public class StatPickerStateTest {
      * @return the stat, without type and icon
      */
     private static StatColumn generalStat(String name) {
-        return new StatColumn("minecraft.custom:minecraft." + name, "stat.minecraft." + name, null, null, StatValueKind.COUNT);
+        return new StatColumn("minecraft.custom:minecraft." + name, "stat.minecraft." + name, null, null, ValueFormat.of(Form.NUMBER));
     }
 
     /**
@@ -84,7 +85,7 @@ public class StatPickerStateTest {
      * @return the stat
      */
     private static StatColumn objectStat(String type, String object, String nameKey, String iconItemId) {
-        return new StatColumn("minecraft." + type + ":minecraft." + object, nameKey, "stat_type.minecraft." + type, iconItemId, StatValueKind.COUNT);
+        return new StatColumn("minecraft." + type + ":minecraft." + object, nameKey, "stat_type.minecraft." + type, iconItemId, ValueFormat.of(Form.NUMBER));
     }
 
     /**
@@ -329,9 +330,9 @@ public class StatPickerStateTest {
     @Test
     void t575_dropsMatchesBelowSeventyPercentOfTheBest() {
         // For "ab": 24 + 16 less 10 skipped letters; 16 + 16 less 11, which is exactly 70 % of it; one letter less
-        StatColumn best = new StatColumn("z:1", "a" + "x".repeat(10) + "b", null, null, StatValueKind.COUNT);
-        StatColumn atTheLimit = new StatColumn("z:2", "xa" + "x".repeat(11) + "b", null, null, StatValueKind.COUNT);
-        StatColumn belowTheLimit = new StatColumn("z:3", "xa" + "x".repeat(12) + "b", null, null, StatValueKind.COUNT);
+        StatColumn best = new StatColumn("z:1", "a" + "x".repeat(10) + "b", null, null, ValueFormat.of(Form.NUMBER));
+        StatColumn atTheLimit = new StatColumn("z:2", "xa" + "x".repeat(11) + "b", null, null, ValueFormat.of(Form.NUMBER));
+        StatColumn belowTheLimit = new StatColumn("z:3", "xa" + "x".repeat(12) + "b", null, null, ValueFormat.of(Form.NUMBER));
         StatPickerState state = pickerOver(List.of(best), List.of(belowTheLimit, atTheLimit));
 
         state.search("ab");

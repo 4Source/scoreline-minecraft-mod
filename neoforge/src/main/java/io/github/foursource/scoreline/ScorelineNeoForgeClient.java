@@ -10,8 +10,10 @@ import io.github.foursource.scoreline.client.ui.text.StatCatalog;
 import io.github.foursource.scoreline.client.ui.text.StatFormatters;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+import io.github.foursource.scoreline.net.wire.StatText;
 import io.github.foursource.scoreline.platform.NeoForgeServerConnection;
 import net.minecraft.client.Minecraft;
+import net.minecraft.locale.Language;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.util.Util;
@@ -62,8 +64,8 @@ public final class ScorelineNeoForgeClient {
 
         // The mixin on Hud cannot be handed objects directly, so the view goes through TabViewHook.
         // Installed at client setup: while NeoForge constructs mods, Minecraft.getInstance() is still null.
-        modBus.addListener(FMLClientSetupEvent.class,
-                event -> TabViewHook.install(new TabView(Minecraft.getInstance(), new TabListState(client, settings, statCatalog::lookUp, new StatFormatters(settings), TabListOrder.VANILLA))));
+        modBus.addListener(FMLClientSetupEvent.class, event -> TabViewHook.install(
+                new TabView(Minecraft.getInstance(), new TabListState(client, settings, statCatalog::lookUp, new StatFormatters(settings, ScorelineNeoForgeClient::rawText), TabListOrder.VANILLA))));
 
         // A resource reload can change the font or the language, so the view measures its texts again on the next frame
         modBus.addListener(AddClientReloadListenersEvent.class, event -> {
@@ -89,5 +91,16 @@ public final class ScorelineNeoForgeClient {
     private void registerClientPayloadHandlers(RegisterClientPayloadHandlersEvent event) {
         event.register(HelloPayload.TYPE, (payload, context) -> client.onHello(payload));
         event.register(StatsResponsePayload.TYPE, (payload, context) -> client.onStatsResponse(payload));
+    }
+
+    /**
+     * Gives a text as the language file has it, with its {@code %s} still in place.
+     *
+     * @param text the key, and the fallback for a client without a translation
+     * @return the client's own translation, else the fallback, else the key
+     */
+    private static String rawText(StatText text) {
+        Language language = Language.getInstance();
+        return text.fallback() == null ? language.getOrDefault(text.key()) : language.getOrDefault(text.key(), text.fallback());
     }
 }

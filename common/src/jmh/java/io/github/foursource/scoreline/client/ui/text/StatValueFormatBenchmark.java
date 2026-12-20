@@ -12,6 +12,8 @@ import io.github.foursource.scoreline.client.DecimalsFormat;
 import io.github.foursource.scoreline.client.DistanceFormat;
 import io.github.foursource.scoreline.client.StatValueFormatter;
 import io.github.foursource.scoreline.client.TimeFormat;
+import io.github.foursource.scoreline.client.UnitFormat;
+import io.github.foursource.scoreline.net.wire.StatText;
 
 /**
  * Formatting one stat value, which the TAB view does once per player and stat column every frame. The frame's own benchmark formats only hours of playtime, so the other branches are measured here.
@@ -62,11 +64,39 @@ public class StatValueFormatBenchmark {
     private long playTime;
     /** A few deaths. */
     private long deaths;
+    /** An amount of money, in hundredths of a coin. */
+    private long balance;
+    /** Writes {@link #balance}: "1,234.56 coins". */
+    private StatValueFormatter coins;
+    /** The longest amount with nine decimal places whose decimals need the most zeros in front. */
+    private long longestBalance;
+    /** Writes {@link #longestBalance}: "-9,223,372,036.000000001 coins". */
+    private StatValueFormatter nanoCoins;
 
     @Setup
     public void setUp() {
         playTime = 108_000;
         deaths = 12;
+        balance = 123_456;
+        longestBalance = -9_223_372_036_000_000_001L;
+        // The unit's text as the server sent it, for a player without the mod
+        StatText unit = new StatText("examplemod.unit.coins", "%s coins");
+        coins = new UnitFormat(new DecimalsFormat(2), unit, StatText::fallback);
+        nanoCoins = new UnitFormat(new DecimalsFormat(9), unit, StatText::fallback);
+        check(coins.format(balance), "1,234.56 coins");
+        check(nanoCoins.format(longestBalance), "-9,223,372,036.000000001 coins");
+    }
+
+    /**
+     * Checks a text before it is measured, so a unit that is refused cannot quietly measure the number alone.
+     *
+     * @param actual the text
+     * @param expected what it should be
+     */
+    private static void check(String actual, String expected) {
+        if (!actual.equals(expected)) {
+            throw new IllegalStateException(actual + " is not \"" + expected + "\"");
+        }
     }
 
     // B-05: a formatter created per call (new DecimalFormat, NumberFormat.getIntegerInstance), which costs more than the formatting itself
@@ -134,5 +164,17 @@ public class StatValueFormatBenchmark {
     @Benchmark
     public String b36_formatDigitalTimeBranches(TimeBranch input) {
         return TimeFormat.DIGITAL.format(input.value);
+    }
+
+    // B-47: a DecimalFormat created per call, or the unit's text split more than once
+    @Benchmark
+    public String b47_formatDecimalsWithUnit() {
+        return coins.format(balance);
+    }
+
+    // B-48: the padding built by joining one zero at a time, or BigDecimal for a long number; B-41's values are too short to show it
+    @Benchmark
+    public String b48_formatLongestDecimalsWithUnit() {
+        return nanoCoins.format(longestBalance);
     }
 }
