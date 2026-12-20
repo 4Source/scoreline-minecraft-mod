@@ -36,7 +36,7 @@ public final class GameTestRegistration {
      * run's {@code --tests scoreline:*} cannot leave a test out, so the load is not registered there at all.
      */
     private static final List<GameTestCase> TESTS = Boolean.getBoolean(LOAD_TEST_PROPERTY) ? LoadTest.tests()
-            : Stream.of(JoinTests.tests(), StatsRequestTests.tests(), VanillaBehaviorTests.tests(), SettingsTests.tests(), ModMobTests.tests()).flatMap(List::stream).toList();
+            : Stream.of(JoinTests.tests(), StatsRequestTests.tests(), VanillaBehaviorTests.tests(), SettingsTests.tests(), ModMobTests.tests(), ApiStatsTests.tests()).flatMap(List::stream).toList();
 
     private GameTestRegistration() {}
 

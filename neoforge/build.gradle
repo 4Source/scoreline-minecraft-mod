@@ -3,6 +3,9 @@ plugins {
     id 'net.neoforged.moddev'
 }
 
+// The mods below name Example Mod's source set, which exists only after its build file ran
+evaluationDependsOn(':example-mod')
+
 sourceSets {
     gametest
     // The client side of the client startup check (scripts/client-check.sh); never packed into the mod jar
@@ -111,6 +114,21 @@ neoForge {
             sourceSet sourceSets.gametest
             sourceSet sourceSets.clientcheck
         }
+        examplemod {
+            sourceSet project(':example-mod').sourceSets.main
+        }
+    }
+    // Which runs load Example Mod. By default the game tests and the servers with mock players do, and no client does, as a
+    // mod just the server has must not keep a client out. -PexampleMod (or =true) loads it in every run instead, =false in
+    // none; the game tests of the API fail without it. Set down here, because loadedMods takes the mods themselves.
+    def exampleMod = providers.gradleProperty('exampleMod').orNull
+    if (exampleMod != null && !(exampleMod in ['', 'true', 'false'])) {
+        throw new GradleException("exampleMod must be true or false, but is '${exampleMod}'")
+    }
+    def runsWithExampleMod = ['gameTestServer', 'mockServer', 'screenshotServer']
+    runs.configureEach { run ->
+        def isLoaded = exampleMod == null ? run.name in runsWithExampleMod : exampleMod != 'false'
+        run.loadedMods = isLoaded ? [mods.named(mod_id).get(), mods.named('examplemod').get()] : [mods.named(mod_id).get()]
     }
 }
 
@@ -228,7 +246,7 @@ tasks.named('runGameTestServer') {
 
 // Jar check: opens the built jar and fails, naming what it found, unless the metadata carries the mod's version
 // (scoreline-version.gradle) and no unfilled placeholder, every service registration names a class in the jar, no
-// game-test, client-check or spark class is packed, and the API's classes are in it.
+// game-test, client-check, Example Mod or spark class is packed, and the API's classes are in it.
 // Seconds, without starting Minecraft; the smoke test then starts the jar.
 def checkJar = tasks.register('checkJar') {
     description = 'Checks the contents of the built mod jar.'
@@ -263,7 +281,7 @@ def checkJar = tasks.register('checkJar') {
                     }
                 }
             }
-            def forbidden = ['io/github/foursource/scoreline/gametest/', 'io/github/foursource/scoreline/clientcheck/', 'me/lucko/']
+            def forbidden = ['io/github/foursource/scoreline/gametest/', 'io/github/foursource/scoreline/clientcheck/', 'com/example/', 'me/lucko/']
             names.findAll { name -> forbidden.any { name.startsWith(it) } }.each {
                 problems << "${it} must not be in the mod jar"
             }

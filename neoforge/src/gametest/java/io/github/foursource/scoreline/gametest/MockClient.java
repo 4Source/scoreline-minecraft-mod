@@ -14,6 +14,7 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.common.ServerboundClientInformationPacket;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
@@ -75,8 +76,21 @@ public final class MockClient {
      * @return the logged-in client
      */
     public static MockClient connect(GameTestHelper helper, Kind kind) {
+        return connect(helper, kind, ClientInformation.createDefault().language());
+    }
+
+    /**
+     * Logs a new player in whose game has a certain language, with a fresh random UUID.
+     *
+     * @param helper the running test's helper; the player joins its level and logs out when the test ends
+     * @param kind the kind of client
+     * @param language the game's language, such as {@code de_de}
+     * @return the logged-in client
+     */
+    public static MockClient connect(GameTestHelper helper, Kind kind, String language) {
         String name = kind == Kind.MODDED ? "scoreline-mock" : "scoreline-vanilla-mock";
-        return login(helper, new GameProfile(UUID.randomUUID(), name), kind);
+        ClientInformation defaults = ClientInformation.createDefault();
+        return login(helper, new GameProfile(UUID.randomUUID(), name), kind, withLanguageAndViewDistance(defaults, language, defaults.viewDistance()));
     }
 
     /**
@@ -85,10 +99,11 @@ public final class MockClient {
      * @param helper the running test's helper
      * @param profile the account
      * @param kind the kind of client
+     * @param options the client's options, the language among them
      * @return the logged-in client
      */
-    private static MockClient login(GameTestHelper helper, GameProfile profile, Kind kind) {
-        MockClient client = join(helper.getLevel(), profile, kind);
+    private static MockClient login(GameTestHelper helper, GameProfile profile, Kind kind, ClientInformation options) {
+        MockClient client = join(helper.getLevel(), profile, kind, options);
         helper.testInfo.addListener(client.disconnectWhenDone());
 
         return client;
@@ -103,13 +118,14 @@ public final class MockClient {
      * @param level the level the player joins
      * @param profile the account
      * @param kind the kind of client
+     * @param options the client's options, the language among them
      * @return the logged-in client
      */
-    static MockClient join(ServerLevel level, GameProfile profile, Kind kind) {
+    static MockClient join(ServerLevel level, GameProfile profile, Kind kind, ClientInformation options) {
         MinecraftServer server = level.getServer();
         // The cookie carries the client's settings into the login; its connection type tells the player's listener whether the client is modded
         ConnectionType type = kind == Kind.MODDED ? ConnectionType.NEOFORGE : ConnectionType.OTHER;
-        CommonListenerCookie cookie = new CommonListenerCookie(profile, 0, ClientInformation.createDefault(), false, type);
+        CommonListenerCookie cookie = new CommonListenerCookie(profile, 0, options, false, type);
         // A subclass, not ServerPlayer itself: NeoForge's config sync skips players of a subclass,
         // as it does for its own test players, because they never ran the configuration phase
         ServerPlayer player = new ServerPlayer(server, level, profile, cookie.clientInformation()) {};
@@ -213,14 +229,14 @@ public final class MockClient {
     }
 
     /**
-     * Logs the same account in again, as a new connection and a new player object, like a real rejoin. Minecraft saves the stats at logout and loads them at login, so they carry over. Call it only
-     * after {@link #disconnect}: the server refuses a second login of a UUID that is still online.
+     * Logs the same account in again, as a new connection and a new player object, like a real rejoin. Minecraft saves the stats at logout and loads them at login, so they carry over; the client
+     * keeps its options, the language among them. Call it only after {@link #disconnect}: the server refuses a second login of a UUID that is still online.
      *
      * @param helper the running test's helper
      * @return the new client for the same account
      */
     public MockClient rejoin(GameTestHelper helper) {
-        return login(helper, profile, kind);
+        return login(helper, profile, kind, player.clientInformation());
     }
 
     /**
@@ -240,5 +256,47 @@ public final class MockClient {
      */
     public void sendPayload(CustomPacketPayload payload) {
         player.connection.handleCustomPayload(new ServerboundCustomPayloadPacket(payload));
+    }
+
+    /**
+     * Changes the game's language, as the player would in the options. The server handles it at once.
+     *
+     * @param language the new language, such as {@code de_de}
+     */
+    public void changeLanguage(String language) {
+        ClientInformation options = player.clientInformation();
+        sendOptions(withLanguageAndViewDistance(options, language, options.viewDistance()));
+    }
+
+    /**
+     * Changes the view distance, an option that has nothing to do with Scoreline, but reaches the server in the same packet as the language.
+     *
+     * @param viewDistance the new distance in chunks
+     */
+    public void changeViewDistance(int viewDistance) {
+        ClientInformation options = player.clientInformation();
+        sendOptions(withLanguageAndViewDistance(options, options.language(), viewDistance));
+    }
+
+    /**
+     * Sends the client's options to the server, as a real client does each time the player changes one.
+     *
+     * @param options all options, the unchanged ones included
+     */
+    private void sendOptions(ClientInformation options) {
+        player.connection.handleClientInformation(new ServerboundClientInformationPacket(options));
+    }
+
+    /**
+     * Copies options with another language and view distance; every other option keeps its value.
+     *
+     * @param options the options to copy
+     * @param language the copy's language
+     * @param viewDistance the copy's view distance in chunks
+     * @return the copy
+     */
+    private static ClientInformation withLanguageAndViewDistance(ClientInformation options, String language, int viewDistance) {
+        return new ClientInformation(language, viewDistance, options.chatVisibility(), options.chatColors(), options.modelCustomisation(), options.mainHand(), options.textFilteringEnabled(),
+                options.allowsListing(), options.particleStatus());
     }
 }

@@ -11,10 +11,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import io.github.foursource.scoreline.Constants;
+import net.minecraft.commands.Commands;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ServerScoreboard;
+import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.entity.EntityTypes;
@@ -35,7 +37,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * <p>
  * The players join through {@link MockClient}, so they are in the server's player list and every real client that joins receives them like real players. They never send anything. Each gets different
  * values for the six stats the client startup check shows, so the screenshot shows varied values. Two more properties add a number objective ({@value #OBJECTIVE_PROPERTY}) and turn the last mock
- * players into spectators ({@value #SPECTATORS_PROPERTY}).
+ * players into spectators ({@value #SPECTATORS_PROPERTY}). Where Example Mod is installed, most of them also complete some of its quests, so its stats have values.
  * <p>
  * Each of these three properties may list several values, separated by commas: the server's stages. When a real player leaves, the server moves on to the next stage, and after the last one it stops,
  * so the check's script needs neither a server per screenshot nor a console to stop it. With {@value #KEEP_RUNNING_PROPERTY} it stays at its first stage and keeps running.
@@ -58,6 +60,8 @@ public final class MockPlayerServer {
     private static final List<String> NAMES = List.of("Ada", "Bob", "Cleo", "Dimitri", "Elif", "Fynn", "Greta", "Hiroshi", "Ines", "Jonas", "Kofi", "Lena", "Mateo", "Nadia", "Oskar", "Priya", "Quinn",
             "Rosa", "Sven", "Tariq", "Uma", "Viktor", "Wanda", "Xiaoling", "Yusuf", "Zoe", "Amara", "Bjorn", "Carmen", "Dario", "Emeka", "Freya", "Gustavo", "Hana", "Ivan", "Jasmine", "Kenji",
             "Lucia", "Malik", "Nora", "Olu", "Pavel", "Konstantin", "Maximilian", "Tomasz");
+    /** How many of Example Mod's quests the mock players complete, in turn. Every third completes none and so has no balance; the first completes some, for a list with a single mock player. */
+    private static final List<Integer> QUESTS = List.of(4, 8, 0);
     /** Ticks between two emptyings of the mock connections' queues: what the server sends them is never read. */
     private static final int RELEASE_INTERVAL_TICKS = 20;
     /** Ticks in a minute, for the play times. */
@@ -104,7 +108,7 @@ public final class MockPlayerServer {
             String name = NAMES.get(i);
             // Offline-mode UUIDs from the name, as the server gives them to players without an account
             GameProfile profile = new GameProfile(UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)), name);
-            MockClient client = MockClient.join(server.overworld(), profile, MockClient.Kind.MODDED);
+            MockClient client = MockClient.join(server.overworld(), profile, MockClient.Kind.MODDED, ClientInformation.createDefault());
             ServerPlayer player = client.player();
             // Varied values: hours and minutes of play, a few deaths, up to some kilometres walked
             player.getStats().setValue(player, Stats.CUSTOM.get(Stats.PLAY_TIME), (i * 97 + 13) % 600 * TICKS_PER_MINUTE);
@@ -113,6 +117,7 @@ public final class MockPlayerServer {
             player.getStats().setValue(player, Stats.CUSTOM.get(Stats.JUMP), (i * 613 + 57) % 5_000);
             player.getStats().setValue(player, Stats.BLOCK_MINED.get(Blocks.DIAMOND_ORE), i * 11 % 37);
             player.getStats().setValue(player, Stats.ENTITY_KILLED.get(EntityTypes.ZOMBIE), i * 29 % 211);
+            completeQuests(player, QUESTS.get(i % QUESTS.size()));
             CLIENTS.add(client);
         }
         for (int i = 0; i < count; i++) {
@@ -128,6 +133,22 @@ public final class MockPlayerServer {
         if (count > 0) {
             // scripts/client-check.sh waits for this line before it starts the client
             LOG.info("{} mock players joined", count);
+        }
+    }
+
+    /**
+     * Completes quests with Example Mod's command, as if the player had typed it. Does nothing on a server without that mod.
+     *
+     * @param player the player
+     * @param count how many quests to complete
+     */
+    private static void completeQuests(ServerPlayer player, int count) {
+        Commands commands = player.level().getServer().getCommands();
+        if (commands.getDispatcher().getRoot().getChild("examplemod") == null) {
+            return;
+        }
+        for (int i = 0; i < count; i++) {
+            commands.performPrefixedCommand(player.createCommandSourceStack(), "/examplemod complete_quest");
         }
     }
 

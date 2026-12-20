@@ -18,3 +18,5 @@ include('neoforge')
 include('api')
 // Development tools (performance comparison); plain Java, never part of the mod
 include('tools')
+// A second mod that uses the API as a stranger's would; never published
+include('example-mod')

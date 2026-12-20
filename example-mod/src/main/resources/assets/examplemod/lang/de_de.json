@@ -1,0 +1,20 @@
+{
+    "stat.examplemod.quests_completed": "Erledigte Quests",
+    "stat.examplemod.balance": "Kontostand",
+    "stat.examplemod.fees_paid": "Gezahlte Gebühren",
+    "stat.examplemod.time_on_quests": "Zeit auf Quests",
+    "stat.examplemod.distance_on_quests": "Strecke auf Quests",
+    "stat.examplemod.reputation_wizards": "Zauberer",
+    "stat_type.examplemod.reputation": "Ansehen",
+    "stat_type.examplemod.times_sold": "Verkauft",
+    "stat_type.examplemod.times_repaired": "Repariert",
+    "stat_type.examplemod.times_handed_in": "Abgegeben",
+    "stat_type.examplemod.times_lit": "Entzündet",
+    "stat_type.examplemod.times_carved": "Beschnitzt",
+    "stat_type.examplemod.times_inspected": "Untersucht",
+    "stat_type.examplemod.times_challenged": "Herausgefordert",
+    "stat_type.examplemod.times_banished": "Gebannt",
+    "stat_type.examplemod.times_hunted": "Gejagt",
+    "unit.examplemod.coins": "%s Münzen",
+    "unit.examplemod.currency": "%s €"
+}

@@ -1,0 +1,20 @@
+{
+    "stat.examplemod.quests_completed": "Quests Completed",
+    "stat.examplemod.balance": "Balance",
+    "stat.examplemod.fees_paid": "Fees Paid",
+    "stat.examplemod.time_on_quests": "Time on Quests",
+    "stat.examplemod.distance_on_quests": "Distance on Quests",
+    "stat.examplemod.reputation_wizards": "Wizards",
+    "stat_type.examplemod.reputation": "Reputation",
+    "stat_type.examplemod.times_sold": "Times Sold",
+    "stat_type.examplemod.times_repaired": "Times Repaired",
+    "stat_type.examplemod.times_handed_in": "Times Handed In",
+    "stat_type.examplemod.times_lit": "Times Lit",
+    "stat_type.examplemod.times_carved": "Times Carved",
+    "stat_type.examplemod.times_inspected": "Times Inspected",
+    "stat_type.examplemod.times_challenged": "Times Challenged",
+    "stat_type.examplemod.times_banished": "Times Banished",
+    "stat_type.examplemod.times_hunted": "Times Hunted",
+    "unit.examplemod.coins": "%s coins",
+    "unit.examplemod.currency": "$%s"
+}
