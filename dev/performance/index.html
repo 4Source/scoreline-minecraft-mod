@@ -923,7 +923,7 @@
 <h2 id="how-to-read-it">How to read it<a class="headerlink" href="#how-to-read-it" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Time</strong> is calculated. Every run uses another machine, but measures the old and the new version on the same one, so each point is the one before it multiplied by that run's ratio. Steps of a few percent can be noise.</li>
-<li><strong>Memory</strong> is what one call allocates, as measured.</li>
+<li><strong>Memory</strong> is what one call allocates, as measured. Less than 1 byte counts as 0. Changes are in percent, except when a benchmark that allocated nothing now allocates 8 bytes or more: then the bytes are shown, because growth from 0 has no percentage.</li>
 <li><strong>An empty and a filled dot above each other</strong> mean that the benchmark itself changed: the two values measure different things. Such steps don't count in the percentages unless you switch that off.</li>
 </ul>
 

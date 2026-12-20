@@ -5,9 +5,9 @@
 /** The format of performance.json this script reads. */
 export const FORMAT = 1;
 
-/** Below this, memory is 0 and a ratio says nothing. */
+/** Below this, memory is 0: such a rest is what the JVM allocates beside the benchmark, divided by the calls. */
 const ZERO_BYTES = 1;
-/** From here on, memory that was 0 counts as grown. */
+/** From here on, memory that was 0 counts as grown; below, as unchanged. */
 const FROM_ZERO_BYTES = 8;
 
 /** For each measure the fields of a value: the shown one, the one without benchmark changes, the benchmark's code. */
@@ -16,9 +16,13 @@ const FIELDS = {
   memory: { shown: 'memory', steady: 'steadyMemory', code: 'code' },
 };
 
+function withoutNoise(bytes) {
+  return bytes < ZERO_BYTES ? 0 : bytes;
+}
+
 /**
  * One benchmark's line in a range of points, both ends included. Points without the benchmark are left out, and fields
- * that the file leaves out, because they equal another one, are filled in.
+ * that the file leaves out, because they equal another one, are filled in. Memory below 1 byte becomes 0.
  */
 export function linePoints(history, key, from, to) {
   const line = [];
@@ -26,10 +30,11 @@ export function linePoints(history, key, from, to) {
     const point = history.points[index];
     const value = point.values[key];
     if (value) {
+      const filled = { steadyTime: value.time, steadyMemory: value.memory, timeCode: value.code, ...value };
       line.push({
         index,
         point,
-        value: { steadyTime: value.time, steadyMemory: value.memory, timeCode: value.code, ...value },
+        value: { ...filled, memory: withoutNoise(filled.memory), steadyMemory: withoutNoise(filled.steadyMemory) },
       });
     }
   }
@@ -52,9 +57,12 @@ export function jumpEnd(previous, next, measure) {
     : (previous.value[shown] * after) / before;
 }
 
-/** The change between two values: { ratio }, or { bytes } where memory starts at 0. */
+/** The change between two values: { ratio }, or { bytes } where memory grew from 0, because that has no ratio. */
 function changeBetween(first, last, measure) {
-  return measure === 'memory' && first < ZERO_BYTES ? { bytes: last - first } : { ratio: last / first };
+  if (measure === 'memory' && first === 0) {
+    return last >= FROM_ZERO_BYTES ? { bytes: last } : { ratio: 1 };
+  }
+  return { ratio: last / first };
 }
 
 /** The change from a line's first point to its last, with or without the jumps in between. */
@@ -63,12 +71,9 @@ export function change(line, measure, withoutJumps) {
   return changeBetween(line[0].value[field], line[line.length - 1].value[field], measure);
 }
 
-/** A change as a number to sort by. */
+/** A change as a number to sort by; growth from 0 is larger than every ratio. */
 function rank(value) {
-  if ('ratio' in value) {
-    return value.ratio;
-  }
-  return value.bytes >= FROM_ZERO_BYTES ? Infinity : 1;
+  return 'ratio' in value ? value.ratio : Infinity;
 }
 
 // Not the difference: Infinity - Infinity is NaN
