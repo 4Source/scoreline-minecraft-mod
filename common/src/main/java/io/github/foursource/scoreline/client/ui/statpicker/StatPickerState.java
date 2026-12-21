@@ -18,6 +18,7 @@ import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.StatRow;
 import io.github.foursource.scoreline.client.ui.text.FuzzyQuery;
 import io.github.foursource.scoreline.client.ui.text.SearchFields;
 import io.github.foursource.scoreline.client.ui.text.StatColumn;
+import io.github.foursource.scoreline.net.wire.StatText;
 
 /**
  * Everything the stat picker shows: the rows of each tab, what the search finds, which items are open and which columns already show a stat. The screen only draws what this decides.
@@ -57,10 +58,10 @@ public final class StatPickerState {
      * @param mobStats the stats of the Mobs tab
      * @param columnStatIds the columns' stat IDs, in order; empty for a column that shows nothing
      * @param editedColumnIndex the index of the column to choose a stat for, or {@link #NO_COLUMN}
-     * @param translate turns a translation key into the text of the game's language
+     * @param translate gives a stat's name or type in the game's language
      */
     public StatPickerState(List<StatColumn> generalStats, List<StatColumn> objectStats, List<StatColumn> mobStats, List<String> columnStatIds, int editedColumnIndex,
-            Function<String, String> translate) {
+            Function<StatText, String> translate) {
         this.columnStatIds = columnStatIds;
         this.editedColumnIndex = editedColumnIndex;
         objects.put(PickerTab.GENERAL, objectsOf(generalStats, translate));
@@ -129,7 +130,7 @@ public final class StatPickerState {
      * @param heading the heading, as {@link #rows} gave it
      */
     public void toggle(HeadingRow heading) {
-        openedByHand.put(new ObjectKey(heading.objectId(), heading.nameKey()), heading.opening() == Opening.ALL ? Opening.CLOSED : Opening.ALL);
+        openedByHand.put(new ObjectKey(heading.objectId(), heading.name()), heading.opening() == Opening.ALL ? Opening.CLOSED : Opening.ALL);
     }
 
     /**
@@ -222,7 +223,7 @@ public final class StatPickerState {
         List<StatColumn> stats = object.entries().stream().map(Entry::stat).toList();
         String iconItemId = stats.stream().map(StatColumn::iconItemId).filter(Objects::nonNull).findFirst().orElse(null);
         List<Integer> columnNumbers = stats.stream().map(this::columnNumber).filter(number -> number != 0).sorted().toList();
-        return new HeadingRow(object.key().objectId(), object.key().nameKey(), iconItemId, opening, columnNumbers);
+        return new HeadingRow(object.key().objectId(), object.key().name(), iconItemId, opening, columnNumbers);
     }
 
     /**
@@ -251,18 +252,18 @@ public final class StatPickerState {
      * Gathers stats into the objects they count, sorted by name.
      *
      * @param stats the stats of one tab
-     * @param translate turns a translation key into the text of the game's language
+     * @param translate gives a stat's name or type in the game's language
      * @return the objects by name, ignoring case; equal names keep the order of {@code stats}, as do an object's stats
      */
-    private static List<PickerObject> objectsOf(List<StatColumn> stats, Function<String, String> translate) {
+    private static List<PickerObject> objectsOf(List<StatColumn> stats, Function<StatText, String> translate) {
         Map<ObjectKey, List<StatColumn>> statsByObject = new LinkedHashMap<>();
         for (StatColumn stat : stats) {
             String objectId = stat.statId().substring(stat.statId().indexOf(':') + 1);
-            statsByObject.computeIfAbsent(new ObjectKey(objectId, stat.nameKey()), key -> new ArrayList<>()).add(stat);
+            statsByObject.computeIfAbsent(new ObjectKey(objectId, stat.name()), key -> new ArrayList<>()).add(stat);
         }
         List<PickerObject> sorted = new ArrayList<>();
         statsByObject.forEach((key, objectStats) -> {
-            String name = translate.apply(key.nameKey());
+            String name = translate.apply(key.name());
             sorted.add(new PickerObject(key, name, objectStats.stream().map(stat -> entryOf(stat, name, translate)).toList()));
         });
         sorted.sort(Comparator.comparing(PickerObject::name, String.CASE_INSENSITIVE_ORDER));
@@ -274,14 +275,14 @@ public final class StatPickerState {
      *
      * @param stat the stat
      * @param name its translated name
-     * @param translate turns a translation key into the text of the game's language
+     * @param translate gives a stat's name or type in the game's language
      * @return the stat with its name, its type where it has one, and its ID, each with its weight
      */
-    private static Entry entryOf(StatColumn stat, String name, Function<String, String> translate) {
-        if (stat.typeKey() == null) {
+    private static Entry entryOf(StatColumn stat, String name, Function<StatText, String> translate) {
+        if (stat.type() == null) {
             return new Entry(stat, SearchFields.of(List.of(name, stat.statId()), List.of(NAME_WEIGHT, ID_WEIGHT)));
         }
-        return new Entry(stat, SearchFields.of(List.of(name, translate.apply(stat.typeKey()), stat.statId()), List.of(NAME_WEIGHT, TYPE_WEIGHT, ID_WEIGHT)));
+        return new Entry(stat, SearchFields.of(List.of(name, translate.apply(stat.type()), stat.statId()), List.of(NAME_WEIGHT, TYPE_WEIGHT, ID_WEIGHT)));
     }
 
     /**
@@ -289,9 +290,9 @@ public final class StatPickerState {
      * "Wheat".
      *
      * @param objectId the part of the object's stat IDs after the colon
-     * @param nameKey the translation key of its name
+     * @param name its name
      */
-    private record ObjectKey(String objectId, String nameKey) {}
+    private record ObjectKey(String objectId, StatText name) {}
 
     /**
      * A stat as the search sees it.

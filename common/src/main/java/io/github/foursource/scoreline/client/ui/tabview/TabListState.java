@@ -19,6 +19,7 @@ import io.github.foursource.scoreline.client.ScorelineClient;
 import io.github.foursource.scoreline.client.StatValueFormatter;
 import io.github.foursource.scoreline.client.ui.text.StatColumn;
 import io.github.foursource.scoreline.client.ui.text.StatFormatters;
+import io.github.foursource.scoreline.net.wire.StatText;
 
 /**
  * Decides each frame of the TAB list from what the reader read: the order, each row's cells (stat values, objective, ping), the hearts' blinking, the layout and one scroll for all text that does not
@@ -83,8 +84,8 @@ public class TabListState {
         ColumnHeaderStyle headerStyle = settings.get(ClientSettings.HEADER_STYLE);
         TabListTexts<T> texts = input.texts();
         // Made once per frame, not per column: they need this frame's texts
-        Function<String, MeasuredText<T>> translate = texts::translatable;
-        BiFunction<String, String, MeasuredText<T>> nameAndType = (nameKey, typeKey) -> texts.translatableOfKeys(StatColumn.NAME_AND_TYPE_KEY, nameKey, typeKey);
+        Function<StatText, MeasuredText<T>> translate = texts::translatable;
+        BiFunction<StatText, StatText, MeasuredText<T>> nameAndType = (name, type) -> texts.translatableOfTexts(StatColumn.NAME_AND_TYPE_KEY, name, type);
 
         // A frame that opens the list starts the hearts afresh, as vanilla does, so a change made while it was closed does not blink, and starts at the top
         if (client.onTabViewDrawn()) {

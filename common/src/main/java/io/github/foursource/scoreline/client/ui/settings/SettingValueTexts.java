@@ -6,6 +6,7 @@ import java.util.function.Function;
 import io.github.foursource.scoreline.client.ColumnHeaderStyle;
 import io.github.foursource.scoreline.client.TimeFormat;
 import io.github.foursource.scoreline.client.ui.text.StatColumn;
+import io.github.foursource.scoreline.net.wire.StatText;
 import io.github.foursource.scoreline.settings.Setting.EnumSetting;
 import io.github.foursource.scoreline.settings.Setting.IntegerSetting;
 import net.minecraft.network.chat.Component;
@@ -64,8 +65,8 @@ public final class SettingValueTexts {
      * The text of a stat, as a column's button shows it.
      *
      * @param statId the stat's ID, or {@code ""} for a column without a stat
-     * @param lookUp finds a stat's column; empty for a stat the game does not know
-     * @return the text of the column's header with name and type; "None" for {@code ""}; the ID itself for an unknown stat, such as one of a removed mod
+     * @param lookUp finds a stat's column; empty for a stat neither the game nor the server has
+     * @return the text of the column's header with name and type; "None" for {@code ""}; the ID itself for an unknown stat, such as one of a removed mod or of another server
      */
     public static Component ofStat(String statId, Function<String, Optional<StatColumn>> lookUp) {
         if (statId.isEmpty()) {
@@ -73,8 +74,8 @@ public final class SettingValueTexts {
         }
         Optional<StatColumn> lookedUp = lookUp.apply(statId);
         if (lookedUp.isPresent()) {
-            return lookedUp.get().header(ColumnHeaderStyle.NAME_AND_TYPE, Component::translatable,
-                    (name, type) -> Component.translatable(StatColumn.NAME_AND_TYPE_KEY, Component.translatable(name), Component.translatable(type)));
+            return lookedUp.get().header(ColumnHeaderStyle.NAME_AND_TYPE, StatText::component,
+                    (name, type) -> Component.translatable(StatColumn.NAME_AND_TYPE_KEY, name.component(), type.component()));
         }
         else {
             return Component.literal(statId);

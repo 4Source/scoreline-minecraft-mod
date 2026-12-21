@@ -45,7 +45,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -603,7 +602,7 @@ public final class SettingsScreen extends Screen {
      * @param index the column, from 0
      */
     private void openPicker(SettingEntry<List<String>> entry, int index) {
-        StatPickerState pickerState = new StatPickerState(catalog.generalStats(), catalog.objectStats(), catalog.mobStats(), state.value(entry), index, I18n::get);
+        StatPickerState pickerState = new StatPickerState(catalog.generalStats(), catalog.objectStats(), catalog.mobStats(), state.value(entry), index, text -> text.component().getString());
         minecraft.gui.setScreen(new StatPickerScreen(this, pickerState, statId -> {
             state.pickColumn(entry, index, statId);
             updateRows();

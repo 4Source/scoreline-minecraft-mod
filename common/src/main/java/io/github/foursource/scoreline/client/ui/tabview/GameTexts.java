@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.ToIntFunction;
 
+import io.github.foursource.scoreline.net.wire.StatText;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -11,15 +12,15 @@ import net.minecraft.util.FormattedCharSequence;
  * The game's texts: components in their visual order, measured with the game's font. Apart from the {@link TabListReader}, which needs a running client, so the tests and the benchmarks run the same
  * code as the game, with a font of their own.
  * <p>
- * Used on the render thread only. Translated texts without arguments and those made from keys alone are kept until {@link #forget()}, as they change only with the language or the font.
+ * Used on the render thread only. The names and types of stats, alone and joined, are kept until {@link #forget()}, as they change only with the language or the font.
  */
 public final class GameTexts implements TabListTexts<FormattedCharSequence> {
     /** Gives a text's width in the game's font. */
     private final ToIntFunction<FormattedCharSequence> font;
-    /** The translated texts made without arguments, such as the stat headers, by their key. */
-    private final Map<String, MeasuredText<FormattedCharSequence>> translatables = new HashMap<>();
-    /** The texts of {@link #translatableOfKeys}, by key, name key and type key: nested, so finding one builds no joined key. */
-    private final Map<String, Map<String, Map<String, MeasuredText<FormattedCharSequence>>>> translatablesOfKeys = new HashMap<>();
+    /** The names and types of stats, by their key and fallback. */
+    private final Map<StatText, MeasuredText<FormattedCharSequence>> translatables = new HashMap<>();
+    /** The texts of {@link #translatableOfTexts(String, StatText, StatText)}, by key, name and type: nested, so finding one builds no joined key. */
+    private final Map<String, Map<StatText, Map<StatText, MeasuredText<FormattedCharSequence>>>> translatableOfTexts = new HashMap<>();
 
     /**
      * Creates the texts; nothing is made until one is asked for.
@@ -56,28 +57,39 @@ public final class GameTexts implements TabListTexts<FormattedCharSequence> {
         return measure(Component.literal(text));
     }
 
-    /**
-     * Makes a text in the player's language. One without arguments is kept by its key until {@link #forget()}, so a stat header is made once per language; one with arguments, such as the health, is
-     * made anew on each call.
-     */
+    /** Makes a text in the player's language, such as the health. Made anew on each call. */
     @Override
     public MeasuredText<FormattedCharSequence> translatable(String key, Object... args) {
-        if (args.length == 0) {
-            return translatables.computeIfAbsent(key, k -> measure(Component.translatable(k)));
-        }
         return measure(Component.translatable(key, args));
     }
 
-    /** Makes a text from three translation keys. Kept until {@link #forget()}, so each stat header is made once per language. */
+    /** Makes a stat's name or type in the player's language. Kept until {@link #forget()}, so it is made once per language. */
     @Override
-    public MeasuredText<FormattedCharSequence> translatableOfKeys(String key, String nameKey, String typeKey) {
-        return translatablesOfKeys.computeIfAbsent(key, k -> new HashMap<>()).computeIfAbsent(nameKey, k -> new HashMap<>()).computeIfAbsent(typeKey,
-                k -> measure(Component.translatable(key, Component.translatable(nameKey), Component.translatable(typeKey))));
+    public MeasuredText<FormattedCharSequence> translatable(StatText text) {
+        MeasuredText<FormattedCharSequence> kept = translatables.get(text);
+        if (kept == null) {
+            kept = measure(text.component());
+            translatables.put(text, kept);
+        }
+
+        return kept;
+    }
+
+    /** Makes a text that joins a stat's name and type. Kept until {@link #forget()}, so each stat header is made once per language. */
+    @Override
+    public MeasuredText<FormattedCharSequence> translatableOfTexts(String key, StatText name, StatText type) {
+        Map<StatText, MeasuredText<FormattedCharSequence>> byType = translatableOfTexts.computeIfAbsent(key, k -> new HashMap<>()).computeIfAbsent(name, n -> new HashMap<>());
+        MeasuredText<FormattedCharSequence> kept = byType.get(type);
+        if (kept == null) {
+            kept = measure(Component.translatable(key, name.component(), type.component()));
+            byType.put(type, kept);
+        }
+        return kept;
     }
 
     /** Forgets the kept texts, because the language or the font changed; each is made and measured again when it is next asked for. */
     public void forget() {
         translatables.clear();
-        translatablesOfKeys.clear();
+        translatableOfTexts.clear();
     }
 }

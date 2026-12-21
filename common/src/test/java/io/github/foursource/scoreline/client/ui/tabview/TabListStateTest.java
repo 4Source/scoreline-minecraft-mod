@@ -65,9 +65,9 @@ public class TabListStateTest {
     private static final String UNKNOWN = "minecraft.mined:somemod.ore";
 
     /** The columns the fake catalog knows, as {@code StatCatalog} would give them; {@link #UNKNOWN} is not among them. */
-    private static final Map<String, StatColumn> KNOWN_COLUMNS = Map.of(PLAY_TIME, new StatColumn(PLAY_TIME, PLAY_TIME_KEY, null, null, ValueFormat.of(Form.TIME)), DEATHS,
-            new StatColumn(DEATHS, DEATHS_KEY, null, null, ValueFormat.of(Form.NUMBER)), JUMPS, new StatColumn(JUMPS, JUMPS_KEY, null, null, ValueFormat.of(Form.NUMBER)), DIAMOND_ORE_MINED,
-            new StatColumn(DIAMOND_ORE_MINED, "block.minecraft.diamond_ore", "stat_type.minecraft.mined", "minecraft:diamond_ore", ValueFormat.of(Form.NUMBER)));
+    private static final Map<String, StatColumn> KNOWN_COLUMNS = Map.of(PLAY_TIME, generalColumn(PLAY_TIME, PLAY_TIME_KEY, Form.TIME), DEATHS, generalColumn(DEATHS, DEATHS_KEY, Form.NUMBER), JUMPS,
+            generalColumn(JUMPS, JUMPS_KEY, Form.NUMBER), DIAMOND_ORE_MINED, new StatColumn(DIAMOND_ORE_MINED, new StatText("block.minecraft.diamond_ore", null),
+                    new StatText("stat_type.minecraft.mined", null), "minecraft:diamond_ore", ValueFormat.of(Form.NUMBER), "minecraft", "minecraft"));
 
     @TempDir
     Path dir;
@@ -102,6 +102,18 @@ public class TabListStateTest {
     private Optional<StatColumn> lookUp(String statId) {
         lookUps.merge(statId, 1, Integer::sum);
         return Optional.ofNullable(KNOWN_COLUMNS.get(statId));
+    }
+
+    /**
+     * Makes the column of one of Minecraft's general stats.
+     *
+     * @param statId the stat's ID
+     * @param nameKey the translation key of its name, which the fake returns as the header's text
+     * @param form how its values are written
+     * @return the column, without type and icon
+     */
+    private static StatColumn generalColumn(String statId, String nameKey, Form form) {
+        return new StatColumn(statId, new StatText(nameKey, null), null, null, ValueFormat.of(form), "minecraft", "minecraft");
     }
 
     /** The texts of a frame's stat headers. */

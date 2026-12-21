@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
@@ -11,6 +12,7 @@ import io.github.foursource.scoreline.api.StatFormat.Form;
 import io.github.foursource.scoreline.client.ClientSettings;
 import io.github.foursource.scoreline.client.TimeFormat;
 import io.github.foursource.scoreline.client.ui.text.StatColumn;
+import io.github.foursource.scoreline.net.wire.StatText;
 import io.github.foursource.scoreline.net.wire.ValueFormat;
 import io.github.foursource.scoreline.server.ServerSettings;
 import io.github.foursource.scoreline.settings.Setting.EnumSetting;
@@ -59,14 +61,40 @@ public class SettingValueTextsTest {
      */
     @Test
     void t530_statNamedAsItsHeaderOrNoneOrItsId() {
-        StatColumn diamondOreMined = new StatColumn("minecraft.mined:minecraft.diamond_ore", "block.minecraft.diamond_ore", "stat_type.minecraft.mined", "minecraft:diamond_ore",
-                ValueFormat.of(Form.NUMBER));
+        StatColumn diamondOreMined = new StatColumn("minecraft.mined:minecraft.diamond_ore", new StatText("block.minecraft.diamond_ore", null), new StatText("stat_type.minecraft.mined", null),
+                "minecraft:diamond_ore", ValueFormat.of(Form.NUMBER), "minecraft", "minecraft");
         // Knows one stat only, as a game without the mod that added the other
-        Function<String, Optional<StatColumn>> lookUp = statId -> Optional.of(diamondOreMined).filter(column -> column.statId().equals(statId));
+        Function<String, Optional<StatColumn>> lookUp = knowing(diamondOreMined);
 
         assertEquals(Component.translatable("scoreline.picker.none"), SettingValueTexts.ofStat("", lookUp));
         assertEquals(Component.literal("minecraft.mined:somemod.ore"), SettingValueTexts.ofStat("minecraft.mined:somemod.ore", lookUp));
         assertEquals(Component.translatable(StatColumn.NAME_AND_TYPE_KEY, Component.translatable("block.minecraft.diamond_ore"), Component.translatable("stat_type.minecraft.mined")),
                 SettingValueTexts.ofStat("minecraft.mined:minecraft.diamond_ore", lookUp));
+    }
+
+    /**
+     * Bug: a column button that says "None" or shows the key for a stat of the server, whose mod the client lacks
+     */
+    @Test
+    void t711_apiStatNamedWithItsFallbacks() {
+        StatColumn balance = new StatColumn("examplemod:balance", new StatText("stat.examplemod.balance", "Balance"), new StatText("stat_type.examplemod.money", "Money"), null,
+                ValueFormat.of(Form.NUMBER), "examplemod", "examplemod");
+        // The catalog of the last server: this one lacks the stat
+        Function<String, Optional<StatColumn>> serverWithIt = knowing(balance);
+        Function<String, Optional<StatColumn>> serverWithoutIt = knowing();
+
+        assertEquals(Component.translatable(StatColumn.NAME_AND_TYPE_KEY, Component.translatableWithFallback("stat.examplemod.balance", "Balance"),
+                Component.translatableWithFallback("stat_type.examplemod.money", "Money")), SettingValueTexts.ofStat("examplemod:balance", serverWithIt), "on a server with the stat");
+        assertEquals(Component.literal("examplemod:balance"), SettingValueTexts.ofStat("examplemod:balance", serverWithoutIt), "on a server without it");
+    }
+
+    /**
+     * Makes a lookup that knows some columns only.
+     *
+     * @param columns the columns it finds by their stat IDs
+     * @return the lookup; empty for any other ID
+     */
+    private static Function<String, Optional<StatColumn>> knowing(StatColumn... columns) {
+        return statId -> Stream.of(columns).filter(column -> column.statId().equals(statId)).findFirst();
     }
 }

@@ -187,7 +187,7 @@ public class TabViewFrameBenchmark {
          * @return the column with the format
          */
         private static StatColumn withFormat(StatColumn column, ValueFormat format) {
-            return new StatColumn(column.statId(), column.nameKey(), column.typeKey(), column.iconItemId(), format);
+            return new StatColumn(column.statId(), column.name(), column.type(), column.iconItemId(), format, column.modId(), column.objectModId());
         }
 
         /** Checks that the GUI is wide enough for all six columns and that the block's stat has its icon. */
@@ -303,7 +303,8 @@ public class TabViewFrameBenchmark {
         }
     }
 
-    // B-03: per-frame work that grows faster than the players (a sort or lookup per cell), more objects per player than before, columns looked up per frame, or an icon width computed per row
+    // B-03: per-frame work that grows faster than the players (a sort or lookup per cell), more objects per player than before, columns looked up per frame, an icon width computed per row, or a
+    // header's text looked up by a key made anew per frame
     @Benchmark
     public TabListFrame<FormattedCharSequence> b03_typicalFrame(Typical frame, Blackhole blackhole) {
         frame.canvas.blackhole = blackhole;

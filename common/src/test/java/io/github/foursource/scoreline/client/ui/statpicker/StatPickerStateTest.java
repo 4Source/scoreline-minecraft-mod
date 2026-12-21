@@ -25,6 +25,7 @@ import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.StatRow;
 import io.github.foursource.scoreline.client.ui.text.GameRegistries;
 import io.github.foursource.scoreline.client.ui.text.StatCatalog;
 import io.github.foursource.scoreline.client.ui.text.StatColumn;
+import io.github.foursource.scoreline.net.wire.StatText;
 import io.github.foursource.scoreline.net.wire.ValueFormat;
 import net.minecraft.locale.Language;
 
@@ -39,7 +40,8 @@ public class StatPickerStateTest {
     private static final StatColumn DIAMOND_ORE_MINED = blockStat("mined", "diamond_ore");
     private static final StatColumn DIAMOND_ORE_USED = blockStat("used", "diamond_ore");
     private static final StatColumn DEEPSLATE_DIAMOND_ORE_MINED = blockStat("mined", "deepslate_diamond_ore");
-    private static final StatColumn ZOMBIES_KILLED = new StatColumn("minecraft.killed:minecraft.zombie", "entity.minecraft.zombie", "scoreline.stat_type.killed", null, ValueFormat.of(Form.NUMBER));
+    private static final StatColumn ZOMBIES_KILLED = new StatColumn("minecraft.killed:minecraft.zombie", text("entity.minecraft.zombie"), text("scoreline.stat_type.killed"), null,
+            ValueFormat.of(Form.NUMBER), "minecraft", "minecraft");
 
     /** The English texts the tests read. "Time Played" has no underscore, so only play time's ID matches "play_time". */
     private static final Map<String, String> ENGLISH = Map.ofEntries(Map.entry("stat.minecraft.play_time", "Time Played"), Map.entry("stat.minecraft.jump", "Jumps"),
@@ -48,8 +50,8 @@ public class StatPickerStateTest {
             Map.entry("block.minecraft.magenta_stained_glass", "Magenta Stained Glass"), Map.entry("entity.minecraft.zombie", "Zombie"), Map.entry("stat_type.minecraft.mined", "Times Mined"),
             Map.entry("stat_type.minecraft.used", "Times Used"), Map.entry("stat_type.minecraft.crafted", "Times Crafted"), Map.entry("scoreline.stat_type.killed", "Killed"));
 
-    /** Translates a key to its English text; a key without one stays as it is, as Minecraft's language does. */
-    private static final Function<String, String> TRANSLATE = key -> ENGLISH.getOrDefault(key, key);
+    /** Translates a text to English; a key without a translation becomes the fallback, else stays as it is, as Minecraft's language does. */
+    private static final Function<StatText, String> TRANSLATE = text -> ENGLISH.getOrDefault(text.key(), text.fallback() != null ? text.fallback() : text.key());
 
     /** The six columns' values: columns 1, 2 and 4 show a stat, the others are empty. */
     private static final List<String> COLUMNS = List.of(PLAY_TIME.statId(), DEATHS.statId(), "", JUMP.statId(), "", "");
@@ -61,7 +63,7 @@ public class StatPickerStateTest {
      * @return the stat, without type and icon
      */
     private static StatColumn generalStat(String name) {
-        return new StatColumn("minecraft.custom:minecraft." + name, "stat.minecraft." + name, null, null, ValueFormat.of(Form.NUMBER));
+        return new StatColumn("minecraft.custom:minecraft." + name, text("stat.minecraft." + name), null, null, ValueFormat.of(Form.NUMBER), "minecraft", "minecraft");
     }
 
     /**
@@ -85,7 +87,28 @@ public class StatPickerStateTest {
      * @return the stat
      */
     private static StatColumn objectStat(String type, String object, String nameKey, String iconItemId) {
-        return new StatColumn("minecraft." + type + ":minecraft." + object, nameKey, "stat_type.minecraft." + type, iconItemId, ValueFormat.of(Form.NUMBER));
+        return new StatColumn("minecraft." + type + ":minecraft." + object, text(nameKey), text("stat_type.minecraft." + type), iconItemId, ValueFormat.of(Form.NUMBER), "minecraft", "minecraft");
+    }
+
+    /**
+     * Makes a text of Minecraft's, which has no fallback.
+     *
+     * @param key its translation key
+     * @return the text
+     */
+    private static StatText text(String key) {
+        return new StatText(key, null);
+    }
+
+    /**
+     * Makes a general stat whose name is a made-up key, which every language leaves as it is.
+     *
+     * @param statId the stat's ID
+     * @param name the key, which is also its text
+     * @return the stat
+     */
+    private static StatColumn namedStat(String statId, String name) {
+        return new StatColumn(statId, text(name), null, null, ValueFormat.of(Form.NUMBER), "z", "z");
     }
 
     /**
@@ -129,7 +152,7 @@ public class StatPickerStateTest {
      * @return the heading
      */
     private static HeadingRow diamondOre(Opening opening, List<Integer> columnNumbers) {
-        return new HeadingRow("minecraft.diamond_ore", "block.minecraft.diamond_ore", "minecraft:diamond_ore", opening, columnNumbers);
+        return new HeadingRow("minecraft.diamond_ore", text("block.minecraft.diamond_ore"), "minecraft:diamond_ore", opening, columnNumbers);
     }
 
     /**
@@ -151,7 +174,7 @@ public class StatPickerStateTest {
      * @return the first heading with that name
      */
     private static HeadingRow headingOf(List<PickerRow> rows, String nameKey) {
-        return rows.stream().filter(HeadingRow.class::isInstance).map(HeadingRow.class::cast).filter(heading -> heading.nameKey().equals(nameKey)).findFirst().orElseThrow();
+        return rows.stream().filter(HeadingRow.class::isInstance).map(HeadingRow.class::cast).filter(heading -> heading.name().key().equals(nameKey)).findFirst().orElseThrow();
     }
 
     /**
@@ -164,8 +187,8 @@ public class StatPickerStateTest {
         List<String> names = new ArrayList<>();
         for (PickerRow row : rows) {
             switch (row) {
-            case HeadingRow heading -> names.add(TRANSLATE.apply(heading.nameKey()));
-            case StatRow statRow when !statRow.isUnderHeading() -> names.add(TRANSLATE.apply(statRow.stat().nameKey()));
+            case HeadingRow heading -> names.add(TRANSLATE.apply(heading.name()));
+            case StatRow statRow when !statRow.isUnderHeading() -> names.add(TRANSLATE.apply(statRow.stat().name()));
             case StatRow _ -> {
             }
             }
@@ -184,7 +207,7 @@ public class StatPickerStateTest {
         StatPickerState full = new StatPickerState(catalog.generalStats(), catalog.objectStats(), catalog.mobStats(), COLUMNS, StatPickerState.NO_COLUMN, TRANSLATE);
 
         List<StatColumn> sortedGeneral = new ArrayList<>(catalog.generalStats());
-        sortedGeneral.sort(Comparator.comparing(stat -> TRANSLATE.apply(stat.nameKey()), String.CASE_INSENSITIVE_ORDER));
+        sortedGeneral.sort(Comparator.comparing(stat -> TRANSLATE.apply(stat.name()), String.CASE_INSENSITIVE_ORDER));
         List<PickerRow> general = full.rows(PickerTab.GENERAL);
         assertEquals(sortedGeneral.stream().map(stat -> unmarked(stat, false)).toList(), general);
         List<String> generalNames = objectNames(general);
@@ -308,7 +331,7 @@ public class StatPickerStateTest {
     void t574_togglesAHeadingUntilTheNextSearch() {
         StatColumn stoneUsed = blockStat("used", "stone");
         StatPickerState state = pickerOver(List.of(), List.of(STONE_MINED, DIAMOND_ORE_MINED, DIAMOND_ORE_USED, stoneUsed));
-        HeadingRow stone = new HeadingRow("minecraft.stone", "block.minecraft.stone", "minecraft:stone", Opening.CLOSED, List.of());
+        HeadingRow stone = new HeadingRow("minecraft.stone", text("block.minecraft.stone"), "minecraft:stone", Opening.CLOSED, List.of());
         List<PickerRow> closed = List.of(diamondOre(Opening.CLOSED), stone);
 
         state.toggle(diamondOre(Opening.CLOSED));
@@ -330,9 +353,9 @@ public class StatPickerStateTest {
     @Test
     void t575_dropsMatchesBelowSeventyPercentOfTheBest() {
         // For "ab": 24 + 16 less 10 skipped letters; 16 + 16 less 11, which is exactly 70 % of it; one letter less
-        StatColumn best = new StatColumn("z:1", "a" + "x".repeat(10) + "b", null, null, ValueFormat.of(Form.NUMBER));
-        StatColumn atTheLimit = new StatColumn("z:2", "xa" + "x".repeat(11) + "b", null, null, ValueFormat.of(Form.NUMBER));
-        StatColumn belowTheLimit = new StatColumn("z:3", "xa" + "x".repeat(12) + "b", null, null, ValueFormat.of(Form.NUMBER));
+        StatColumn best = namedStat("z:1", "a" + "x".repeat(10) + "b");
+        StatColumn atTheLimit = namedStat("z:2", "xa" + "x".repeat(11) + "b");
+        StatColumn belowTheLimit = namedStat("z:3", "xa" + "x".repeat(12) + "b");
         StatPickerState state = pickerOver(List.of(best), List.of(belowTheLimit, atTheLimit));
 
         state.search("ab");
@@ -367,7 +390,7 @@ public class StatPickerStateTest {
         StatColumn stoneUsed = blockStat("used", "stone");
         StatPickerState state = new StatPickerState(List.of(PLAY_TIME), List.of(STONE_MINED, DIAMOND_ORE_MINED, DIAMOND_ORE_USED, stoneUsed), List.of(), List.of(DIAMOND_ORE_USED.statId()), 0,
                 TRANSLATE);
-        HeadingRow stone = new HeadingRow("minecraft.stone", "block.minecraft.stone", "minecraft:stone", Opening.CLOSED, List.of());
+        HeadingRow stone = new HeadingRow("minecraft.stone", text("block.minecraft.stone"), "minecraft:stone", Opening.CLOSED, List.of());
 
         assertEquals(PickerTab.ITEMS, state.initialTab());
         assertEquals(List.of(diamondOre(Opening.ALL), unmarked(DIAMOND_ORE_MINED, true), new StatRow(DIAMOND_ORE_USED, true, 0, true), stone), state.rows(PickerTab.ITEMS));
@@ -404,7 +427,7 @@ public class StatPickerStateTest {
         StatColumn wheatUsed = objectStat("used", "wheat", "item.minecraft.wheat", "minecraft:wheat");
         StatPickerState state = pickerOver(List.of(), List.of(torchMined, wallTorchMined, cropsMined, torchUsed, wheatUsed));
 
-        HeadingRow torch = new HeadingRow("minecraft.torch", "block.minecraft.torch", "minecraft:torch", Opening.CLOSED, List.of());
+        HeadingRow torch = new HeadingRow("minecraft.torch", text("block.minecraft.torch"), "minecraft:torch", Opening.CLOSED, List.of());
         assertEquals(List.of(torch, unmarked(wallTorchMined, false), unmarked(cropsMined, false), unmarked(wheatUsed, false)), state.rows(PickerTab.ITEMS));
     }
 
@@ -429,11 +452,11 @@ public class StatPickerStateTest {
         Map<String, String> sprites = new TreeMap<>();
         for (StatColumn stat : catalog.objectStats()) {
             String sprite = unmarked(stat, true).typeSpriteId();
-            if (stat.typeKey().startsWith("stat_type.testmod.")) {
+            if (stat.type().key().startsWith("stat_type.testmod.")) {
                 assertNull(sprite, stat.statId() + " of another mod");
             }
             else {
-                sprites.put(stat.typeKey(), sprite);
+                sprites.put(stat.type().key(), sprite);
             }
             assertNull(unmarked(stat, false).typeSpriteId(), stat.statId() + " alone");
         }
@@ -455,10 +478,10 @@ public class StatPickerStateTest {
      */
     @Test
     void t585_aHeadingIsFoundAgainAfterAToggle() {
-        HeadingRow torch = new HeadingRow("minecraft.torch", "block.minecraft.torch", null, Opening.CLOSED, List.of());
+        HeadingRow torch = new HeadingRow("minecraft.torch", text("block.minecraft.torch"), null, Opening.CLOSED, List.of());
 
-        assertTrue(torch.isSameObject(new HeadingRow("minecraft.torch", "block.minecraft.torch", null, Opening.ALL, List.of(2))), "opened");
-        assertFalse(torch.isSameObject(new HeadingRow("minecraft.wall_torch", "block.minecraft.torch", null, Opening.CLOSED, List.of())), "another block with its name");
-        assertFalse(torch.isSameObject(new HeadingRow("minecraft.torch", "item.minecraft.torch", null, Opening.CLOSED, List.of())), "another name with its ID");
+        assertTrue(torch.isSameObject(new HeadingRow("minecraft.torch", text("block.minecraft.torch"), null, Opening.ALL, List.of(2))), "opened");
+        assertFalse(torch.isSameObject(new HeadingRow("minecraft.wall_torch", text("block.minecraft.torch"), null, Opening.CLOSED, List.of())), "another block with its name");
+        assertFalse(torch.isSameObject(new HeadingRow("minecraft.torch", text("item.minecraft.torch"), null, Opening.CLOSED, List.of())), "another name with its ID");
     }
 }

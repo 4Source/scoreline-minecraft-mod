@@ -61,6 +61,16 @@ public class StatCatalogTest {
     }
 
     /**
+     * Makes a text of Minecraft's, which has no fallback.
+     *
+     * @param key its translation key
+     * @return the text
+     */
+    private static StatText text(String key) {
+        return new StatText(key, null);
+    }
+
+    /**
      * Tells whether a stat counts a block.
      *
      * @param statId the stat's ID
@@ -77,7 +87,7 @@ public class StatCatalogTest {
     void t486_generalStatHasOnlyAName() {
         Optional<StatColumn> column = catalog.lookUp(JUMPS);
 
-        assertAll(() -> assertEquals(Optional.of(new StatColumn(JUMPS, "stat.minecraft.jump", null, null, ValueFormat.of(Form.NUMBER))), column, "column"),
+        assertAll(() -> assertEquals(Optional.of(new StatColumn(JUMPS, text("stat.minecraft.jump"), null, null, ValueFormat.of(Form.NUMBER), "minecraft", "minecraft")), column, "column"),
                 () -> assertSame(column.orElseThrow(), catalog.lookUp(JUMPS).orElseThrow(), "the second lookup from the cache"), () -> assertEquals(List.of(), warnings, "warnings"));
     }
 
@@ -87,11 +97,10 @@ public class StatCatalogTest {
     @Test
     void t487_blockAndItemStatsHaveNameTypeAndIcon() {
         assertAll(
-                () -> assertEquals(Optional.of(new StatColumn(DIAMOND_ORE_MINED, "block.minecraft.diamond_ore", "stat_type.minecraft.mined", "minecraft:diamond_ore", ValueFormat.of(Form.NUMBER))),
-                        catalog.lookUp(DIAMOND_ORE_MINED), "block"),
-                () -> assertEquals(
-                        Optional.of(new StatColumn(DIAMOND_PICKAXE_USED, "item.minecraft.diamond_pickaxe", "stat_type.minecraft.used", "minecraft:diamond_pickaxe", ValueFormat.of(Form.NUMBER))),
-                        catalog.lookUp(DIAMOND_PICKAXE_USED), "item"));
+                () -> assertEquals(Optional.of(new StatColumn(DIAMOND_ORE_MINED, text("block.minecraft.diamond_ore"), text("stat_type.minecraft.mined"), "minecraft:diamond_ore",
+                        ValueFormat.of(Form.NUMBER), "minecraft", "minecraft")), catalog.lookUp(DIAMOND_ORE_MINED), "block"),
+                () -> assertEquals(Optional.of(new StatColumn(DIAMOND_PICKAXE_USED, text("item.minecraft.diamond_pickaxe"), text("stat_type.minecraft.used"), "minecraft:diamond_pickaxe",
+                        ValueFormat.of(Form.NUMBER), "minecraft", "minecraft")), catalog.lookUp(DIAMOND_PICKAXE_USED), "item"));
     }
 
     /**
@@ -100,9 +109,12 @@ public class StatCatalogTest {
     @Test
     void t488_mobStatsHaveScorelinesTypeKeysAndNoIcon() {
         assertAll(
-                () -> assertEquals(Optional.of(new StatColumn(ZOMBIES_KILLED, "entity.minecraft.zombie", "scoreline.stat_type.killed", null, ValueFormat.of(Form.NUMBER))),
+                () -> assertEquals(
+                        Optional.of(new StatColumn(ZOMBIES_KILLED, text("entity.minecraft.zombie"), text("scoreline.stat_type.killed"), null, ValueFormat.of(Form.NUMBER), "minecraft", "minecraft")),
                         catalog.lookUp(ZOMBIES_KILLED), "killed"),
-                () -> assertEquals(Optional.of(new StatColumn(KILLED_BY_ZOMBIES, "entity.minecraft.zombie", "scoreline.stat_type.killed_by", null, ValueFormat.of(Form.NUMBER))),
+                () -> assertEquals(
+                        Optional.of(
+                                new StatColumn(KILLED_BY_ZOMBIES, text("entity.minecraft.zombie"), text("scoreline.stat_type.killed_by"), null, ValueFormat.of(Form.NUMBER), "minecraft", "minecraft")),
                         catalog.lookUp(KILLED_BY_ZOMBIES), "killed by"));
     }
 
@@ -111,7 +123,23 @@ public class StatCatalogTest {
      */
     @Test
     void t489_blockWithoutItemHasNoIcon() {
-        assertEquals(Optional.of(new StatColumn(FIRE_MINED, "block.minecraft.fire", "stat_type.minecraft.mined", null, ValueFormat.of(Form.NUMBER))), catalog.lookUp(FIRE_MINED));
+        assertEquals(Optional.of(new StatColumn(FIRE_MINED, text("block.minecraft.fire"), text("stat_type.minecraft.mined"), null, ValueFormat.of(Form.NUMBER), "minecraft", "minecraft")),
+                catalog.lookUp(FIRE_MINED));
+    }
+
+    /**
+     * Bug: the stat of a mod's type over a registry of its own, which had a column in v0.5, lost because {@code about} knows no such object
+     */
+    @Test
+    void t732_modsTypeOverItsOwnRegistryStillHasAColumn() {
+        String drunk = "testmod.drunk:minecraft.swiftness";
+
+        assertAll(
+                () -> assertEquals(Optional.of(new StatColumn(drunk, text("minecraft.swiftness"), text("stat_type.testmod.drunk"), null, ValueFormat.of(Form.NUMBER), "testmod", "minecraft")),
+                        catalog.lookUp(drunk), "column"),
+                () -> assertTrue(catalog.generalStats().stream().noneMatch(stat -> stat.statId().startsWith("testmod.drunk:")), "not in the general stats"),
+                () -> assertTrue(catalog.objectStats().stream().noneMatch(stat -> stat.statId().startsWith("testmod.drunk:")), "not in the object stats"),
+                () -> assertTrue(catalog.mobStats().stream().noneMatch(stat -> stat.statId().startsWith("testmod.drunk:")), "not in the mob stats"));
     }
 
     /**

@@ -17,6 +17,7 @@ import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.HeadingRow;
 import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.Opening;
 import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.StatRow;
 import io.github.foursource.scoreline.client.ui.text.StatColumn;
+import io.github.foursource.scoreline.net.wire.StatText;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSelectionList;
@@ -319,14 +320,14 @@ public final class StatPickerScreen extends Screen {
             this.row = row;
             switch (row) {
             case HeadingRow heading -> {
-                text = Component.translatable(heading.nameKey());
+                text = heading.name().component();
                 icon = iconOf(heading.iconItemId());
                 typeSprite = null;
                 columns = heading.columnNumbers().stream().map(String::valueOf).collect(Collectors.joining(", "));
             }
             case StatRow statRow -> {
                 StatColumn stat = statRow.stat();
-                text = statRow.isUnderHeading() ? Component.translatable(stat.typeKey()) : nameAndType(stat);
+                text = statRow.isUnderHeading() ? stat.type().component() : nameAndType(stat);
                 icon = statRow.isUnderHeading() ? null : iconOf(stat.iconItemId());
                 String typeSpriteId = statRow.typeSpriteId();
                 typeSprite = typeSpriteId == null ? null : Identifier.parse(typeSpriteId);
@@ -342,8 +343,7 @@ public final class StatPickerScreen extends Screen {
          * @return its name, with its type where it has one
          */
         private static Component nameAndType(StatColumn stat) {
-            return stat.header(ColumnHeaderStyle.NAME_AND_TYPE, Component::translatable,
-                    (name, type) -> Component.translatable(StatColumn.NAME_AND_TYPE_KEY, Component.translatable(name), Component.translatable(type)));
+            return stat.header(ColumnHeaderStyle.NAME_AND_TYPE, StatText::component, (name, type) -> Component.translatable(StatColumn.NAME_AND_TYPE_KEY, name.component(), type.component()));
         }
 
         /**

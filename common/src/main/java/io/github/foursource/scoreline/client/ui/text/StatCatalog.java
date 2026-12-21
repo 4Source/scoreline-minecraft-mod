@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 import io.github.foursource.scoreline.api.StatFormat.Form;
+import io.github.foursource.scoreline.net.wire.StatText;
 import io.github.foursource.scoreline.net.wire.ValueFormat;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -210,29 +211,19 @@ public class StatCatalog {
         if (type == Stats.CUSTOM) {
             // A general stat counts no object: its value is its own identifier
             Identifier id = (Identifier) value;
-            return new StatColumn(stat.getName(), "stat." + id.toLanguageKey(), null, null, format);
+            String modId = id.getNamespace();
+            return new StatColumn(stat.getName(), new StatText("stat." + id.toLanguageKey(), null), null, null, format, modId, modId);
         }
 
-        String nameKey;
-        Item icon = Items.AIR; // air stands for "no icon"
-        if (value instanceof Block block) {
-            nameKey = block.getDescriptionId();
-            icon = block.asItem(); // air for a block without an item, such as fire
-        }
-        else if (value instanceof Item item) {
-            nameKey = item.getDescriptionId();
-            icon = item;
-        }
-        else if (value instanceof EntityType<?> entityType) {
-            nameKey = entityType.getDescriptionId();
+        String modId = BuiltInRegistries.STAT_TYPE.getKey(type).getNamespace();
+        if (!(value instanceof Block || value instanceof Item || value instanceof EntityType<?>)) {
+            // A mod's stat type over its own registry, such as potions: about knows only items, blocks and mobs
+            Identifier objectId = type.getRegistry().getKey(value);
+            return new StatColumn(stat.getName(), new StatText(objectId.toLanguageKey(), null), new StatText(typeKeyOf(type), null), null, format, modId, objectId.getNamespace());
         }
         else {
-            // A mod's stat type over its own registry
-            nameKey = type.getRegistry().getKey(value).toLanguageKey();
+            return StatColumn.about(stat.getName(), value, new StatText(typeKeyOf(type), null), null, format, modId);
         }
-
-        String iconItemId = icon == Items.AIR ? null : BuiltInRegistries.ITEM.getKey(icon).toString();
-        return new StatColumn(stat.getName(), nameKey, typeKeyOf(type), iconItemId, format);
     }
 
     /**

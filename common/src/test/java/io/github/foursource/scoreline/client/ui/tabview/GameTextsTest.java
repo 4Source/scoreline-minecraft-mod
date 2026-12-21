@@ -7,12 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 
 import org.junit.jupiter.api.Test;
 
+import io.github.foursource.scoreline.net.wire.StatText;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 public class GameTextsTest {
-    /** Minecraft's own keys, as the language of a test run knows only Minecraft's texts: "Number of Deaths", "%shp" and "%s: %s". */
-    private static final String DEATHS_KEY = "stat.minecraft.deaths";
+    /** Minecraft's own keys, without fallbacks, as the language of a test run knows only Minecraft's texts: "Number of Deaths", "Jumps", "%shp" and "%s: %s". */
+    private static final StatText DEATHS = new StatText("stat.minecraft.deaths", null);
+    private static final StatText JUMPS = new StatText("stat.minecraft.jump", null);
     private static final String HEALTH_KEY = "multiplayer.player.list.hp";
     private static final String PAIR_KEY = "options.generic_value";
 
@@ -50,24 +52,54 @@ public class GameTextsTest {
      */
     @Test
     void t597_headersAreKeptUntilForgotten() {
-        MeasuredText<FormattedCharSequence> deaths = texts.translatable(DEATHS_KEY);
-        MeasuredText<FormattedCharSequence> pair = texts.translatableOfKeys(PAIR_KEY, DEATHS_KEY, "stat.minecraft.jump");
+        MeasuredText<FormattedCharSequence> deaths = texts.translatable(DEATHS);
+        MeasuredText<FormattedCharSequence> pair = texts.translatableOfTexts(PAIR_KEY, DEATHS, JUMPS);
         assertText("Number of Deaths", deaths);
         assertText("Number of Deaths: Jumps", pair);
-        assertText("5hp", texts.translatable(HEALTH_KEY, 5));
+        MeasuredText<FormattedCharSequence> fiveHp = texts.translatable(HEALTH_KEY, 5);
+        assertText("5hp", fiveHp);
         assertText("6hp", texts.translatable(HEALTH_KEY, 6));
-        // Each key counts
-        assertText("Jumps", texts.translatable("stat.minecraft.jump"));
-        assertText("Jumps: Jumps", texts.translatableOfKeys(PAIR_KEY, "stat.minecraft.jump", "stat.minecraft.jump"));
-        assertText("Number of Deaths: Number of Deaths", texts.translatableOfKeys(PAIR_KEY, DEATHS_KEY, DEATHS_KEY));
+        assertNotSame(fiveHp, texts.translatable(HEALTH_KEY, 5), "the health is not kept");
+        // Each text counts
+        assertText("Jumps", texts.translatable(JUMPS));
+        assertText("Jumps: Jumps", texts.translatableOfTexts(PAIR_KEY, JUMPS, JUMPS));
+        assertText("Number of Deaths: Number of Deaths", texts.translatableOfTexts(PAIR_KEY, DEATHS, DEATHS));
 
         charWidth = 3;
-        assertSame(deaths, texts.translatable(DEATHS_KEY), "kept");
-        assertSame(pair, texts.translatableOfKeys(PAIR_KEY, DEATHS_KEY, "stat.minecraft.jump"), "kept");
+        assertSame(deaths, texts.translatable(DEATHS), "kept");
+        assertSame(pair, texts.translatableOfTexts(PAIR_KEY, DEATHS, JUMPS), "kept");
 
         texts.forget();
-        assertNotSame(deaths, texts.translatable(DEATHS_KEY), "forgotten");
-        assertText("Number of Deaths", texts.translatable(DEATHS_KEY));
-        assertText("Number of Deaths: Jumps", texts.translatableOfKeys(PAIR_KEY, DEATHS_KEY, "stat.minecraft.jump"));
+        assertNotSame(deaths, texts.translatable(DEATHS), "forgotten");
+        assertText("Number of Deaths", texts.translatable(DEATHS));
+        assertText("Number of Deaths: Jumps", texts.translatableOfTexts(PAIR_KEY, DEATHS, JUMPS));
+    }
+
+    /**
+     * Bug: one server's text shown on the next, because the texts are kept by their key alone; a header made in every frame
+     */
+    @Test
+    void t712_oneKeyWithTwoFallbacksGivesTwoTexts() {
+        // A key the test's language has no translation for, as a client without the mod
+        StatText english = new StatText("stat.examplemod.balance", "Balance");
+        StatText german = new StatText("stat.examplemod.balance", "Kontostand");
+        StatText type = new StatText("stat_type.examplemod.money", "Money");
+
+        MeasuredText<FormattedCharSequence> englishAlone = texts.translatable(english);
+        MeasuredText<FormattedCharSequence> germanAlone = texts.translatable(german);
+        MeasuredText<FormattedCharSequence> englishJoined = texts.translatableOfTexts(PAIR_KEY, english, type);
+        MeasuredText<FormattedCharSequence> germanJoined = texts.translatableOfTexts(PAIR_KEY, german, type);
+        // The type's fallback counts as well as the name's
+        MeasuredText<FormattedCharSequence> otherType = texts.translatableOfTexts(PAIR_KEY, english, new StatText(type.key(), "Geld"));
+
+        assertAll(() -> assertText("Balance", englishAlone), () -> assertText("Kontostand", germanAlone), () -> assertText("Balance: Money", englishJoined),
+                () -> assertText("Kontostand: Money", germanJoined), () -> assertText("Balance: Geld", otherType),
+                // Equal texts, not the same objects, as each hello brings new ones
+                () -> assertSame(englishAlone, texts.translatable(new StatText(english.key(), english.fallback())), "alone, again"),
+                () -> assertSame(germanJoined, texts.translatableOfTexts(PAIR_KEY, new StatText(german.key(), german.fallback()), new StatText(type.key(), type.fallback())), "joined, again"));
+
+        texts.forget();
+        assertAll(() -> assertNotSame(englishAlone, texts.translatable(english), "alone, forgotten"),
+                () -> assertNotSame(germanJoined, texts.translatableOfTexts(PAIR_KEY, german, type), "joined, forgotten"));
     }
 }

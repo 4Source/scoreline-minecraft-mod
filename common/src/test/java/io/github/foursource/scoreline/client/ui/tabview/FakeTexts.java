@@ -6,10 +6,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import io.github.foursource.scoreline.net.wire.StatText;
+
 /**
  * Texts as plain strings, 1 px per character unless a test sets a text's width.
  * <p>
- * A translation key the test registered is formatted with its arguments; any other key comes back bare, so a text made from the wrong key shows in what is drawn or decided.
+ * A translation key the test registered is formatted with its arguments. A stat's text without a registered key comes back as its fallback, as the game shows it; any other key comes back bare, so a
+ * text made from the wrong key, or without its fallback, shows in what is drawn or decided.
  */
 public final class FakeTexts implements TabListTexts<String> {
     /** The format of each registered key, as {@link String#format} takes it. */
@@ -67,18 +70,27 @@ public final class FakeTexts implements TabListTexts<String> {
     }
 
     @Override
-    public MeasuredText<String> translatableOfKeys(String key, String nameKey, String typeKey) {
-        return translatable(key, translate(nameKey), translate(typeKey));
+    public MeasuredText<String> translatable(StatText text) {
+        return measure(translate(text));
+    }
+
+    @Override
+    public MeasuredText<String> translatableOfTexts(String key, StatText name, StatText type) {
+        return translatable(key, translate(name), translate(type));
     }
 
     /**
-     * The text a key becomes on its own: its registered format, or the bare key.
+     * The text a stat's text becomes on its own: the registered format of its key, else its fallback, else the bare key.
      *
-     * @param key the translation key
+     * @param text the key with its fallback
      * @return the translated text, unmeasured
      */
-    private String translate(String key) {
-        return formats.getOrDefault(key, key);
+    private String translate(StatText text) {
+        String format = formats.get(text.key());
+        if (format != null) {
+            return format;
+        }
+        return text.fallback() != null ? text.fallback() : text.key();
     }
 
     /** The text with its width: the one the test set, or its length. */
