@@ -11,15 +11,31 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.github.foursource.scoreline.RegistryTags;
+import io.github.foursource.scoreline.api.StatAbout;
 import io.github.foursource.scoreline.api.StatFormat.Form;
+import io.github.foursource.scoreline.api.StatKind;
 import io.github.foursource.scoreline.client.ClientSettings;
+import io.github.foursource.scoreline.net.Protocol;
+import io.github.foursource.scoreline.net.payload.HelloPayload;
+import io.github.foursource.scoreline.net.wire.StatDescription;
+import io.github.foursource.scoreline.net.wire.StatTarget;
 import io.github.foursource.scoreline.net.wire.StatText;
 import io.github.foursource.scoreline.net.wire.ValueFormat;
+import io.github.foursource.scoreline.server.ServerSettings;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.stats.StatFormatter;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 
 public class StatCatalogTest {
     private static final String JUMPS = "minecraft.custom:minecraft.jump";
@@ -38,10 +54,33 @@ public class StatCatalogTest {
     /** Vanilla finds the jumps under this short form too, but the server accepts only the stat's own name. */
     private static final String JUMPS_ALIAS = "custom:minecraft.jump";
 
+    /** A general stat of the server's mod, with a type, an icon and a unit. */
+    private static final String BALANCE = "examplemod:balance";
+    /** The balance's name, with the text a client without the mod shows. */
+    private static final StatText BALANCE_NAME = new StatText("stat.examplemod.balance", "Balance");
+    /** The balance's type, with the text a client without the mod shows. */
+    private static final StatText MONEY = new StatText("stat_type.examplemod.money", "Money");
+    /** The balance's format: a whole number with a unit, "12 coins". */
+    private static final ValueFormat COINS = new ValueFormat(Form.NUMBER, 0, new StatText("examplemod.unit.coins", "%s coins"));
+    /** A general stat of the server's mod without a type. */
+    private static final String QUESTS = "examplemod:quests_completed";
+    /** A stat ID in the API's form that no server has. */
+    private static final String GONE = "examplemod:gone";
+    /** The type of the mod's stats about objects. */
+    private static final StatText MINED_WITH = new StatText("stat_type.examplemod.mined_with", "Mined With");
+
     /** Every warning the catalog gave, in order. */
     private final List<String> warnings = new ArrayList<>();
-    /** A catalog that keeps its warnings in {@link #warnings}. */
-    private final StatCatalog catalog = new StatCatalog(warnings::add);
+    /** How often the catalog said that the server's stats changed. */
+    private int statsChanges;
+    /** What a test does when the catalog says so, besides counting it. */
+    private Runnable onStatsChanged = () -> {
+    };
+    /** A catalog that keeps its warnings in {@link #warnings} and counts its changes in {@link #statsChanges}. */
+    private final StatCatalog catalog = new StatCatalog(warnings::add, () -> {
+        statsChanges++;
+        onStatsChanged.run();
+    });
 
     /** Fills vanilla's registries, which the stats and their objects live in; takes several seconds, once per JVM. */
     @BeforeAll
@@ -61,6 +100,39 @@ public class StatCatalogTest {
     }
 
     /**
+     * Makes a hello of the current version with some stats of other mods.
+     *
+     * @param descriptions the stats, in the server's order
+     * @return the hello
+     */
+    private static HelloPayload hello(StatDescription... descriptions) {
+        return new HelloPayload(Protocol.VERSION, ServerSettings.REFRESH_INTERVAL.defaultValue(), List.of(), List.of(descriptions));
+    }
+
+    /**
+     * Makes the description of a general stat with a name alone.
+     *
+     * @param id the stat's ID
+     * @return the description, counted as a whole number, without type and icon
+     */
+    private static StatDescription general(String id) {
+        return new StatDescription(Identifier.parse(id), StatKind.COUNTER, new StatText("stat." + id.replace(':', '.'), id), null, ValueFormat.of(Form.NUMBER), null, null);
+    }
+
+    /**
+     * Makes the description of a stat about items, blocks or mobs, with the type {@link #MINED_WITH}.
+     *
+     * @param id the description's ID, before the dot of its stats' IDs
+     * @param about what it is about
+     * @param iconItemId the ID of its icon's item, or null for none
+     * @return the description, counted as a whole number
+     */
+    private static StatDescription about(String id, StatAbout<?> about, @Nullable String iconItemId) {
+        return new StatDescription(Identifier.parse(id), StatKind.COUNTER, null, MINED_WITH, ValueFormat.of(Form.NUMBER), StatTarget.of(about),
+                iconItemId == null ? null : Identifier.parse(iconItemId));
+    }
+
+    /**
      * Makes a text of Minecraft's, which has no fallback.
      *
      * @param key its translation key
@@ -68,6 +140,41 @@ public class StatCatalogTest {
      */
     private static StatText text(String key) {
         return new StatText(key, null);
+    }
+
+    /**
+     * Lists the stat IDs of some columns.
+     *
+     * @param stats the columns
+     * @return their IDs, in order
+     */
+    private static List<String> statIds(List<StatColumn> stats) {
+        return stats.stream().map(StatColumn::statId).toList();
+    }
+
+    /**
+     * Counts how often a stat is listed.
+     *
+     * @param stats the list
+     * @param statId the stat's ID
+     * @return the number of its columns in the list
+     */
+    private static long count(List<StatColumn> stats, String statId) {
+        return stats.stream().filter(stat -> stat.statId().equals(statId)).count();
+    }
+
+    /**
+     * Checks that each column of the game's part of a list is the same object as before.
+     *
+     * @param before the list before the server's stats changed
+     * @param after the list after
+     * @param message which list
+     */
+    private static void assertGamePartKept(List<StatColumn> before, List<StatColumn> after, String message) {
+        assertTrue(after.size() >= before.size(), message + ": the game's part is there");
+        for (int i = 0; i < before.size(); i++) {
+            assertSame(before.get(i), after.get(i), message + ": column " + i);
+        }
     }
 
     /**
@@ -177,6 +284,8 @@ public class StatCatalogTest {
      */
     @Test
     void t491_unknownStatWarnsOnce() {
+        // Without the stats of a server, an unknown ID may be one of the next server's
+        catalog.onHello(hello());
         Optional<StatColumn> first = catalog.lookUp(UNKNOWN);
         Optional<StatColumn> second = catalog.lookUp(UNKNOWN);
         // The other ways an ID names no column: a criterion that is not a stat, and a short form of a stat's name
@@ -234,5 +343,232 @@ public class StatCatalogTest {
                 () -> assertEquals(List.of("minecraft.killed:minecraft.armor_stand", "minecraft.killed_by:minecraft.armor_stand", "testmod.tamed:minecraft.armor_stand"),
                         statIdsOf(stats, "armor_stand"), "armor stand"),
                 () -> assertEquals(List.of(), statIdsOf(stats, "arrow"), "arrow"), () -> assertEquals(List.of(), statIdsOf(stats, "item_frame"), "item frame"));
+    }
+
+    /**
+     * Bug: the last server's stats shown on the next; a mod's stat without its fallback, icon, unit or mod
+     */
+    @Test
+    void t698_generalApiStatFromTheHello() {
+        StatDescription balance = new StatDescription(Identifier.parse(BALANCE), StatKind.GAUGE, BALANCE_NAME, MONEY, COINS, null, Identifier.parse("minecraft:gold_ingot"));
+        Optional<StatColumn> beforeHello = catalog.lookUp(BALANCE);
+        catalog.onHello(hello(balance));
+        Optional<StatColumn> afterHello = catalog.lookUp(BALANCE);
+        catalog.onServerLeft();
+        Optional<StatColumn> afterLeaving = catalog.lookUp(BALANCE);
+        catalog.onHello(hello(general(QUESTS)));
+        Optional<StatColumn> onAnotherServer = catalog.lookUp(BALANCE);
+
+        assertAll(() -> assertEquals(Optional.empty(), beforeHello, "before the hello"),
+                () -> assertEquals(Optional.of(new StatColumn(BALANCE, BALANCE_NAME, MONEY, "minecraft:gold_ingot", COINS, "examplemod", "examplemod")), afterHello, "after the hello"),
+                () -> assertEquals(Optional.empty(), afterLeaving, "after leaving"), () -> assertEquals(Optional.empty(), onAnotherServer, "after a hello without it"));
+    }
+
+    /**
+     * Bug: an API stat that stands apart from the same item's other stats, so the picker shows it under another name; an icon of air; a mob's icon lost; an item drawn with another's icon
+     */
+    @Test
+    void t699_apiStatAboutAnObjectNamedAfterIt() {
+        try (RegistryTags<?> items = RegistryTags.of(BuiltInRegistries.ITEM).fill(ItemTags.PICKAXES, Items.DIAMOND_PICKAXE, Items.WOODEN_PICKAXE)) {
+            catalog.onHello(hello(about("examplemod:mined_with", StatAbout.items(ItemTags.PICKAXES), null), about("examplemod:smelted", StatAbout.block(Blocks.FIRE), null),
+                    about("examplemod:tamed", StatAbout.mob(EntityTypes.ZOMBIE), "minecraft:bone"), about("examplemod:fed", StatAbout.mob(EntityTypes.COW), null),
+                    about("examplemod:polished", StatAbout.item(Items.DIAMOND), "minecraft:emerald")));
+            String pickaxe = "examplemod.mined_with:minecraft.diamond_pickaxe";
+            Optional<StatColumn> minecraftsPickaxe = catalog.lookUp(DIAMOND_PICKAXE_USED);
+
+            assertAll(
+                    () -> assertEquals(
+                            Optional.of(
+                                    new StatColumn(pickaxe, text("item.minecraft.diamond_pickaxe"), MINED_WITH, "minecraft:diamond_pickaxe", ValueFormat.of(Form.NUMBER), "examplemod", "minecraft")),
+                            catalog.lookUp(pickaxe), "a pickaxe in the tag"),
+                    () -> assertEquals(minecraftsPickaxe.orElseThrow().name(), catalog.lookUp(pickaxe).orElseThrow().name(), "the same name as Minecraft's stat of the item"),
+                    () -> assertEquals(Optional.empty(), catalog.lookUp("examplemod.mined_with:minecraft.diamond_sword"), "a sword, not in the tag"),
+                    () -> assertEquals(
+                            Optional.of(new StatColumn("examplemod.smelted:minecraft.fire", text("block.minecraft.fire"), MINED_WITH, null, ValueFormat.of(Form.NUMBER), "examplemod", "minecraft")),
+                            catalog.lookUp("examplemod.smelted:minecraft.fire"), "fire, a block without an item"),
+                    () -> assertEquals(Optional.of(
+                            new StatColumn("examplemod.tamed:minecraft.zombie", text("entity.minecraft.zombie"), MINED_WITH, "minecraft:bone", ValueFormat.of(Form.NUMBER), "examplemod", "minecraft")),
+                            catalog.lookUp("examplemod.tamed:minecraft.zombie"), "a mob with an icon"),
+                    () -> assertEquals(
+                            Optional.of(new StatColumn("examplemod.fed:minecraft.cow", text("entity.minecraft.cow"), MINED_WITH, null, ValueFormat.of(Form.NUMBER), "examplemod", "minecraft")),
+                            catalog.lookUp("examplemod.fed:minecraft.cow"), "a mob without an icon"),
+                    () -> assertEquals("minecraft:diamond", catalog.lookUp("examplemod.polished:minecraft.diamond").orElseThrow().iconItemId(), "an item with another item as icon"));
+        }
+    }
+
+    /**
+     * Bug: the game's 8,000 columns built again for each server; the stats of the last server in the picker; the server's stats out of its order
+     */
+    @Test
+    void t700_listsHoldTheGamesStatsThenTheServers() {
+        try (RegistryTags<?> items = RegistryTags.of(BuiltInRegistries.ITEM).fill(ItemTags.PICKAXES, Items.DIAMOND_PICKAXE, Items.WOODEN_PICKAXE)) {
+            List<StatColumn> generalBefore = catalog.generalStats();
+            List<StatColumn> objectBefore = catalog.objectStats();
+            List<StatColumn> mobBefore = catalog.mobStats();
+
+            catalog.onHello(hello(general(QUESTS), about("examplemod:polished", StatAbout.item(Items.DIAMOND), null), about("examplemod:tamed", StatAbout.mob(EntityTypes.ZOMBIE), null),
+                    general(BALANCE), about("examplemod:mined_with", StatAbout.items(ItemTags.PICKAXES), null), about("examplemod:fed", StatAbout.mob(EntityTypes.COW), null)));
+            List<StatColumn> general = catalog.generalStats();
+            List<StatColumn> object = catalog.objectStats();
+            List<StatColumn> mob = catalog.mobStats();
+            catalog.onServerLeft();
+
+            assertAll(() -> assertGamePartKept(generalBefore, general, "general"), () -> assertGamePartKept(objectBefore, object, "object"), () -> assertGamePartKept(mobBefore, mob, "mob"),
+                    () -> assertEquals(List.of(QUESTS, BALANCE), statIds(general.subList(generalBefore.size(), general.size())), "general: the server's part"),
+                    // Each description's objects in registry order: the wooden pickaxe before the diamond one
+                    () -> assertEquals(List.of("examplemod.polished:minecraft.diamond", "examplemod.mined_with:minecraft.wooden_pickaxe", "examplemod.mined_with:minecraft.diamond_pickaxe"),
+                            statIds(object.subList(objectBefore.size(), object.size())), "object: the server's part"),
+                    () -> assertEquals(List.of("examplemod.tamed:minecraft.zombie", "examplemod.fed:minecraft.cow"), statIds(mob.subList(mobBefore.size(), mob.size())), "mob: the server's part"),
+                    () -> assertEquals(generalBefore, catalog.generalStats(), "general after leaving"), () -> assertGamePartKept(generalBefore, catalog.generalStats(), "general after leaving"),
+                    () -> assertEquals(objectBefore, catalog.objectStats(), "object after leaving"), () -> assertGamePartKept(objectBefore, catalog.objectStats(), "object after leaving"),
+                    () -> assertEquals(mobBefore, catalog.mobStats(), "mob after leaving"), () -> assertGamePartKept(mobBefore, catalog.mobStats(), "mob after leaving"));
+        }
+    }
+
+    /**
+     * Bug: a column that stays missing after {@code /reload}; a view told before the catalog has the new stats, which then keeps the old columns; a view told although nothing changed
+     */
+    @Test
+    void t701_saysOnceWhenTheServersStatsChanged() {
+        List<Optional<StatColumn>> answers = new ArrayList<>();
+        // What a view sees when it looks the stat up again while it is told
+        onStatsChanged = () -> answers.add(catalog.lookUp(QUESTS));
+
+        catalog.lookUp(QUESTS);
+        catalog.generalStats();
+        catalog.objectStats();
+        catalog.mobStats();
+        int beforeHello = statsChanges;
+        catalog.onHello(hello(general(QUESTS)));
+        int afterHello = statsChanges;
+        catalog.lookUp(QUESTS);
+        catalog.generalStats();
+        catalog.objectStats();
+        catalog.mobStats();
+        int afterLookUps = statsChanges;
+        catalog.onTagsUpdated();
+        int afterTags = statsChanges;
+        catalog.onServerLeft();
+        int afterLeaving = statsChanges;
+
+        assertAll(() -> assertEquals(0, beforeHello, "lookUp and the lists before a hello"), () -> assertEquals(1, afterHello, "onHello"),
+                () -> assertEquals(1, afterLookUps, "lookUp and the lists after a hello"), () -> assertEquals(2, afterTags, "onTagsUpdated"), () -> assertEquals(3, afterLeaving, "onServerLeft"),
+                () -> assertEquals(List.of(true, true, false), answers.stream().map(Optional::isPresent).toList(), "the new answer while told"));
+    }
+
+    /**
+     * Bug: a column that stays missing after {@code /reload} added an item to a tag; the picker without it
+     */
+    @Test
+    void t701_tagsUpdatedFindTheNewMembers() {
+        String sword = "examplemod.mined_with:minecraft.diamond_sword";
+        try (RegistryTags<Item> items = RegistryTags.of(BuiltInRegistries.ITEM).fill(ItemTags.PICKAXES, Items.DIAMOND_PICKAXE)) {
+            catalog.onHello(hello(about("examplemod:mined_with", StatAbout.items(ItemTags.PICKAXES), null)));
+            Optional<StatColumn> before = catalog.lookUp(sword);
+            long listedBefore = count(catalog.objectStats(), sword);
+
+            items.fill(ItemTags.PICKAXES, Items.DIAMOND_PICKAXE, Items.DIAMOND_SWORD);
+            catalog.onTagsUpdated();
+
+            assertAll(() -> assertEquals(Optional.empty(), before, "before the reload"), () -> assertEquals(0, listedBefore, "listed before the reload"),
+                    () -> assertTrue(catalog.lookUp(sword).isPresent(), "found after the reload"), () -> assertEquals(1, count(catalog.objectStats(), sword), "listed after the reload"));
+        }
+    }
+
+    /**
+     * Bug: a warning per hello or per server; an ID remembered as unknown forever
+     */
+    @Test
+    void t702_unknownApiStatWarnedOnceUntilAServerHasIt() {
+        catalog.onHello(hello(general(QUESTS)));
+        catalog.lookUp(GONE);
+        catalog.lookUp(GONE);
+        catalog.onHello(hello(general(QUESTS)));
+        Optional<StatColumn> afterSecondHello = catalog.lookUp(GONE);
+        // Another server, which lacks it too
+        catalog.onServerLeft();
+        catalog.onHello(hello());
+        catalog.lookUp(GONE);
+        catalog.onHello(hello(general(GONE)));
+        Optional<StatColumn> onAServerWithIt = catalog.lookUp(GONE);
+
+        assertAll(() -> assertEquals(Optional.empty(), afterSecondHello, "after the second hello"), () -> assertEquals(1, warnings.size(), "one warning in all: " + warnings),
+                () -> assertTrue(warnings.getFirst().contains(GONE), "the warning names the ID: " + warnings.getFirst()),
+                () -> assertEquals(GONE, onAServerWithIt.orElseThrow().statId(), "found on a server that has it"));
+    }
+
+    /**
+     * Bug: a warning in the title screen about a stat that the next server has; an ID looked up before a hello never warned about; the stats of a server left coming back with the tags of the next
+     * join
+     */
+    @Test
+    void t729_noWarningWithoutTheStatsOfAServer() {
+        Optional<StatColumn> beforeHello = catalog.lookUp(GONE);
+        Optional<StatColumn> minecraftsBeforeHello = catalog.lookUp(UNKNOWN);
+        catalog.onHello(hello());
+        catalog.onServerLeft();
+        Optional<StatColumn> afterLeaving = catalog.lookUp(GONE);
+        catalog.lookUp(UNKNOWN);
+        List<String> warningsWithoutServer = List.copyOf(warnings);
+        catalog.onHello(hello());
+        catalog.lookUp(GONE);
+        catalog.lookUp(GONE);
+        // At a join, the tags arrive before the hello: the server left must not come back with them
+        catalog.onHello(hello(general(QUESTS)));
+        catalog.onServerLeft();
+        catalog.onTagsUpdated();
+        Optional<StatColumn> leftServersAfterTags = catalog.lookUp(QUESTS);
+
+        assertAll(() -> assertEquals(Optional.empty(), beforeHello, "before any hello"), () -> assertEquals(Optional.empty(), minecraftsBeforeHello, "Minecraft's form, before any hello"),
+                () -> assertEquals(Optional.empty(), afterLeaving, "after leaving"), () -> assertEquals(List.of(), warningsWithoutServer, "no warning without a server's stats"),
+                () -> assertEquals(Optional.empty(), leftServersAfterTags, "the left server's stat, after leaving and new tags"),
+                () -> assertEquals(1, warnings.size(), "one warning after a hello without it: " + warnings), () -> assertTrue(warnings.getFirst().contains(GONE), warnings.getFirst()));
+    }
+
+    /**
+     * Bug: a modified server that renames Minecraft's stats; a picker row twice
+     */
+    @Test
+    void t731_minecraftsStatWinsOverTheServers() {
+        Optional<StatColumn> jumps = catalog.lookUp(JUMPS);
+        Optional<StatColumn> diamondOre = catalog.lookUp(DIAMOND_ORE_MINED);
+        catalog.onHello(hello(general("minecraft.custom:minecraft.jump"), about("minecraft:mined", StatAbout.block(Blocks.DIAMOND_ORE), null)));
+
+        assertAll(() -> assertEquals(jumps, catalog.lookUp(JUMPS), "general"), () -> assertEquals(diamondOre, catalog.lookUp(DIAMOND_ORE_MINED), "about a block"),
+                () -> assertEquals(1, count(catalog.generalStats(), JUMPS), "general listed once"), () -> assertEquals(1, count(catalog.objectStats(), DIAMOND_ORE_MINED), "block listed once"),
+                () -> assertEquals(List.of(), warnings, "warnings"));
+    }
+
+    /**
+     * Bug: the statistics of mods that do not know Scoreline missing in the picker, listed twice, or filed under Minecraft
+     */
+    @Test
+    void t726_modsWithoutScorelineListedWithTheirIds() {
+        List<List<StatColumn>> lists = List.of(catalog.generalStats(), catalog.objectStats(), catalog.mobStats());
+
+        assertAll(() -> assertListedOnceIn(0, lists, "minecraft.custom:testmod.gems_polished", "testmod", "testmod"),
+                () -> assertListedOnceIn(1, lists, "minecraft.mined:testmod.gem_ore", "minecraft", "testmod"),
+                () -> assertListedOnceIn(1, lists, "testmod.placed:minecraft.diamond_ore", "testmod", "minecraft"),
+                () -> assertListedOnceIn(1, lists, "testmod.placed:testmod.gem_ore", "testmod", "testmod"), () -> assertListedOnceIn(1, lists, "minecraft.crafted:testmod.gem", "minecraft", "testmod"),
+                () -> assertListedOnceIn(1, lists, "testmod.enchanted:testmod.gem", "testmod", "testmod"),
+                () -> assertListedOnceIn(2, lists, "testmod.tamed:minecraft.zombie", "testmod", "minecraft"));
+    }
+
+    /**
+     * Checks that a stat is listed once in the list it belongs to and in no other, with the mods it comes from, and that the lookup gives the listed column.
+     *
+     * @param listIndex the index of its list: 0 general, 1 object, 2 mob
+     * @param lists the three lists, in that order
+     * @param statId the stat's ID
+     * @param modId the mod its type comes from
+     * @param objectModId the mod its object comes from
+     */
+    private void assertListedOnceIn(int listIndex, List<List<StatColumn>> lists, String statId, String modId, String objectModId) {
+        for (int i = 0; i < lists.size(); i++) {
+            assertEquals(i == listIndex ? 1 : 0, count(lists.get(i), statId), statId + " in list " + i);
+        }
+        StatColumn listed = lists.get(listIndex).stream().filter(stat -> stat.statId().equals(statId)).findFirst().orElseThrow();
+        assertAll(() -> assertEquals(modId, listed.modId(), statId + ": modId"), () -> assertEquals(objectModId, listed.objectModId(), statId + ": objectModId"),
+                () -> assertEquals(Optional.of(listed), catalog.lookUp(statId), statId + ": looked up"));
     }
 }

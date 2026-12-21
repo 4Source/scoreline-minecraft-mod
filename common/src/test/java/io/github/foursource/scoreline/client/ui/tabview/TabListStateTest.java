@@ -64,6 +64,9 @@ public class TabListStateTest {
     /** A stat of a block no mod registered, which the catalog does not know. */
     private static final String UNKNOWN = "minecraft.mined:somemod.ore";
 
+    /** A stat of a server's mod, which the fake catalog knows only once a test puts it into {@link #serverColumns}. */
+    private static final String BALANCE = "examplemod:balance";
+
     /** The columns the fake catalog knows, as {@code StatCatalog} would give them; {@link #UNKNOWN} is not among them. */
     private static final Map<String, StatColumn> KNOWN_COLUMNS = Map.of(PLAY_TIME, generalColumn(PLAY_TIME, PLAY_TIME_KEY, Form.TIME), DEATHS, generalColumn(DEATHS, DEATHS_KEY, Form.NUMBER), JUMPS,
             generalColumn(JUMPS, JUMPS_KEY, Form.NUMBER), DIAMOND_ORE_MINED, new StatColumn(DIAMOND_ORE_MINED, new StatText("block.minecraft.diamond_ore", null),
@@ -77,6 +80,8 @@ public class TabListStateTest {
     private TabListState state;
     /** How often the fake catalog was asked for each ID, over every state of the test. */
     private final Map<String, Integer> lookUps = new HashMap<>();
+    /** The columns of the server the player is on, which the fake catalog knows besides {@link #KNOWN_COLUMNS}; a test changes them as a hello would. */
+    private final Map<String, StatColumn> serverColumns = new HashMap<>();
 
     /** A client without a hello yet, default settings (play time and deaths), and a state with vanilla's order. */
     @BeforeEach
@@ -97,11 +102,12 @@ public class TabListStateTest {
      * The fake catalog: counts the lookup and gives the column of a known ID.
      *
      * @param statId the stat's ID
-     * @return the column from {@link #KNOWN_COLUMNS}, or empty for any other ID
+     * @return the column from {@link #KNOWN_COLUMNS} or {@link #serverColumns}, or empty for any other ID
      */
     private Optional<StatColumn> lookUp(String statId) {
         lookUps.merge(statId, 1, Integer::sum);
-        return Optional.ofNullable(KNOWN_COLUMNS.get(statId));
+        StatColumn known = KNOWN_COLUMNS.get(statId);
+        return Optional.ofNullable(known != null ? known : serverColumns.get(statId));
     }
 
     /**
@@ -854,5 +860,44 @@ public class TabListStateTest {
 
         input.texts = new FakeTexts().withWidth("3", 40);
         assertEquals(40, state.decideFrame(input.build()).rows().getFirst().stats().get(1).width(), "other texts");
+    }
+
+    /**
+     * Bug: columns of the old server kept after its stats changed; a lookup per frame from then on; a list that jumps, or makes its cells' texts again, at a {@code /reload}
+     */
+    @Test
+    void t704_forgottenColumnsLookedUpAgainOnce() {
+        client.onHello(HELLO);
+        answer(new long[] { 1_200, 3 });
+        Input input = new Input();
+        input.players = manyPlayers(50, 10);
+        state.decideFrame(input.build());
+        state.onScroll(-5);
+        TabListFrame<String> before = state.decideFrame(input.build());
+        Map<String, Integer> lookUpsBefore = Map.copyOf(lookUps);
+
+        // A /reload that changes none of the shown columns
+        state.forgetColumns();
+        TabListFrame<String> after = state.decideFrame(input.build());
+        Map<String, Integer> lookUpsAfter = Map.copyOf(lookUps);
+        state.decideFrame(input.build());
+
+        assertAll(() -> assertEquals(Map.of(PLAY_TIME, 1, DEATHS, 1), lookUpsBefore, "before"), () -> assertEquals(Map.of(PLAY_TIME, 2, DEATHS, 2), lookUpsAfter, "looked up again"),
+                () -> assertEquals(lookUpsAfter, lookUps, "only in the next frame"), () -> assertEquals(5, after.layout().firstPlayer(), "the scroll position stays"),
+                // p00 is A, the only player with values
+                () -> assertEquals("p00", after.rows().getFirst().name().text(), "the first row is A"),
+                () -> assertSame(before.rows().getFirst().stats().getFirst(), after.rows().getFirst().stats().getFirst(), "a cell's text stays"));
+
+        // The next server has a stat the last one lacked
+        settings.set(ClientSettings.STAT_COLUMNS, List.of(PLAY_TIME, BALANCE, "", "", "", ""));
+        TabListFrame<String> withoutBalance = state.decideFrame(input.build());
+        serverColumns.put(BALANCE, new StatColumn(BALANCE, new StatText("stat.examplemod.balance", "Balance"), null, null, ValueFormat.of(Form.NUMBER), "examplemod", "examplemod"));
+        TabListFrame<String> notTold = state.decideFrame(input.build());
+        state.forgetColumns();
+        TabListFrame<String> told = state.decideFrame(input.build());
+
+        assertAll(() -> assertEquals(List.of(PLAY_TIME_KEY), headerTexts(withoutBalance), "the stat unknown"),
+                () -> assertEquals(List.of(PLAY_TIME_KEY), headerTexts(notTold), "known, but the state not told"),
+                () -> assertEquals(List.of(PLAY_TIME_KEY, "Balance"), headerTexts(told), "after forgetColumns"));
     }
 }

@@ -158,12 +158,12 @@ public class StatPickerStateTest {
     /**
      * Makes the row of a stat that no column shows.
      *
-     * @param stat the stat
+     * @param stat the stat, one of Minecraft's: under a heading its icon is the heading's
      * @param isUnderHeading whether it belongs to the heading above it
-     * @return the row
+     * @return the row, which draws the stat's icon only as a row of its own
      */
     private static StatRow unmarked(StatColumn stat, boolean isUnderHeading) {
-        return new StatRow(stat, isUnderHeading, 0, false);
+        return new StatRow(stat, isUnderHeading, 0, false, !isUnderHeading && stat.hasIcon());
     }
 
     /**
@@ -203,6 +203,7 @@ public class StatPickerStateTest {
     void t514_listsEachTabByName() {
         GameRegistries.load();
         StatCatalog catalog = new StatCatalog(warning -> {
+        }, () -> {
         });
         StatPickerState full = new StatPickerState(catalog.generalStats(), catalog.objectStats(), catalog.mobStats(), COLUMNS, StatPickerState.NO_COLUMN, TRANSLATE);
 
@@ -280,11 +281,11 @@ public class StatPickerStateTest {
     void t520_marksTheStatsOfTheColumns() {
         StatPickerState state = picker(COLUMNS, 0);
 
-        assertEquals(List.of(new StatRow(JUMP, false, 4, false), new StatRow(DEATHS, false, 2, false), new StatRow(PLAY_TIME, false, 0, true)), state.rows(PickerTab.GENERAL));
+        assertEquals(List.of(new StatRow(JUMP, false, 4, false, false), new StatRow(DEATHS, false, 2, false, false), new StatRow(PLAY_TIME, false, 0, true, false)), state.rows(PickerTab.GENERAL));
         assertEquals(List.of(unmarked(DEEPSLATE_DIAMOND_ORE_MINED, false), diamondOre(Opening.CLOSED), unmarked(STONE_MINED, false)), state.rows(PickerTab.ITEMS));
 
         state.search("jumps");
-        assertEquals(List.of(new StatRow(JUMP, false, 4, false)), state.rows(PickerTab.GENERAL), "in a search");
+        assertEquals(List.of(new StatRow(JUMP, false, 4, false, false)), state.rows(PickerTab.GENERAL), "in a search");
     }
 
     /**
@@ -393,7 +394,7 @@ public class StatPickerStateTest {
         HeadingRow stone = new HeadingRow("minecraft.stone", text("block.minecraft.stone"), "minecraft:stone", Opening.CLOSED, List.of());
 
         assertEquals(PickerTab.ITEMS, state.initialTab());
-        assertEquals(List.of(diamondOre(Opening.ALL), unmarked(DIAMOND_ORE_MINED, true), new StatRow(DIAMOND_ORE_USED, true, 0, true), stone), state.rows(PickerTab.ITEMS));
+        assertEquals(List.of(diamondOre(Opening.ALL), unmarked(DIAMOND_ORE_MINED, true), new StatRow(DIAMOND_ORE_USED, true, 0, true, false), stone), state.rows(PickerTab.ITEMS));
         state.search("diamond");
         assertEquals(List.of(diamondOre(Opening.CLOSED)), state.rows(PickerTab.ITEMS), "closed in a search");
 
@@ -420,7 +421,8 @@ public class StatPickerStateTest {
      */
     @Test
     void t579_keepsObjectsWithOneNameOrOneIdApart() {
-        StatColumn torchMined = objectStat("mined", "torch", "block.minecraft.torch", null);
+        // The torch block's item is the torch, so its mined stat has it as icon, as the catalog makes it
+        StatColumn torchMined = objectStat("mined", "torch", "block.minecraft.torch", "minecraft:torch");
         StatColumn wallTorchMined = objectStat("mined", "wall_torch", "block.minecraft.torch", null);
         StatColumn torchUsed = objectStat("used", "torch", "block.minecraft.torch", "minecraft:torch");
         StatColumn cropsMined = objectStat("mined", "wheat", "block.minecraft.wheat", null);
@@ -448,6 +450,7 @@ public class StatPickerStateTest {
     void t583_typesCarryVanillasSprites() {
         GameRegistries.load();
         StatCatalog catalog = new StatCatalog(warning -> {
+        }, () -> {
         });
         Map<String, String> sprites = new TreeMap<>();
         for (StatColumn stat : catalog.objectStats()) {
@@ -483,5 +486,44 @@ public class StatPickerStateTest {
         assertTrue(torch.isSameObject(new HeadingRow("minecraft.torch", text("block.minecraft.torch"), null, Opening.ALL, List.of(2))), "opened");
         assertFalse(torch.isSameObject(new HeadingRow("minecraft.wall_torch", text("block.minecraft.torch"), null, Opening.CLOSED, List.of())), "another block with its name");
         assertFalse(torch.isSameObject(new HeadingRow("minecraft.torch", text("item.minecraft.torch"), null, Opening.CLOSED, List.of())), "another name with its ID");
+    }
+
+    /**
+     * Bug: every mob in the picker headed by the bow of one mod's stat; a row's icon lost under a heading; an icon all of a mob's stats share left off its heading
+     */
+    @Test
+    void t736_aHeadingShowsTheIconItsStatsShare() {
+        StatColumn zombiesHunted = new StatColumn("examplemod.times_hunted:minecraft.zombie", text("entity.minecraft.zombie"), new StatText("stat_type.examplemod.times_hunted", "Times Hunted"),
+                "minecraft:bow", ValueFormat.of(Form.NUMBER), "examplemod", "minecraft");
+        // A mod's own mob, which Minecraft does not list, with two stats of the mod that both have the bow
+        StatColumn ghostsHunted = new StatColumn("examplemod.times_hunted:examplemod.ghost", text("entity.examplemod.ghost"), new StatText("stat_type.examplemod.times_hunted", "Times Hunted"),
+                "minecraft:bow", ValueFormat.of(Form.NUMBER), "examplemod", "examplemod");
+        StatColumn ghostsTamed = new StatColumn("examplemod.times_tamed:examplemod.ghost", text("entity.examplemod.ghost"), new StatText("stat_type.examplemod.times_tamed", "Times Tamed"),
+                "minecraft:bow", ValueFormat.of(Form.NUMBER), "examplemod", "examplemod");
+        // Another of the mod's mobs, whose first stat has the bow and whose second has none
+        StatColumn wispsHunted = new StatColumn("examplemod.times_hunted:examplemod.wisp", text("entity.examplemod.wisp"), new StatText("stat_type.examplemod.times_hunted", "Times Hunted"),
+                "minecraft:bow", ValueFormat.of(Form.NUMBER), "examplemod", "examplemod");
+        StatColumn wispsTamed = new StatColumn("examplemod.times_tamed:examplemod.wisp", text("entity.examplemod.wisp"), new StatText("stat_type.examplemod.times_tamed", "Times Tamed"), null,
+                ValueFormat.of(Form.NUMBER), "examplemod", "examplemod");
+        StatColumn questsCompleted = new StatColumn("examplemod:quests_completed", new StatText("stat.examplemod.quests_completed", "Quests Completed"), null, "minecraft:writable_book",
+                ValueFormat.of(Form.NUMBER), "examplemod", "examplemod");
+        StatPickerState state = new StatPickerState(List.of(questsCompleted), List.of(DIAMOND_ORE_MINED, DIAMOND_ORE_USED),
+                List.of(ZOMBIES_KILLED, zombiesHunted, ghostsHunted, ghostsTamed, wispsHunted, wispsTamed), COLUMNS, StatPickerState.NO_COLUMN, TRANSLATE);
+        state.toggle(headingOf(state.rows(PickerTab.MOBS), "entity.minecraft.zombie"));
+        state.toggle(headingOf(state.rows(PickerTab.MOBS), "entity.examplemod.ghost"));
+        state.toggle(headingOf(state.rows(PickerTab.MOBS), "entity.examplemod.wisp"));
+        state.toggle(headingOf(state.rows(PickerTab.ITEMS), "block.minecraft.diamond_ore"));
+
+        assertAll(
+                () -> assertEquals(
+                        List.of(new HeadingRow("examplemod.ghost", text("entity.examplemod.ghost"), "minecraft:bow", Opening.ALL, List.of()), new StatRow(ghostsHunted, true, 0, false, false),
+                                new StatRow(ghostsTamed, true, 0, false, false), new HeadingRow("examplemod.wisp", text("entity.examplemod.wisp"), null, Opening.ALL, List.of()),
+                                new StatRow(wispsHunted, true, 0, false, true), new StatRow(wispsTamed, true, 0, false, false),
+                                new HeadingRow("minecraft.zombie", text("entity.minecraft.zombie"), null, Opening.ALL, List.of()), new StatRow(ZOMBIES_KILLED, true, 0, false, false),
+                                new StatRow(zombiesHunted, true, 0, false, true)),
+                        state.rows(PickerTab.MOBS), "mobs: the shared bow on the ghost's heading; none on the wisp's and the zombie's, whose stats differ, the bow on its own row"),
+                () -> assertEquals(List.of(diamondOre(Opening.ALL), unmarked(DIAMOND_ORE_MINED, true), unmarked(DIAMOND_ORE_USED, true)), state.rows(PickerTab.ITEMS),
+                        "items: the item on the heading only"),
+                () -> assertEquals(List.of(new StatRow(questsCompleted, false, 0, false, true)), state.rows(PickerTab.GENERAL), "general: a row of its own with its icon"));
     }
 }

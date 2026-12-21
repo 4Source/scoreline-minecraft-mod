@@ -24,6 +24,7 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.infra.Blackhole;
 
 import io.github.foursource.scoreline.api.StatFormat.Form;
+import io.github.foursource.scoreline.api.StatKind;
 import io.github.foursource.scoreline.client.BenchmarkServerConnection;
 import io.github.foursource.scoreline.client.ClientSettings;
 import io.github.foursource.scoreline.client.ColumnHeaderStyle;
@@ -37,6 +38,7 @@ import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.wire.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+import io.github.foursource.scoreline.net.wire.StatDescription;
 import io.github.foursource.scoreline.net.wire.StatText;
 import io.github.foursource.scoreline.net.wire.ValueFormat;
 import io.github.foursource.scoreline.server.ServerSettings;
@@ -47,6 +49,7 @@ import net.minecraft.client.resources.language.FormattedBidiReorder;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
@@ -59,7 +62,8 @@ import net.minecraft.util.Mth;
  * them. Only the glyphs' widths are not the font's: every character is {@link #CHAR_WIDTH} wide. Reading the game and drawing with it are drawing code and not measured, but what the reader creates
  * per frame (the player entries, their measured names and numbers, the colours) is created here too. The columns come from the game's {@link StatCatalog}, as in the game: six of them, two general
  * stats with a time and a distance, a block's and a mob's stat, in the default header style, so one header has an icon. Where a frame needs the formats only other mods' stats have, two of the columns
- * get them in place of their own.
+ * get them in place of their own. The worst frame's three formatted columns are stats of another mod instead, which the catalog has from the server's hello and names by their fallbacks, as a client
+ * without that mod does.
  */
 @State(Scope.Thread)
 public class TabViewFrameBenchmark {
@@ -82,9 +86,24 @@ public class TabViewFrameBenchmark {
     /** The six columns: play time, deaths, walk distance, jumps, diamond ore mined (with an icon) and zombies killed (without one). */
     private static final List<String> SIX_STAT_IDS = List.of("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths", "minecraft.custom:minecraft.walk_one_cm",
             "minecraft.custom:minecraft.jump", "minecraft.mined:minecraft.diamond_ore", "minecraft.killed:minecraft.zombie");
-    /** The formats of other mods' stats: the deaths with a unit ("12 coins") and the walk distance with decimals ("1,234.56"). With the play time, three columns then have a format of their own. */
-    private static final Map<String, ValueFormat> MOD_FORMATS = Map.of("minecraft.custom:minecraft.deaths", new ValueFormat(Form.NUMBER, 0, new StatText("examplemod.unit.coins", "%s coins")),
-            "minecraft.custom:minecraft.walk_one_cm", new ValueFormat(Form.DECIMALS, 2, null));
+    /** The unit of other mods' stats with a unit: "12 coins". */
+    private static final ValueFormat COINS = new ValueFormat(Form.NUMBER, 0, new StatText("examplemod.unit.coins", "%s coins"));
+    /** The format of other mods' stats with decimals: "1,234.56". */
+    private static final ValueFormat TWO_DECIMALS = new ValueFormat(Form.DECIMALS, 2, null);
+    /** The formats of other mods' stats: the deaths with a unit and the walk distance with decimals. With the play time, three columns then have a format of their own. */
+    private static final Map<String, ValueFormat> MOD_FORMATS = Map.of("minecraft.custom:minecraft.deaths", COINS, "minecraft.custom:minecraft.walk_one_cm", TWO_DECIMALS);
+    /**
+     * The three formatted columns as stats of another mod, which the server describes in its hello: a time with a name, a number with a unit, a name and a type, and decimals with a name. The client
+     * has no translation of their keys, so every header is made from the fallbacks.
+     */
+    private static final List<StatDescription> MOD_STATS = List.of(
+            new StatDescription(Identifier.parse("examplemod:time_online"), StatKind.COUNTER, new StatText("stat.examplemod.time_online", "Time Online"), null, ValueFormat.of(Form.TIME), null, null),
+            new StatDescription(Identifier.parse("examplemod:balance"), StatKind.GAUGE, new StatText("stat.examplemod.balance", "Balance"), new StatText("stat_type.examplemod.money", "Money"), COINS,
+                    null, null),
+            new StatDescription(Identifier.parse("examplemod:distance"), StatKind.COUNTER, new StatText("stat.examplemod.distance", "Distance Travelled"), null, TWO_DECIMALS, null, null));
+    /** The worst frame's six columns: the other mod's three in place of play time, deaths and walk distance, then Minecraft's jumps, diamond ore mined and zombies killed. */
+    private static final List<String> WORST_STAT_IDS = List.of("examplemod:time_online", "examplemod:balance", "examplemod:distance", "minecraft.custom:minecraft.jump",
+            "minecraft.mined:minecraft.diamond_ore", "minecraft.killed:minecraft.zombie");
 
     /** One listed player and what the game supplies for it each frame; the profile name is also the display name. */
     private record Row(UUID id, int tabListOrder, boolean isSpectator, String teamName, String profileName, int latencyMillis) {}
@@ -114,12 +133,17 @@ public class TabViewFrameBenchmark {
          * Builds the players, the client's stats and the view's state.
          *
          * @param players how many players are listed
+         * @param screenWidth the GUI-scaled width of the screen the list is centred in
          * @param namePrefix the start of every player's name, which is followed by a number
+         * @param objectiveKind how the objective's column shows its values
          * @param objectiveHeading the objective's display name, the heading of its column
          * @param hasEveryValue false: every second player has no values, so its cells show {@link TabListState#MISSING}
-         * @param formats the formats that replace a column's own, by stat ID; empty for Minecraft's
+         * @param statIds the six columns' stat IDs
+         * @param modStats the other mods' stats the server's hello describes; empty for a server without them
+         * @param formats the formats that replace a column's own, by stat ID; empty to keep each column's own format
          */
-        void setUp(int players, int screenWidth, String namePrefix, ObjectiveKind objectiveKind, String objectiveHeading, boolean hasEveryValue, Map<String, ValueFormat> formats) {
+        void setUp(int players, int screenWidth, String namePrefix, ObjectiveKind objectiveKind, String objectiveHeading, boolean hasEveryValue, List<String> statIds, List<StatDescription> modStats,
+                Map<String, ValueFormat> formats) {
             this.screenWidth = screenWidth;
             this.objectiveKind = objectiveKind;
             this.objectiveHeading = objectiveHeading;
@@ -129,18 +153,22 @@ public class TabViewFrameBenchmark {
             Language.inject(new BenchmarkLanguage());
             StatCatalog catalog = new StatCatalog(warning -> {
                 throw new IllegalStateException("unexpected catalog warning: " + warning);
+            }, () -> {
+                // The state is made after the hello, so it has nothing to forget
             });
             ClientSettings settings = defaultSettings();
-            settings.set(ClientSettings.STAT_COLUMNS, SIX_STAT_IDS);
+            settings.set(ClientSettings.STAT_COLUMNS, statIds);
             settings.set(ClientSettings.HEADER_STYLE, ColumnHeaderStyle.ICON_NAME_AND_TYPE);
             ScorelineClient client = new ScorelineClient(new BenchmarkServerConnection(), settings);
-            // Without a hello the client drops the response and the view shows no stat columns
-            client.onHello(new HelloPayload(Protocol.VERSION, ServerSettings.REFRESH_INTERVAL.defaultValue(), List.of(), List.of()));
+            // Without a hello the client drops the response and the view shows no stat columns; the loader passes it to the catalog too
+            HelloPayload hello = new HelloPayload(Protocol.VERSION, ServerSettings.REFRESH_INTERVAL.defaultValue(), List.of(), modStats);
+            client.onHello(hello);
+            catalog.onHello(hello);
             // The decimal format, vanilla's, so the frames stay those measured before the setting existed and still pair up with older versions
             settings.set(ClientSettings.TIME_FORMAT, TimeFormat.DECIMAL);
             // The units as the game looks them up: this client has no translation of the mod's key, so it takes the server's text
             StatFormatters formatters = new StatFormatters(settings, text -> Language.getInstance().getOrDefault(text.key(), text.fallback()));
-            checkFormatters(formatters, formats);
+            checkFormatters(formatters, statIds.stream().map(statId -> formats.getOrDefault(statId, catalog.lookUp(statId).orElseThrow().format())).toList());
             state = new TabListState(client, settings, statId -> catalog.lookUp(statId).map(column -> withFormat(column, formats.getOrDefault(statId, column.format()))), formatters,
                     TabListOrder.VANILLA);
 
@@ -161,20 +189,19 @@ public class TabViewFrameBenchmark {
                     stats.add(new PlayerStats(id, List.of(72_000L + i, (long) i, 123_456L + i, 500L + i, (long) i, 3L * i)));
                 }
             }
-            client.onStatsResponse(new StatsResponsePayload(SIX_STAT_IDS, stats));
+            client.onStatsResponse(new StatsResponsePayload(statIds, stats));
         }
 
         /**
-         * Checks that the replaced formats and the time each have a formatter of their own, so the frame really writes three kinds of text.
+         * Checks that each different format of the columns has a formatter of its own, so a frame with the formats of other mods really writes four kinds of text.
          *
          * @param formatters the formatters the view asks
-         * @param formats the formats that replace a column's own
+         * @param formats the formats of the six columns, in order
          */
-        private static void checkFormatters(StatFormatters formatters, Map<String, ValueFormat> formats) {
+        private static void checkFormatters(StatFormatters formatters, List<ValueFormat> formats) {
             Set<StatValueFormatter> different = Collections.newSetFromMap(new IdentityHashMap<>());
-            different.add(formatters.formatterFor(ValueFormat.of(Form.TIME)));
-            formats.values().forEach(format -> different.add(formatters.formatterFor(format)));
-            if (different.size() != formats.size() + 1) {
+            formats.forEach(format -> different.add(formatters.formatterFor(format)));
+            if (different.size() != new HashSet<>(formats).size()) {
                 throw new IllegalStateException("every format should have its own formatter: " + different);
             }
         }
@@ -229,7 +256,7 @@ public class TabViewFrameBenchmark {
 
         @Setup
         public void setUp() {
-            setUp(players, 427, "player", ObjectiveKind.INTEGER, "Kills", true, Map.of());
+            setUp(players, 427, "player", ObjectiveKind.INTEGER, "Kills", true, SIX_STAT_IDS, List.of(), Map.of());
             checkAllColumnsShown();
         }
     }
@@ -242,7 +269,7 @@ public class TabViewFrameBenchmark {
 
         @Setup
         public void setUp() {
-            setUp(players, 427, "player", ObjectiveKind.INTEGER, "Kills", true, MOD_FORMATS);
+            setUp(players, 427, "player", ObjectiveKind.INTEGER, "Kills", true, SIX_STAT_IDS, List.of(), MOD_FORMATS);
             checkAllColumnsShown();
         }
     }
@@ -250,7 +277,7 @@ public class TabViewFrameBenchmark {
     /**
      * B-04: the narrowest GUI, 50 players scrolled halfway, so the scroll bar is drawn, long names, every tenth player a spectator, hearts that drop and blink for every second player, a heading above
      * the hearts and a stat header that are both wider than their columns, every second player without values, and columns with a unit, with decimals and with a time (a column the layout leaves out
-     * still has its texts made).
+     * still has its texts made). Those three are another mod's stats from the server's hello, named by their fallbacks, one of them with a type.
      */
     @State(Scope.Thread)
     public static class Worst extends Frame {
@@ -260,7 +287,7 @@ public class TabViewFrameBenchmark {
         @Setup
         public void setUp() {
             // Names of about 200 px, as a rank prefix makes them
-            setUp(50, 320, "[Administrator] the player no. ", ObjectiveKind.HEARTS, "Health of every player", false, MOD_FORMATS);
+            setUp(50, 320, "[Administrator] the player no. ", ObjectiveKind.HEARTS, "Health of every player", false, WORST_STAT_IDS, MOD_STATS, Map.of());
             // The first frame opens the list at the top and creates the hearts without blinking; from then on it can scroll and every drop blinks
             frame(this);
             if (!state.onScroll(-SCROLLED_TO)) {
@@ -277,7 +304,10 @@ public class TabViewFrameBenchmark {
             if (layout.statWidths().isEmpty() || scrolled.headers().getFirst().width() <= layout.statWidths().getFirst()) {
                 throw new IllegalStateException("the first header should be wider than its column, so it scrolls");
             }
-            if (layout.statWidths().size() >= SIX_STAT_IDS.size()) {
+            if (!string(scrolled.headers().get(1).text()).equals("Balance: Money")) {
+                throw new IllegalStateException("the other mod's header should be made from its fallbacks: " + string(scrolled.headers().get(1).text()));
+            }
+            if (layout.statWidths().size() >= WORST_STAT_IDS.size()) {
                 throw new IllegalStateException("the narrowest GUI should leave a column out: " + layout.statWidths());
             }
             if (!layout.hasObjectiveHeader() || ObjectiveCell.GAP + scrolled.objectiveHeader().width() <= layout.objectiveWidth()) {
@@ -312,7 +342,8 @@ public class TabViewFrameBenchmark {
     }
 
     // B-04: blinking or scroll state recomputed from scratch per player, a new "–" string per missing cell, an object per player for dropping the hearts of players who left, an object per heart,
-    // the columns left out recomputed per row, the shown rows copied instead of viewed while scrolled, or a formatter created per frame, which makes every cell's text again
+    // the columns left out recomputed per row, the shown rows copied instead of viewed while scrolled, a formatter created per frame, which makes every cell's text again, or a header made again in
+    // every frame because its fallback is compared wrongly
     @Benchmark
     public TabListFrame<FormattedCharSequence> b04_worstFrame(Worst frame, Blackhole blackhole) {
         frame.canvas.blackhole = blackhole;
@@ -344,6 +375,21 @@ public class TabViewFrameBenchmark {
         catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /**
+     * Reads a text's characters, for the checks of the setup.
+     *
+     * @param text the text, in its visual order
+     * @return its characters
+     */
+    private static String string(FormattedCharSequence text) {
+        StringBuilder builder = new StringBuilder();
+        text.accept((position, style, codepoint) -> {
+            builder.appendCodePoint(codepoint);
+            return true;
+        });
+        return builder.toString();
     }
 
     /** One frame as {@code TabView} draws it: the reader's input, then the decisions, then the painting. */

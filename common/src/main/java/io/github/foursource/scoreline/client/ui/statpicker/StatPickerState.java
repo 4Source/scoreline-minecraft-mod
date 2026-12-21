@@ -12,6 +12,8 @@ import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.function.Function;
 
+import org.jspecify.annotations.Nullable;
+
 import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.HeadingRow;
 import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.Opening;
 import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.StatRow;
@@ -110,14 +112,16 @@ public final class StatPickerState {
         for (Hit hit : hits.get(tab)) {
             List<Entry> entries = hit.object().entries();
             if (entries.size() == 1) {
-                rows.add(statRow(entries.getFirst().stat(), false));
+                // A row of its own: no heading above it
+                rows.add(statRow(entries.getFirst().stat(), null));
                 continue;
             }
             Opening opening = openingOf(hit);
-            rows.add(headingRow(hit.object(), opening));
+            HeadingRow heading = headingRow(hit.object(), opening);
+            rows.add(heading);
             for (int i = 0; i < entries.size(); i++) {
                 if (opening == Opening.ALL || opening == Opening.BEST_MATCHES && hit.scores()[i] == hit.best()) {
-                    rows.add(statRow(entries.get(i).stat(), true));
+                    rows.add(statRow(entries.get(i).stat(), heading));
                 }
             }
         }
@@ -217,11 +221,13 @@ public final class StatPickerState {
      *
      * @param object an object with several stats
      * @param opening which of them follow the heading
-     * @return the heading, with the icon of the first stat that has one and the numbers of the other columns that show one of the stats
+     * @return the heading, with the icon all its stats share, or none, and the numbers of the other columns that show one of the stats
      */
     private HeadingRow headingRow(PickerObject object, Opening opening) {
         List<StatColumn> stats = object.entries().stream().map(Entry::stat).toList();
-        String iconItemId = stats.stream().map(StatColumn::iconItemId).filter(Objects::nonNull).findFirst().orElse(null);
+        // Shared by all, or none: Minecraft's "Killed" has no icon, so one mod's mob stat with its own icon does not stand for every mob
+        String first = stats.getFirst().iconItemId();
+        String iconItemId = stats.stream().allMatch(stat -> Objects.equals(stat.iconItemId(), first)) ? first : null;
         List<Integer> columnNumbers = stats.stream().map(this::columnNumber).filter(number -> number != 0).sorted().toList();
         return new HeadingRow(object.key().objectId(), object.key().name(), iconItemId, opening, columnNumbers);
     }
@@ -230,11 +236,12 @@ public final class StatPickerState {
      * Makes the row of a stat.
      *
      * @param stat the stat
-     * @param isUnderHeading whether a heading above it names its object
-     * @return the row, with the marks of the columns
+     * @param heading the heading above it that names its object, or {@code null} for a row of its own
+     * @return the row, with the marks of the columns, drawing its icon unless the heading shows the same one
      */
-    private StatRow statRow(StatColumn stat, boolean isUnderHeading) {
-        return new StatRow(stat, isUnderHeading, columnNumber(stat), stat.statId().equals(editedStatId()));
+    private StatRow statRow(StatColumn stat, @Nullable HeadingRow heading) {
+        boolean shouldShowIcon = stat.hasIcon() && (heading == null || !stat.iconItemId().equals(heading.iconItemId()));
+        return new StatRow(stat, heading != null, columnNumber(stat), stat.statId().equals(editedStatId()), shouldShowIcon);
     }
 
     /**

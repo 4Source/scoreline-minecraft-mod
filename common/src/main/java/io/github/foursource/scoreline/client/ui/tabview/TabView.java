@@ -17,8 +17,11 @@ import net.minecraft.world.scores.Scoreboard;
  * Used on the render thread only. What is kept between frames is kept by the state (the hearts, the first player shown) and by the reader (the font measurements).
  */
 public class TabView {
+    /** The running client, for each frame's canvas. */
     private final Minecraft minecraft;
+    /** Decides each frame and keeps what carries over to the next one. */
     private final TabListState state;
+    /** Reads vanilla's list into the input of each frame and keeps the font measurements. */
     private final TabListReader reader;
 
     /**
@@ -67,5 +70,10 @@ public class TabView {
      */
     public boolean onScroll(int wheel) {
         return state.onScroll(wheel);
+    }
+
+    /** Forgets the looked-up stat columns, because the server's stats changed; the next frame looks them up again. Called by the stat catalog through the loader. */
+    public void onStatsChanged() {
+        state.forgetColumns();
     }
 }

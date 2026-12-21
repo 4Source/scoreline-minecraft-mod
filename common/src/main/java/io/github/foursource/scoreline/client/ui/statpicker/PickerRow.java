@@ -49,8 +49,9 @@ public sealed interface PickerRow {
      * @param isUnderHeading whether the row belongs to the heading above it, so its type alone names it
      * @param columnNumber the other column (from 1) that shows the stat, or 0
      * @param isSelected whether the edited column shows the stat
+     * @param shouldShowIcon whether the row draws its stat's icon: the stat has one, and no heading above it shows the same one
      */
-    record StatRow(StatColumn stat, boolean isUnderHeading, int columnNumber, boolean isSelected) implements PickerRow {
+    record StatRow(StatColumn stat, boolean isUnderHeading, int columnNumber, boolean isSelected, boolean shouldShowIcon) implements PickerRow {
         /**
          * The sprite that stands for the stat's type: the one vanilla's statistics screen heads the type's column with.
          *

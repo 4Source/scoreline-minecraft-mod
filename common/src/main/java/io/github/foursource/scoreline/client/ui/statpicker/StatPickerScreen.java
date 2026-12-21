@@ -328,7 +328,7 @@ public final class StatPickerScreen extends Screen {
             case StatRow statRow -> {
                 StatColumn stat = statRow.stat();
                 text = statRow.isUnderHeading() ? stat.type().component() : nameAndType(stat);
-                icon = statRow.isUnderHeading() ? null : iconOf(stat.iconItemId());
+                icon = statRow.shouldShowIcon() ? iconOf(stat.iconItemId()) : null;
                 String typeSpriteId = statRow.typeSpriteId();
                 typeSprite = typeSpriteId == null ? null : Identifier.parse(typeSpriteId);
                 columns = statRow.columnNumber() == 0 ? "" : String.valueOf(statRow.columnNumber());
