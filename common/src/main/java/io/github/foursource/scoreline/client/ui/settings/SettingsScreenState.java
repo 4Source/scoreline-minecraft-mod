@@ -42,6 +42,8 @@ public final class SettingsScreenState {
     private final Map<SettingEntry<?>, Object> pendingChanges;
     /** The list settings whose group the player opened; kept only while the screen is open. Keyed by identity, as an entry is one object of a tab. */
     private final Set<SettingEntry<?>> openedEntries;
+    /** The list settings whose group the player folded during the current search, apart from {@link #openedEntries}, so a search leaves that state alone. Keyed by identity, as there. */
+    private final Set<SettingEntry<?>> foldedInSearch;
     /** Every setting of every tab with its folded texts, in tab order, so equal search scores keep that order. */
     private final List<Searchable> searchables;
     /** The setting last under the pointer or with the keyboard focus, which the panel keeps showing; {@code null} before the first or after {@link #forgetPointed()}. */
@@ -59,6 +61,7 @@ public final class SettingsScreenState {
         this.categories = categories;
         pendingChanges = new IdentityHashMap<>();
         openedEntries = Collections.newSetFromMap(new IdentityHashMap<>());
+        foldedInSearch = Collections.newSetFromMap(new IdentityHashMap<>());
         searchables = new ArrayList<>();
         for (SettingsCategory category : categories) {
             for (SettingEntry<?> entry : category.entries()) {
@@ -219,24 +222,41 @@ public final class SettingsScreenState {
     }
 
     /**
-     * Tells whether a list setting's group shows its rows. A search shows them also in a folded group, as they belong to the hit; the group is folded again once the search is cleared.
+     * Tells whether a list setting's group shows its rows. A search shows them at first also in a folded group, as they belong to the hit, until the player folds the group.
      *
      * @param entry the list setting
      * @param query the text of the search field
-     * @return true while the query has words or once the player opened the group; every group starts folded
+     * @return for a query with words, whether the player has not folded the group during this search; else whether the player opened it, as every group starts folded
      */
     public boolean isOpen(SettingEntry<?> entry, String query) {
-        return !FuzzyQuery.of(query).isEmpty() || openedEntries.contains(entry);
+        if (FuzzyQuery.of(query).isEmpty()) {
+            return openedEntries.contains(entry);
+        }
+        return !foldedInSearch.contains(entry);
     }
 
     /**
-     * Opens a folded group or folds an open one. During a search the group stays open, and the change shows once the search is cleared.
+     * Opens a folded group or folds an open one. A change during a search lasts until the search ends (see {@link #changeSearch}) and leaves the state without a search as it is.
      *
      * @param entry the list setting
+     * @param query the text of the search field, which tells whether a search is on
      */
-    public void toggleOpen(SettingEntry<?> entry) {
-        if (!openedEntries.remove(entry)) {
-            openedEntries.add(entry);
+    public void toggleOpen(SettingEntry<?> entry, String query) {
+        Set<SettingEntry<?>> toggled = FuzzyQuery.of(query).isEmpty() ? openedEntries : foldedInSearch;
+        if (!toggled.remove(entry)) {
+            toggled.add(entry);
+        }
+    }
+
+    /**
+     * Takes a changed search text. The groups folded during a search stay folded while the text has words, so typing on does not open them again; a text without words ends the search and forgets
+     * them, so the next search shows every group open at first.
+     *
+     * @param query the new text of the search field
+     */
+    public void changeSearch(String query) {
+        if (FuzzyQuery.of(query).isEmpty()) {
+            foldedInSearch.clear();
         }
     }
 

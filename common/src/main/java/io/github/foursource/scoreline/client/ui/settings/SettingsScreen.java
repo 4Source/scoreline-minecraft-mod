@@ -164,6 +164,7 @@ public final class SettingsScreen extends Screen {
         searchBox.setMaxLength(SEARCH_MAX_LENGTH);
         searchBox.setResponder(text -> {
             state.forgetPointed();
+            state.changeSearch(text);
             showRows();
             updateMarks();
         });
@@ -585,11 +586,11 @@ public final class SettingsScreen extends Screen {
      * @param entry the group's setting
      */
     private void toggleGroup(SettingEntry<?> entry) {
-        if (list == null) {
+        if (list == null || searchBox == null) {
             return;
         }
         double scroll = list.scrollAmount();
-        state.toggleOpen(entry);
+        state.toggleOpen(entry, searchBox.getValue());
         showRows();
         list.setScrollAmount(scroll);
         list.focusHeading(entry);
