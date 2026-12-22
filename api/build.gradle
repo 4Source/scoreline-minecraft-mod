@@ -5,6 +5,7 @@ plugins {
     id 'java-library'
     id 'net.neoforged.moddev'
     id 'scoreline-style'
+    alias(libs.plugins.maven.publish)
 }
 
 base {
@@ -42,4 +43,38 @@ artifacts {
     apiJava sourceSets.main.java.sourceDirectories.singleFile
     // Bound to compileJava, so a consumer's compilation waits for it
     apiClasses sourceSets.main.java.classesDirectory
+}
+
+// The jar other mods compile against, on Maven Central. The version names Minecraft's too, because the API uses its classes
+mavenPublishing {
+    coordinates(api_group, "${mod_id}-${project.name}", "${version}+${minecraft_version}")
+    publishToMavenCentral()
+    // Central takes only signed files; without a key, publishToMavenLocal still works
+    if (providers.gradleProperty('signingInMemoryKey').present) {
+        signAllPublications()
+    }
+
+    pom {
+        name = "${mod_name} API"
+        description = 'Lets other Minecraft mods add their own stats to Scoreline.'
+        url = 'https://github.com/4Source/scoreline-minecraft-mod'
+        licenses {
+            license {
+                name = 'MIT'
+                url = 'https://opensource.org/license/mit'
+            }
+        }
+        developers {
+            developer {
+                id = mod_author
+                name = mod_author
+                url = 'https://github.com/4Source'
+            }
+        }
+        scm {
+            url = 'https://github.com/4Source/scoreline-minecraft-mod'
+            connection = 'scm:git:https://github.com/4Source/scoreline-minecraft-mod.git'
+            developerConnection = 'scm:git:ssh://git@github.com/4Source/scoreline-minecraft-mod.git'
+        }
+    }
 }

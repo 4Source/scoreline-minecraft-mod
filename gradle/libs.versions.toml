@@ -40,3 +40,4 @@ spotless-plugin-gradle = "com.diffplug.spotless:spotless-plugin-gradle:8.11.0"
 moddev = { id = "net.neoforged.moddev", version = "2.0.147" }
 jmh = { id = "me.champeau.jmh", version = "0.7.4" }
 pitest = { id = "info.solidsoft.pitest", version = "1.19.0" }
+maven-publish = { id = "com.vanniktech.maven.publish", version = "0.37.0" }
