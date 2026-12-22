@@ -81,4 +81,19 @@ public final class SettingValueTexts {
             return Component.literal(statId);
         }
     }
+
+    /**
+     * Tells whether a column's button marks its stat as left out on this server.
+     *
+     * @param statId the column's stat ID, or {@code ""} for a column without a stat
+     * @param lookUp finds a stat's column; empty for a stat neither the game nor the server has
+     * @param hasServerStats whether the stats of a server with Scoreline are known
+     * @return true only for a stat while the server's stats are known and neither the game nor the server has it
+     */
+    public static boolean isLeftOut(String statId, Function<String, Optional<StatColumn>> lookUp, boolean hasServerStats) {
+        if (statId.isEmpty() || !hasServerStats) {
+            return false;
+        }
+        return lookUp.apply(statId).isEmpty();
+    }
 }

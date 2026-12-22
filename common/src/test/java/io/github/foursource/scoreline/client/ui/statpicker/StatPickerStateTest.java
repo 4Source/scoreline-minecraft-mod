@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -52,6 +53,12 @@ public class StatPickerStateTest {
 
     /** Translates a text to English; a key without a translation becomes the fallback, else stays as it is, as Minecraft's language does. */
     private static final Function<StatText, String> TRANSLATE = text -> ENGLISH.getOrDefault(text.key(), text.fallback() != null ? text.fallback() : text.key());
+
+    /** The names of the mods the tests' stats come from. */
+    private static final Map<String, String> MOD_NAMES = Map.of("examplemod", "Example Mod", "testmod", "Test Mod");
+
+    /** Names a mod as the catalog does: empty for Minecraft, its ID for a mod without a name. */
+    private static final Function<String, String> MOD_NAME_OF = modId -> modId.equals("minecraft") ? "" : MOD_NAMES.getOrDefault(modId, modId);
 
     /** The six columns' values: columns 1, 2 and 4 show a stat, the others are empty. */
     private static final List<String> COLUMNS = List.of(PLAY_TIME.statId(), DEATHS.statId(), "", JUMP.statId(), "", "");
@@ -120,7 +127,7 @@ public class StatPickerStateTest {
      */
     private static StatPickerState picker(List<String> columnStatIds, int editedColumnIndex) {
         return new StatPickerState(List.of(PLAY_TIME, JUMP, DEATHS), List.of(STONE_MINED, DIAMOND_ORE_MINED, DEEPSLATE_DIAMOND_ORE_MINED, DIAMOND_ORE_USED), List.of(ZOMBIES_KILLED), columnStatIds,
-                editedColumnIndex, TRANSLATE);
+                editedColumnIndex, TRANSLATE, MOD_NAME_OF);
     }
 
     /**
@@ -131,7 +138,7 @@ public class StatPickerStateTest {
      * @return the picker's state, without a search
      */
     private static StatPickerState pickerOver(List<StatColumn> generalStats, List<StatColumn> objectStats) {
-        return new StatPickerState(generalStats, objectStats, List.of(), COLUMNS, StatPickerState.NO_COLUMN, TRANSLATE);
+        return new StatPickerState(generalStats, objectStats, List.of(), COLUMNS, StatPickerState.NO_COLUMN, TRANSLATE, MOD_NAME_OF);
     }
 
     /**
@@ -141,7 +148,7 @@ public class StatPickerStateTest {
      * @return the heading
      */
     private static HeadingRow diamondOre(Opening opening) {
-        return diamondOre(opening, List.of());
+        return diamondOre(opening, List.of(), ColumnMark.NONE);
     }
 
     /**
@@ -149,10 +156,11 @@ public class StatPickerStateTest {
      *
      * @param opening which of its stats follow it
      * @param columnNumbers the other columns that show one of its stats
-     * @return the heading
+     * @param mark the bar for the stats it hides
+     * @return the heading, without a mod's name, as the block is Minecraft's
      */
-    private static HeadingRow diamondOre(Opening opening, List<Integer> columnNumbers) {
-        return new HeadingRow("minecraft.diamond_ore", text("block.minecraft.diamond_ore"), "minecraft:diamond_ore", opening, columnNumbers);
+    private static HeadingRow diamondOre(Opening opening, List<Integer> columnNumbers, ColumnMark mark) {
+        return new HeadingRow("minecraft.diamond_ore", text("block.minecraft.diamond_ore"), "minecraft:diamond_ore", opening, columnNumbers, mark, "");
     }
 
     /**
@@ -160,10 +168,22 @@ public class StatPickerStateTest {
      *
      * @param stat the stat, one of Minecraft's: under a heading its icon is the heading's
      * @param isUnderHeading whether it belongs to the heading above it
-     * @return the row, which draws the stat's icon only as a row of its own
+     * @return the row, which draws the stat's icon only as a row of its own, without a mod's name
      */
     private static StatRow unmarked(StatColumn stat, boolean isUnderHeading) {
-        return new StatRow(stat, isUnderHeading, 0, false, !isUnderHeading && stat.hasIcon());
+        return unmarked(stat, isUnderHeading, "");
+    }
+
+    /**
+     * Makes the row of a stat that no column shows, with the name of a mod.
+     *
+     * @param stat the stat: under a heading its icon is the heading's
+     * @param isUnderHeading whether it belongs to the heading above it
+     * @param modName the name of the mod at the row's right end, or empty for none
+     * @return the row, which draws the stat's icon only as a row of its own
+     */
+    private static StatRow unmarked(StatColumn stat, boolean isUnderHeading, String modName) {
+        return new StatRow(stat, isUnderHeading, 0, false, !isUnderHeading && stat.hasIcon(), modName);
     }
 
     /**
@@ -204,13 +224,14 @@ public class StatPickerStateTest {
         GameRegistries.load();
         StatCatalog catalog = new StatCatalog(warning -> {
         }, () -> {
-        });
-        StatPickerState full = new StatPickerState(catalog.generalStats(), catalog.objectStats(), catalog.mobStats(), COLUMNS, StatPickerState.NO_COLUMN, TRANSLATE);
+        }, modId -> Optional.empty());
+        StatPickerState full = new StatPickerState(catalog.generalStats(), catalog.objectStats(), catalog.mobStats(), COLUMNS, StatPickerState.NO_COLUMN, TRANSLATE, MOD_NAME_OF);
 
+        // By name alone: the other mod's stat stands among Minecraft's
         List<StatColumn> sortedGeneral = new ArrayList<>(catalog.generalStats());
         sortedGeneral.sort(Comparator.comparing(stat -> TRANSLATE.apply(stat.name()), String.CASE_INSENSITIVE_ORDER));
         List<PickerRow> general = full.rows(PickerTab.GENERAL);
-        assertEquals(sortedGeneral.stream().map(stat -> unmarked(stat, false)).toList(), general);
+        assertEquals(sortedGeneral.stream().map(stat -> unmarked(stat, false, MOD_NAME_OF.apply(stat.modId()))).toList(), general);
         List<String> generalNames = objectNames(general);
         assertTrue(generalNames.contains("Jumps") && generalNames.indexOf("Jumps") < generalNames.indexOf("Walk Distance"), "\"Jumps\" before \"Walk Distance\"");
 
@@ -281,11 +302,12 @@ public class StatPickerStateTest {
     void t520_marksTheStatsOfTheColumns() {
         StatPickerState state = picker(COLUMNS, 0);
 
-        assertEquals(List.of(new StatRow(JUMP, false, 4, false, false), new StatRow(DEATHS, false, 2, false, false), new StatRow(PLAY_TIME, false, 0, true, false)), state.rows(PickerTab.GENERAL));
+        assertEquals(List.of(new StatRow(JUMP, false, 4, false, false, ""), new StatRow(DEATHS, false, 2, false, false, ""), new StatRow(PLAY_TIME, false, 0, true, false, "")),
+                state.rows(PickerTab.GENERAL));
         assertEquals(List.of(unmarked(DEEPSLATE_DIAMOND_ORE_MINED, false), diamondOre(Opening.CLOSED), unmarked(STONE_MINED, false)), state.rows(PickerTab.ITEMS));
 
         state.search("jumps");
-        assertEquals(List.of(new StatRow(JUMP, false, 4, false, false)), state.rows(PickerTab.GENERAL), "in a search");
+        assertEquals(List.of(new StatRow(JUMP, false, 4, false, false, "")), state.rows(PickerTab.GENERAL), "in a search");
     }
 
     /**
@@ -332,7 +354,7 @@ public class StatPickerStateTest {
     void t574_togglesAHeadingUntilTheNextSearch() {
         StatColumn stoneUsed = blockStat("used", "stone");
         StatPickerState state = pickerOver(List.of(), List.of(STONE_MINED, DIAMOND_ORE_MINED, DIAMOND_ORE_USED, stoneUsed));
-        HeadingRow stone = new HeadingRow("minecraft.stone", text("block.minecraft.stone"), "minecraft:stone", Opening.CLOSED, List.of());
+        HeadingRow stone = new HeadingRow("minecraft.stone", text("block.minecraft.stone"), "minecraft:stone", Opening.CLOSED, List.of(), ColumnMark.NONE, "");
         List<PickerRow> closed = List.of(diamondOre(Opening.CLOSED), stone);
 
         state.toggle(diamondOre(Opening.CLOSED));
@@ -361,8 +383,9 @@ public class StatPickerStateTest {
 
         state.search("ab");
 
-        assertEquals(List.of(unmarked(best, false)), state.rows(PickerTab.GENERAL));
-        assertEquals(List.of(unmarked(atTheLimit, false)), state.rows(PickerTab.ITEMS));
+        // The made-up mod "z" has no name, so its ID is the label
+        assertEquals(List.of(unmarked(best, false, "z")), state.rows(PickerTab.GENERAL));
+        assertEquals(List.of(unmarked(atTheLimit, false, "z")), state.rows(PickerTab.ITEMS));
     }
 
     /**
@@ -390,13 +413,13 @@ public class StatPickerStateTest {
     void t577_opensAtTheCurrentStat() {
         StatColumn stoneUsed = blockStat("used", "stone");
         StatPickerState state = new StatPickerState(List.of(PLAY_TIME), List.of(STONE_MINED, DIAMOND_ORE_MINED, DIAMOND_ORE_USED, stoneUsed), List.of(), List.of(DIAMOND_ORE_USED.statId()), 0,
-                TRANSLATE);
-        HeadingRow stone = new HeadingRow("minecraft.stone", text("block.minecraft.stone"), "minecraft:stone", Opening.CLOSED, List.of());
+                TRANSLATE, MOD_NAME_OF);
+        HeadingRow stone = new HeadingRow("minecraft.stone", text("block.minecraft.stone"), "minecraft:stone", Opening.CLOSED, List.of(), ColumnMark.NONE, "");
 
         assertEquals(PickerTab.ITEMS, state.initialTab());
-        assertEquals(List.of(diamondOre(Opening.ALL), unmarked(DIAMOND_ORE_MINED, true), new StatRow(DIAMOND_ORE_USED, true, 0, true, false), stone), state.rows(PickerTab.ITEMS));
+        assertEquals(List.of(diamondOre(Opening.ALL), unmarked(DIAMOND_ORE_MINED, true), new StatRow(DIAMOND_ORE_USED, true, 0, true, false, ""), stone), state.rows(PickerTab.ITEMS));
         state.search("diamond");
-        assertEquals(List.of(diamondOre(Opening.CLOSED)), state.rows(PickerTab.ITEMS), "closed in a search");
+        assertEquals(List.of(diamondOre(Opening.CLOSED, List.of(), ColumnMark.EDITED)), state.rows(PickerTab.ITEMS), "closed in a search, over the edited column's stat");
 
         List<String> columns = List.of(ZOMBIES_KILLED.statId(), "", "minecraft.mined:somemod.ore");
         assertEquals(PickerTab.MOBS, picker(columns, 0).initialTab(), "a mob's stat");
@@ -412,8 +435,8 @@ public class StatPickerStateTest {
     void t578_aHeadingShowsTheColumnsOfItsStats() {
         List<String> columns = List.of("", DIAMOND_ORE_USED.statId(), "", DIAMOND_ORE_MINED.statId(), "", "");
 
-        assertEquals(diamondOre(Opening.CLOSED, List.of(2, 4)), headingOf(picker(columns, 0).rows(PickerTab.ITEMS), "block.minecraft.diamond_ore"));
-        assertEquals(diamondOre(Opening.ALL, List.of(4)), headingOf(picker(columns, 1).rows(PickerTab.ITEMS), "block.minecraft.diamond_ore"), "column 2 edited");
+        assertEquals(diamondOre(Opening.CLOSED, List.of(2, 4), ColumnMark.OTHER), headingOf(picker(columns, 0).rows(PickerTab.ITEMS), "block.minecraft.diamond_ore"));
+        assertEquals(diamondOre(Opening.ALL, List.of(4), ColumnMark.NONE), headingOf(picker(columns, 1).rows(PickerTab.ITEMS), "block.minecraft.diamond_ore"), "column 2 edited");
     }
 
     /**
@@ -429,7 +452,7 @@ public class StatPickerStateTest {
         StatColumn wheatUsed = objectStat("used", "wheat", "item.minecraft.wheat", "minecraft:wheat");
         StatPickerState state = pickerOver(List.of(), List.of(torchMined, wallTorchMined, cropsMined, torchUsed, wheatUsed));
 
-        HeadingRow torch = new HeadingRow("minecraft.torch", text("block.minecraft.torch"), "minecraft:torch", Opening.CLOSED, List.of());
+        HeadingRow torch = new HeadingRow("minecraft.torch", text("block.minecraft.torch"), "minecraft:torch", Opening.CLOSED, List.of(), ColumnMark.NONE, "");
         assertEquals(List.of(torch, unmarked(wallTorchMined, false), unmarked(cropsMined, false), unmarked(wheatUsed, false)), state.rows(PickerTab.ITEMS));
     }
 
@@ -451,7 +474,7 @@ public class StatPickerStateTest {
         GameRegistries.load();
         StatCatalog catalog = new StatCatalog(warning -> {
         }, () -> {
-        });
+        }, modId -> Optional.empty());
         Map<String, String> sprites = new TreeMap<>();
         for (StatColumn stat : catalog.objectStats()) {
             String sprite = unmarked(stat, true).typeSpriteId();
@@ -481,11 +504,11 @@ public class StatPickerStateTest {
      */
     @Test
     void t585_aHeadingIsFoundAgainAfterAToggle() {
-        HeadingRow torch = new HeadingRow("minecraft.torch", text("block.minecraft.torch"), null, Opening.CLOSED, List.of());
+        HeadingRow torch = new HeadingRow("minecraft.torch", text("block.minecraft.torch"), null, Opening.CLOSED, List.of(), ColumnMark.NONE, "");
 
-        assertTrue(torch.isSameObject(new HeadingRow("minecraft.torch", text("block.minecraft.torch"), null, Opening.ALL, List.of(2))), "opened");
-        assertFalse(torch.isSameObject(new HeadingRow("minecraft.wall_torch", text("block.minecraft.torch"), null, Opening.CLOSED, List.of())), "another block with its name");
-        assertFalse(torch.isSameObject(new HeadingRow("minecraft.torch", text("item.minecraft.torch"), null, Opening.CLOSED, List.of())), "another name with its ID");
+        assertTrue(torch.isSameObject(new HeadingRow("minecraft.torch", text("block.minecraft.torch"), null, Opening.ALL, List.of(2), ColumnMark.NONE, "")), "opened");
+        assertFalse(torch.isSameObject(new HeadingRow("minecraft.wall_torch", text("block.minecraft.torch"), null, Opening.CLOSED, List.of(), ColumnMark.NONE, "")), "another block with its name");
+        assertFalse(torch.isSameObject(new HeadingRow("minecraft.torch", text("item.minecraft.torch"), null, Opening.CLOSED, List.of(), ColumnMark.NONE, "")), "another name with its ID");
     }
 
     /**
@@ -508,7 +531,7 @@ public class StatPickerStateTest {
         StatColumn questsCompleted = new StatColumn("examplemod:quests_completed", new StatText("stat.examplemod.quests_completed", "Quests Completed"), null, "minecraft:writable_book",
                 ValueFormat.of(Form.NUMBER), "examplemod", "examplemod");
         StatPickerState state = new StatPickerState(List.of(questsCompleted), List.of(DIAMOND_ORE_MINED, DIAMOND_ORE_USED),
-                List.of(ZOMBIES_KILLED, zombiesHunted, ghostsHunted, ghostsTamed, wispsHunted, wispsTamed), COLUMNS, StatPickerState.NO_COLUMN, TRANSLATE);
+                List.of(ZOMBIES_KILLED, zombiesHunted, ghostsHunted, ghostsTamed, wispsHunted, wispsTamed), COLUMNS, StatPickerState.NO_COLUMN, TRANSLATE, MOD_NAME_OF);
         state.toggle(headingOf(state.rows(PickerTab.MOBS), "entity.minecraft.zombie"));
         state.toggle(headingOf(state.rows(PickerTab.MOBS), "entity.examplemod.ghost"));
         state.toggle(headingOf(state.rows(PickerTab.MOBS), "entity.examplemod.wisp"));
@@ -516,14 +539,197 @@ public class StatPickerStateTest {
 
         assertAll(
                 () -> assertEquals(
-                        List.of(new HeadingRow("examplemod.ghost", text("entity.examplemod.ghost"), "minecraft:bow", Opening.ALL, List.of()), new StatRow(ghostsHunted, true, 0, false, false),
-                                new StatRow(ghostsTamed, true, 0, false, false), new HeadingRow("examplemod.wisp", text("entity.examplemod.wisp"), null, Opening.ALL, List.of()),
-                                new StatRow(wispsHunted, true, 0, false, true), new StatRow(wispsTamed, true, 0, false, false),
-                                new HeadingRow("minecraft.zombie", text("entity.minecraft.zombie"), null, Opening.ALL, List.of()), new StatRow(ZOMBIES_KILLED, true, 0, false, false),
-                                new StatRow(zombiesHunted, true, 0, false, true)),
+                        List.of(new HeadingRow("examplemod.ghost", text("entity.examplemod.ghost"), "minecraft:bow", Opening.ALL, List.of(), ColumnMark.NONE, "Example Mod"),
+                                new StatRow(ghostsHunted, true, 0, false, false, "Example Mod"), new StatRow(ghostsTamed, true, 0, false, false, "Example Mod"),
+                                new HeadingRow("examplemod.wisp", text("entity.examplemod.wisp"), null, Opening.ALL, List.of(), ColumnMark.NONE, "Example Mod"),
+                                new StatRow(wispsHunted, true, 0, false, true, "Example Mod"), new StatRow(wispsTamed, true, 0, false, false, "Example Mod"),
+                                new HeadingRow("minecraft.zombie", text("entity.minecraft.zombie"), null, Opening.ALL, List.of(), ColumnMark.NONE, ""),
+                                new StatRow(ZOMBIES_KILLED, true, 0, false, false, ""), new StatRow(zombiesHunted, true, 0, false, true, "Example Mod")),
                         state.rows(PickerTab.MOBS), "mobs: the shared bow on the ghost's heading; none on the wisp's and the zombie's, whose stats differ, the bow on its own row"),
                 () -> assertEquals(List.of(diamondOre(Opening.ALL), unmarked(DIAMOND_ORE_MINED, true), unmarked(DIAMOND_ORE_USED, true)), state.rows(PickerTab.ITEMS),
                         "items: the item on the heading only"),
-                () -> assertEquals(List.of(new StatRow(questsCompleted, false, 0, false, true)), state.rows(PickerTab.GENERAL), "general: a row of its own with its icon"));
+                () -> assertEquals(List.of(new StatRow(questsCompleted, false, 0, false, true, "Example Mod")), state.rows(PickerTab.GENERAL), "general: a row of its own with its icon"));
+    }
+
+    /**
+     * Makes a general stat with a name of its own.
+     *
+     * @param modId the ID of the mod it comes from; {@code minecraft} for one of Minecraft's
+     * @param path the stat's path
+     * @param name its name, as the fallback of a made-up key
+     * @return the stat, without type and icon, with an ID in the form the game or the API gives it
+     */
+    private static StatColumn generalOf(String modId, String path, String name) {
+        String statId = modId.equals("minecraft") ? "minecraft.custom:minecraft." + path : modId + ":" + path;
+        return new StatColumn(statId, new StatText("stat." + modId + "." + path, name), null, null, ValueFormat.of(Form.NUMBER), modId, modId);
+    }
+
+    /**
+     * Makes the stat of an item, block or mob whose type and object may come from different mods.
+     *
+     * @param statId the stat's ID
+     * @param name the object's name, as the fallback of a made-up key, the same for each of the object's stats
+     * @param type the stat's type
+     * @param modId the ID of the mod the type comes from
+     * @param objectModId the ID of the mod the object comes from
+     * @return the stat, without an icon
+     */
+    private static StatColumn objectStatOf(String statId, String name, StatText type, String modId, String objectModId) {
+        String objectId = statId.substring(statId.indexOf(':') + 1);
+        return new StatColumn(statId, new StatText("object." + objectId, name), type, null, ValueFormat.of(Form.NUMBER), modId, objectModId);
+    }
+
+    /**
+     * Makes a picker with a name for each mod.
+     *
+     * @param generalStats the General tab's stats
+     * @param objectStats the Items tab's stats
+     * @param columnStatIds the columns' values
+     * @param editedColumnIndex the edited column's index, or {@link StatPickerState#NO_COLUMN}
+     * @param modNames the mods' names by their IDs; Minecraft's is empty
+     * @return the picker's state, without a search
+     */
+    private static StatPickerState pickerWithMods(List<StatColumn> generalStats, List<StatColumn> objectStats, List<String> columnStatIds, int editedColumnIndex, Map<String, String> modNames) {
+        return new StatPickerState(generalStats, objectStats, List.of(), columnStatIds, editedColumnIndex, TRANSLATE, modId -> modId.equals("minecraft") ? "" : modNames.get(modId));
+    }
+
+    /**
+     * The translated names of a tab's rows that stand for an object of their own.
+     *
+     * @param state the picker
+     * @param tab the tab
+     * @return the names, top down
+     */
+    private static List<String> namesIn(StatPickerState state, PickerTab tab) {
+        return objectNames(state.rows(tab));
+    }
+
+    /**
+     * Bug: a mod's stats listed after Minecraft's or grouped by mod, on one tab or on all; lower case sorted after upper case
+     */
+    @Test
+    void t713_everyTabMixesTheModsStatsInByName() {
+        // Given grouped by mod, so a list that keeps the given order or sorts by mod shows
+        List<StatColumn> general = List.of(generalOf("minecraft", "died", "Deaths"), generalOf("minecraft", "jumps", "Jumps"), generalOf("amod", "gold", "gold"), generalOf("zmod", "alpha", "Alpha"));
+        StatText mined = text("stat_type.minecraft.mined");
+        List<StatColumn> objects = List.of(objectStatOf("minecraft.mined:minecraft.dirt", "Dirt", mined, "minecraft", "minecraft"),
+                objectStatOf("minecraft.mined:minecraft.stone", "Stone", mined, "minecraft", "minecraft"), objectStatOf("minecraft.mined:amod.ruby_ore", "ruby ore", mined, "minecraft", "amod"),
+                objectStatOf("minecraft.mined:zmod.amber", "Amber", mined, "minecraft", "zmod"));
+        StatText killed = text("scoreline.stat_type.killed");
+        List<StatColumn> mobs = List.of(objectStatOf("minecraft.killed:minecraft.cow", "Cow", killed, "minecraft", "minecraft"),
+                objectStatOf("minecraft.killed:minecraft.zombie", "Zombie", killed, "minecraft", "minecraft"), objectStatOf("minecraft.killed:amod.ghost", "ghost", killed, "minecraft", "amod"),
+                objectStatOf("minecraft.killed:zmod.bat", "Big Bat", killed, "minecraft", "zmod"));
+        StatPickerState state = new StatPickerState(general, objects, mobs, COLUMNS, StatPickerState.NO_COLUMN, TRANSLATE, MOD_NAME_OF);
+
+        assertAll(() -> assertEquals(List.of("Alpha", "Deaths", "gold", "Jumps"), namesIn(state, PickerTab.GENERAL), "general"),
+                () -> assertEquals(List.of("Amber", "Dirt", "ruby ore", "Stone"), namesIn(state, PickerTab.ITEMS), "items"),
+                () -> assertEquals(List.of("Big Bat", "Cow", "ghost", "Zombie"), namesIn(state, PickerTab.MOBS), "mobs"));
+    }
+
+    /**
+     * Bug: two mods' stats merged into one heading, as their IDs are equal behind the colon and their names are equal
+     */
+    @Test
+    void t714_twoModsStatsWithOnePathAndNameStayApart() {
+        StatText kills = new StatText("stat.kills", "Kills");
+        StatColumn aKills = new StatColumn("amod:kills", kills, null, null, ValueFormat.of(Form.NUMBER), "amod", "amod");
+        StatColumn bKills = new StatColumn("bmod:kills", kills, null, null, ValueFormat.of(Form.NUMBER), "bmod", "bmod");
+        StatPickerState state = pickerWithMods(List.of(aKills, bKills), List.of(), List.of(bKills.statId()), 0, Map.of("amod", "A Mod", "bmod", "B Mod"));
+
+        assertEquals(List.of(new StatRow(aKills, false, 0, false, false, "A Mod"), new StatRow(bKills, false, 0, true, false, "B Mod")), state.rows(PickerTab.GENERAL));
+    }
+
+    /**
+     * Bug: the label on the heading of Minecraft's item or on Minecraft's stats; a mod's item without one; a mod's block with one stat of Minecraft's type without a label; a lone stat of a mod's type
+     * about Minecraft's block labelled as Minecraft's
+     */
+    @Test
+    void t715_eachRowNamesTheModItComesFrom() {
+        StatText minedWith = new StatText("stat_type.examplemod.mined_with", "Mined With");
+        StatColumn swordCrafted = objectStatOf("minecraft.crafted:minecraft.diamond_sword", "Diamond Sword", text("stat_type.minecraft.crafted"), "minecraft", "minecraft");
+        StatColumn swordUsed = objectStatOf("minecraft.used:minecraft.diamond_sword", "Diamond Sword", text("stat_type.minecraft.used"), "minecraft", "minecraft");
+        StatColumn swordMinedWith = objectStatOf("examplemod.mined_with:minecraft.diamond_sword", "Diamond Sword", minedWith, "examplemod", "minecraft");
+        StatColumn rubyCrafted = objectStatOf("minecraft.crafted:examplemod.ruby", "Ruby", text("stat_type.minecraft.crafted"), "minecraft", "examplemod");
+        StatColumn rubyUsed = objectStatOf("minecraft.used:examplemod.ruby", "Ruby", text("stat_type.minecraft.used"), "minecraft", "examplemod");
+        StatColumn rubyOreMined = objectStatOf("minecraft.mined:examplemod.ruby_ore", "Ruby Ore", text("stat_type.minecraft.mined"), "minecraft", "examplemod");
+        // Fire's only stat is the mod's: the row names the type's mod, not Minecraft
+        StatColumn fireMinedWith = objectStatOf("examplemod.mined_with:minecraft.fire", "Fire", minedWith, "examplemod", "minecraft");
+        // As the catalog lists them: Minecraft's stats, then the server's
+        StatPickerState state = pickerOver(List.of(), List.of(rubyOreMined, rubyCrafted, rubyUsed, swordCrafted, swordUsed, STONE_MINED, swordMinedWith, fireMinedWith));
+        state.toggle(headingOf(state.rows(PickerTab.ITEMS), swordCrafted.name().key()));
+        state.toggle(headingOf(state.rows(PickerTab.ITEMS), rubyCrafted.name().key()));
+
+        assertEquals(List.of(new HeadingRow("minecraft.diamond_sword", swordCrafted.name(), null, Opening.ALL, List.of(), ColumnMark.NONE, ""), unmarked(swordCrafted, true), unmarked(swordUsed, true),
+                unmarked(swordMinedWith, true, "Example Mod"), unmarked(fireMinedWith, false, "Example Mod"),
+                new HeadingRow("examplemod.ruby", rubyCrafted.name(), null, Opening.ALL, List.of(), ColumnMark.NONE, "Example Mod"), unmarked(rubyCrafted, true), unmarked(rubyUsed, true),
+                unmarked(rubyOreMined, false, "Example Mod"), unmarked(STONE_MINED, false)), state.rows(PickerTab.ITEMS));
+    }
+
+    /**
+     * Bug: the bar shown on the heading and on its open stat, or missing while the heading hides the stat; grey winning over white
+     */
+    @Test
+    void t716_aHeadingMarksTheStatsItHides() {
+        List<StatColumn> diamondOreStats = List.of(DIAMOND_ORE_MINED, DIAMOND_ORE_USED);
+        String heading = "block.minecraft.diamond_ore";
+        // Opens to all at first, as it holds the edited column's stat
+        StatPickerState both = new StatPickerState(List.of(), diamondOreStats, List.of(), List.of(DIAMOND_ORE_MINED.statId(), DIAMOND_ORE_USED.statId()), 0, TRANSLATE, MOD_NAME_OF);
+        ColumnMark bothOpen = headingOf(both.rows(PickerTab.ITEMS), heading).mark();
+        both.toggle(headingOf(both.rows(PickerTab.ITEMS), heading));
+        ColumnMark bothClosed = headingOf(both.rows(PickerTab.ITEMS), heading).mark();
+        StatPickerState other = new StatPickerState(List.of(), diamondOreStats, List.of(), List.of("", DIAMOND_ORE_USED.statId()), 0, TRANSLATE, MOD_NAME_OF);
+        ColumnMark otherClosed = headingOf(other.rows(PickerTab.ITEMS), heading).mark();
+        other.toggle(headingOf(other.rows(PickerTab.ITEMS), heading));
+        ColumnMark otherOpen = headingOf(other.rows(PickerTab.ITEMS), heading).mark();
+        // The search shows the mined stat only and hides the used one, which column 2 shows
+        other.search("diamond ore mined");
+        ColumnMark otherHiddenByBestMatches = headingOf(other.rows(PickerTab.ITEMS), heading).mark();
+        StatPickerState shown = new StatPickerState(List.of(), diamondOreStats, List.of(), List.of("", DIAMOND_ORE_MINED.statId()), 0, TRANSLATE, MOD_NAME_OF);
+        shown.search("diamond ore mined");
+        StatPickerState neither = new StatPickerState(List.of(), diamondOreStats, List.of(), List.of("", ""), 0, TRANSLATE, MOD_NAME_OF);
+
+        assertAll(() -> assertEquals(ColumnMark.NONE, bothOpen, "both columns' stats, opened to all"), () -> assertEquals(ColumnMark.EDITED, bothClosed, "both columns' stats, closed"),
+                () -> assertEquals(ColumnMark.OTHER, otherClosed, "another column's stat, closed"), () -> assertEquals(ColumnMark.NONE, otherOpen, "another column's stat, opened to all"),
+                () -> assertEquals(ColumnMark.OTHER, otherHiddenByBestMatches, "another column's stat, hidden by the best matches"),
+                () -> assertEquals(ColumnMark.NONE, headingOf(shown.rows(PickerTab.ITEMS), heading).mark(), "another column's stat, shown as a best match"),
+                () -> assertEquals(ColumnMark.NONE, headingOf(neither.rows(PickerTab.ITEMS), heading).mark(), "no column's stat, closed"));
+    }
+
+    /**
+     * Bug: every picker row marked when there is no column, such as in the graph screen; grey and white swapped
+     */
+    @Test
+    void t717_aStatRowsMarkFollowsTheColumns() {
+        assertAll(() -> assertEquals(ColumnMark.EDITED, new StatRow(JUMP, false, 0, true, false, "").mark(), "the edited column's"),
+                () -> assertEquals(ColumnMark.OTHER, new StatRow(JUMP, false, 4, false, false, "").mark(), "another column's"),
+                () -> assertEquals(ColumnMark.NONE, new StatRow(JUMP, false, 0, false, false, "").mark(), "no column's"), () -> assertEquals(List.of(ColumnMark.NONE, ColumnMark.NONE, ColumnMark.NONE),
+                        picker(COLUMNS, StatPickerState.NO_COLUMN).rows(PickerTab.GENERAL).stream().map(row -> ((StatRow) row).mark()).toList(), "without an edited column"));
+    }
+
+    /**
+     * Bug: a mod's stats not found by its name, nor an ore of a mod by its mod's name; the mod's name worth as much as the stat's own, so a word in a stat's name no longer hides the rest
+     */
+    @Test
+    void t718_searchFindsAStatByItsModsName() {
+        // The mods' IDs share no word with their names, so only the names can find them
+        StatColumn coins = generalOf("qm", "coins", "Coins");
+        StatColumn questItems = generalOf("minecraft", "quest_items", "Quest Items");
+        StatColumn rubyOreMined = objectStatOf("minecraft.mined:gw.ruby_ore", "Ruby Ore", text("stat_type.minecraft.mined"), "minecraft", "gw");
+        Map<String, String> modNames = Map.of("qm", "Quest Mod", "gw", "Gemworks");
+        StatPickerState state = pickerWithMods(List.of(coins, questItems), List.of(rubyOreMined), COLUMNS, StatPickerState.NO_COLUMN, modNames);
+
+        state.search("quest mod");
+        List<String> questMod = namesIn(state, PickerTab.GENERAL);
+        state.search("quest");
+        List<String> quest = namesIn(state, PickerTab.GENERAL);
+        state.search("gemworks");
+        List<String> gemworks = namesIn(state, PickerTab.ITEMS);
+        state.search("minecraft");
+        List<String> minecraftGeneral = namesIn(state, PickerTab.GENERAL);
+        List<String> minecraftItems = namesIn(state, PickerTab.ITEMS);
+
+        assertAll(() -> assertEquals(List.of("Coins"), questMod, "the whole mod's name"), () -> assertEquals(List.of("Quest Items"), quest, "a word in a stat's own name"),
+                () -> assertEquals(List.of("Ruby Ore"), gemworks, "an ore by its mod's name"), () -> assertEquals(List.of("Quest Items"), minecraftGeneral, "Minecraft's general stat by its ID"),
+                () -> assertEquals(List.of("Ruby Ore"), minecraftItems, "Minecraft's type over a mod's ore by its ID"));
     }
 }

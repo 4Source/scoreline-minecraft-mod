@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
@@ -23,6 +24,7 @@ import io.github.foursource.scoreline.api.StatKind;
 import io.github.foursource.scoreline.client.ClientSettings;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
+import io.github.foursource.scoreline.net.wire.ModName;
 import io.github.foursource.scoreline.net.wire.StatDescription;
 import io.github.foursource.scoreline.net.wire.StatTarget;
 import io.github.foursource.scoreline.net.wire.StatText;
@@ -69,6 +71,9 @@ public class StatCatalogTest {
     /** The type of the mod's stats about objects. */
     private static final StatText MINED_WITH = new StatText("stat_type.examplemod.mined_with", "Mined With");
 
+    /** The display names of the mods installed here, as the loader gives them; Minecraft's included, as NeoForge lists it as a mod. */
+    private static final Map<String, String> INSTALLED_MODS = Map.of("minecraft", "Minecraft", "examplemod", "Example Mod (installed)", "othermod", "Other Mod");
+
     /** Every warning the catalog gave, in order. */
     private final List<String> warnings = new ArrayList<>();
     /** How often the catalog said that the server's stats changed. */
@@ -80,7 +85,7 @@ public class StatCatalogTest {
     private final StatCatalog catalog = new StatCatalog(warnings::add, () -> {
         statsChanges++;
         onStatsChanged.run();
-    });
+    }, modId -> Optional.ofNullable(INSTALLED_MODS.get(modId)));
 
     /** Fills vanilla's registries, which the stats and their objects live in; takes several seconds, once per JVM. */
     @BeforeAll
@@ -106,7 +111,18 @@ public class StatCatalogTest {
      * @return the hello
      */
     private static HelloPayload hello(StatDescription... descriptions) {
-        return new HelloPayload(Protocol.VERSION, ServerSettings.REFRESH_INTERVAL.defaultValue(), List.of(), List.of(descriptions));
+        return helloWithMods(List.of(), descriptions);
+    }
+
+    /**
+     * Makes a hello of the current version with the names of some mods and their stats.
+     *
+     * @param mods the mods' names, as the server's loader gives them
+     * @param descriptions the stats, in the server's order
+     * @return the hello
+     */
+    private static HelloPayload helloWithMods(List<ModName> mods, StatDescription... descriptions) {
+        return new HelloPayload(Protocol.VERSION, ServerSettings.REFRESH_INTERVAL.defaultValue(), mods, List.of(descriptions));
     }
 
     /**
@@ -570,5 +586,50 @@ public class StatCatalogTest {
         StatColumn listed = lists.get(listIndex).stream().filter(stat -> stat.statId().equals(statId)).findFirst().orElseThrow();
         assertAll(() -> assertEquals(modId, listed.modId(), statId + ": modId"), () -> assertEquals(objectModId, listed.objectModId(), statId + ": objectModId"),
                 () -> assertEquals(Optional.of(listed), catalog.lookUp(statId), statId + ": looked up"));
+    }
+
+    /**
+     * Bug: Minecraft's stats labelled in the picker; the name of the mod installed here winning over the server's; the name of the last server or hello shown after leaving it or a new hello; null for
+     * an unknown mod
+     */
+    @Test
+    void t703_modNameFromTheHelloElseInstalledElseTheId() {
+        String installedBeforeHello = catalog.modNameOf("examplemod");
+        catalog.onHello(helloWithMods(List.of(new ModName("examplemod", "Example Mod"), new ModName("servermod", "Server Mod")), general(QUESTS)));
+        String fromTheHello = catalog.modNameOf("examplemod");
+        String onlyOnTheServer = catalog.modNameOf("servermod");
+        String onlyInstalled = catalog.modNameOf("othermod");
+        String neither = catalog.modNameOf("unknownmod");
+        String minecraft = catalog.modNameOf("minecraft");
+        // A new hello on the same server, as after a language change, without the server's own mod
+        catalog.onHello(helloWithMods(List.of(new ModName("examplemod", "Example Mod")), general(QUESTS)));
+        String afterHelloWithout = catalog.modNameOf("servermod");
+        catalog.onServerLeft();
+
+        assertAll(() -> assertEquals("Example Mod (installed)", installedBeforeHello, "installed, before a hello"), () -> assertEquals("Example Mod", fromTheHello, "in the hello and installed"),
+                () -> assertEquals("Server Mod", onlyOnTheServer, "only in the hello"), () -> assertEquals("Other Mod", onlyInstalled, "only installed"),
+                () -> assertEquals("unknownmod", neither, "neither: its ID"), () -> assertEquals("", minecraft, "Minecraft, although installed"),
+                () -> assertEquals("servermod", afterHelloWithout, "after a hello without it: its ID"),
+                () -> assertEquals("Example Mod (installed)", catalog.modNameOf("examplemod"), "installed, after leaving"),
+                () -> assertEquals("servermod", catalog.modNameOf("servermod"), "only on the server left: its ID"));
+    }
+
+    /**
+     * Bug: a column marked as left out on a server without Scoreline, or in the main menu; the marker missing after a hello without stats or after {@code /reload}; kept after leaving
+     */
+    @Test
+    void t738_serverStatsKnownFromAHelloUntilLeaving() {
+        boolean beforeHello = catalog.hasServerStats();
+        // At a join the tags arrive before the hello, and on a server without Scoreline no hello follows
+        catalog.onTagsUpdated();
+        boolean tagsWithoutHello = catalog.hasServerStats();
+        catalog.onHello(hello());
+        boolean afterEmptyHello = catalog.hasServerStats();
+        catalog.onTagsUpdated();
+        boolean afterTags = catalog.hasServerStats();
+        catalog.onServerLeft();
+
+        assertAll(() -> assertFalse(beforeHello, "before any hello"), () -> assertFalse(tagsWithoutHello, "tags without a hello"), () -> assertTrue(afterEmptyHello, "after a hello without stats"),
+                () -> assertTrue(afterTags, "after onTagsUpdated"), () -> assertFalse(catalog.hasServerStats(), "after onServerLeft"));
     }
 }

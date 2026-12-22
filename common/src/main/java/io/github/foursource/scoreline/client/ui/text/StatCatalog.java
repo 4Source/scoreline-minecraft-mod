@@ -14,6 +14,7 @@ import org.jspecify.annotations.Nullable;
 
 import io.github.foursource.scoreline.api.StatFormat.Form;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
+import io.github.foursource.scoreline.net.wire.ModName;
 import io.github.foursource.scoreline.net.wire.StatDescription;
 import io.github.foursource.scoreline.net.wire.StatText;
 import io.github.foursource.scoreline.net.wire.ValueFormat;
@@ -47,8 +48,12 @@ public class StatCatalog {
     private final Map<String, Optional<StatColumn>> cache;
     /** Called after the server's stats changed, so a view can forget the columns it keeps. */
     private final Runnable onStatsChanged;
+    /** Gives the display name of a mod installed here by its ID, or empty; asked for a mod the hello does not name. */
+    private final Function<String, Optional<String>> installedModName;
     /** The IDs warned about as unknown; kept until the game closes, so each is warned about once, also after changing servers. */
     private final Set<String> unknownStatIds;
+    /** The display names of the hello's mods by their IDs; empty before the first hello and after the server was left. */
+    private final Map<String, String> mods;
     /** Every general stat, the game's then the server's; null until first asked for and after the server's stats changed. */
     private @Nullable List<StatColumn> generalStats;
     /** The game's general stats, in registry order; null until first asked for, then kept until the game closes. */
@@ -71,12 +76,15 @@ public class StatCatalog {
      *
      * @param warn takes one message per unknown stat ID
      * @param onStatsChanged called after the server's stats changed, so a view can forget the columns it keeps
+     * @param installedModName gives the display name of a mod installed here by its ID, or empty
      */
-    public StatCatalog(Consumer<String> warn, Runnable onStatsChanged) {
+    public StatCatalog(Consumer<String> warn, Runnable onStatsChanged, Function<String, Optional<String>> installedModName) {
         this.warn = warn;
         this.cache = new HashMap<>();
         this.onStatsChanged = onStatsChanged;
+        this.installedModName = installedModName;
         this.unknownStatIds = new HashSet<>();
+        this.mods = new HashMap<>();
     }
 
     /**
@@ -229,6 +237,29 @@ public class StatCatalog {
     }
 
     /**
+     * Names the mod a stat, item, block or mob comes from, for the label in the stat picker.
+     *
+     * @param modId the mod's ID
+     * @return the mod's name, its ID if the name is unknown, or an empty text for Minecraft
+     */
+    public String modNameOf(String modId) {
+        if (modId.equals("minecraft")) {
+            return "";
+        }
+        String fromHello = mods.get(modId);
+        return fromHello != null ? fromHello : installedModName.apply(modId).orElse(modId);
+    }
+
+    /**
+     * Tells whether the stats of a server with Scoreline are known, so that an ID {@link #lookUp} does not find is certain to be left out of the TAB list.
+     *
+     * @return true from a hello until the server is left
+     */
+    public boolean hasServerStats() {
+        return apiStats != null;
+    }
+
+    /**
      * Replaces the server's stats by those of a new hello: after a join, or after the player changed the language.
      *
      * @param hello the hello the server has sent
@@ -240,6 +271,10 @@ public class StatCatalog {
         objectStats = null;
         mobStats = null;
         cache.clear();
+        mods.clear();
+        for (ModName mod : hello.mods()) {
+            mods.put(mod.modId(), mod.name());
+        }
         onStatsChanged.run();
     }
 
@@ -251,6 +286,7 @@ public class StatCatalog {
         objectStats = null;
         mobStats = null;
         cache.clear();
+        mods.clear();
         onStatsChanged.run();
     }
 

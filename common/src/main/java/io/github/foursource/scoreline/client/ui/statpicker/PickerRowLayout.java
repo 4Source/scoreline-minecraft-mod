@@ -1,8 +1,8 @@
 package io.github.foursource.scoreline.client.ui.statpicker;
 
 /**
- * Where the parts of a stat picker's row go across it: from the left the arrow, the icon and the text, at the right end the column numbers. Below a heading, icon and text start further right, so a
- * stat's type is not mistaken for an item. The screen centres them on the row's height.
+ * Where the parts of a stat picker's row go across it: from the left the arrow, the icon and the text, at the right end the mod's name. Below a heading, icon and text start further right, so a stat's
+ * type is not mistaken for an item. The screen centres them on the row's height.
  *
  * @param left the first x of the row's content
  * @param right the first x right of the row's content
@@ -58,22 +58,32 @@ public record PickerRowLayout(int left, int right, boolean isUnderHeading) {
     }
 
     /**
-     * Where the column numbers start, so they end at the row's right end.
+     * The room the mod's name gets: its own width, but at most a third of the row, as a mod's name can be long and the stat's name matters more.
      *
-     * @param columnsWidth the width of the numbers as text; 0 for none
-     * @return the numbers' first x
+     * @param textWidth the width of the whole name; 0 for none
+     * @return the label's width
      */
-    public int columnsX(int columnsWidth) {
-        return right - columnsWidth;
+    public int labelWidth(int textWidth) {
+        return Math.min(textWidth, (right - left) / 3);
     }
 
     /**
-     * Where the text has to end, so a long one does not run into the column numbers.
+     * Where the mod's name starts, so it ends at the row's right end.
      *
-     * @param columnsWidth the width of the numbers as text; 0 for none
+     * @param labelWidth the label's width, as {@link #labelWidth} gives it
+     * @return the label's first x
+     */
+    public int labelX(int labelWidth) {
+        return right - labelWidth;
+    }
+
+    /**
+     * Where the text has to end, so a long one does not run into the mod's name.
+     *
+     * @param labelWidth the label's width, as {@link #labelWidth} gives it; 0 for none
      * @return the first x right of the text's room
      */
-    public int textRight(int columnsWidth) {
-        return columnsWidth == 0 ? right : columnsX(columnsWidth) - GAP;
+    public int textRight(int labelWidth) {
+        return labelWidth == 0 ? right : labelX(labelWidth) - GAP;
     }
 }

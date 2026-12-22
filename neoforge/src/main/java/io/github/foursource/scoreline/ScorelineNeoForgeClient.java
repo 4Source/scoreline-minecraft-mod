@@ -12,6 +12,7 @@ import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import io.github.foursource.scoreline.net.wire.StatText;
 import io.github.foursource.scoreline.platform.NeoForgeServerConnection;
+import io.github.foursource.scoreline.platform.Services;
 import net.minecraft.client.Minecraft;
 import net.minecraft.locale.Language;
 import net.minecraft.resources.Identifier;
@@ -61,7 +62,7 @@ public final class ScorelineNeoForgeClient {
 
         client = new ScorelineClient(new NeoForgeServerConnection(), settings);
 
-        statCatalog = new StatCatalog(ScorelineCommon.LOG::warn, () -> TabViewHook.installed().ifPresent(TabView::onStatsChanged));
+        statCatalog = new StatCatalog(ScorelineCommon.LOG::warn, () -> TabViewHook.installed().ifPresent(TabView::onStatsChanged), Services.PLATFORM::modNameOf);
 
         NeoForgeConfigScreenRegistration.register(container, settings, statCatalog);
 

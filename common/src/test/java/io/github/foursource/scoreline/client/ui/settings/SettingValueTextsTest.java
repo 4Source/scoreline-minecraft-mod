@@ -1,6 +1,9 @@
 package io.github.foursource.scoreline.client.ui.settings;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Optional;
 import java.util.function.Function;
@@ -86,6 +89,20 @@ public class SettingValueTextsTest {
         assertEquals(Component.translatable(StatColumn.NAME_AND_TYPE_KEY, Component.translatableWithFallback("stat.examplemod.balance", "Balance"),
                 Component.translatableWithFallback("stat_type.examplemod.money", "Money")), SettingValueTexts.ofStat("examplemod:balance", serverWithIt), "on a server with the stat");
         assertEquals(Component.literal("examplemod:balance"), SettingValueTexts.ofStat("examplemod:balance", serverWithoutIt), "on a server without it");
+    }
+
+    /**
+     * Bug: a column marked that the server shows; every column with a mod's stat marked in the main menu or on a server without Scoreline; an empty column marked
+     */
+    @Test
+    void t737_leftOutOnlyWhenTheServersStatsAreKnownAndLackIt() {
+        StatColumn balance = new StatColumn("examplemod:balance", new StatText("stat.examplemod.balance", "Balance"), null, null, ValueFormat.of(Form.NUMBER), "examplemod", "examplemod");
+        Function<String, Optional<StatColumn>> lookUp = knowing(balance);
+
+        assertAll(() -> assertTrue(SettingValueTexts.isLeftOut("examplemod:gone", lookUp, true), "an unknown stat, with the server's stats"),
+                () -> assertFalse(SettingValueTexts.isLeftOut("examplemod:balance", lookUp, true), "a known stat, with the server's stats"),
+                () -> assertFalse(SettingValueTexts.isLeftOut("", lookUp, true), "an empty column, with the server's stats"),
+                () -> assertFalse(SettingValueTexts.isLeftOut("examplemod:gone", lookUp, false), "an unknown stat, without the server's stats"));
     }
 
     /**

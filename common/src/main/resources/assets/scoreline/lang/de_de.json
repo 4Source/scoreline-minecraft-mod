@@ -26,6 +26,7 @@
     "scoreline.settings.expand": "aufklappen",
     "scoreline.settings.collapse": "zuklappen",
     "scoreline.settings.joinToChoose": "Betritt eine Welt oder einen Server, um Statistiken auszuwählen",
+    "scoreline.settings.columnLeftOut": "Dieser Server hat diese Statistik nicht, daher fehlt die Spalte",
     "scoreline.settings.unsaved.title": "Änderungen speichern?",
     "scoreline.settings.unsaved.message": "Einige Einstellungen haben Änderungen, die noch nicht gespeichert sind.",
     "scoreline.settings.discard": "Verwerfen",

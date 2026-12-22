@@ -54,7 +54,7 @@ public class StatCatalogBenchmark {
                 throw new IllegalStateException("unexpected catalog warning: " + warning);
             }, () -> {
                 // No view to tell
-            });
+            }, id -> Optional.empty());
         }
 
         /** Fails unless the catalog finds the six stats. */

@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -155,7 +156,7 @@ public class TabViewFrameBenchmark {
                 throw new IllegalStateException("unexpected catalog warning: " + warning);
             }, () -> {
                 // The state is made after the hello, so it has nothing to forget
-            });
+            }, id -> Optional.empty());
             ClientSettings settings = defaultSettings();
             settings.set(ClientSettings.STAT_COLUMNS, statIds);
             settings.set(ClientSettings.HEADER_STYLE, ColumnHeaderStyle.ICON_NAME_AND_TYPE);

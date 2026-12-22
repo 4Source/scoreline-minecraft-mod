@@ -29,8 +29,10 @@ public sealed interface PickerRow {
      * @param iconItemId the ID of the item drawn as its icon, or null when it has none
      * @param opening which of its stats follow this row
      * @param columnNumbers the other columns (from 1) that show one of its stats, in ascending order
+     * @param mark the bar for the stats this heading hides, white before grey; none when it shows them all
+     * @param modName the name of the mod the item, block or mob comes from, or empty for Minecraft's
      */
-    record HeadingRow(String objectId, StatText name, @Nullable String iconItemId, Opening opening, List<Integer> columnNumbers) implements PickerRow {
+    record HeadingRow(String objectId, StatText name, @Nullable String iconItemId, Opening opening, List<Integer> columnNumbers, ColumnMark mark, String modName) implements PickerRow {
         /**
          * Tells whether another heading stands for the same item, block or mob, also when it is opened differently.
          *
@@ -50,8 +52,9 @@ public sealed interface PickerRow {
      * @param columnNumber the other column (from 1) that shows the stat, or 0
      * @param isSelected whether the edited column shows the stat
      * @param shouldShowIcon whether the row draws its stat's icon: the stat has one, and no heading above it shows the same one
+     * @param modName the name of the mod to show at the row's right end, or empty for none
      */
-    record StatRow(StatColumn stat, boolean isUnderHeading, int columnNumber, boolean isSelected, boolean shouldShowIcon) implements PickerRow {
+    record StatRow(StatColumn stat, boolean isUnderHeading, int columnNumber, boolean isSelected, boolean shouldShowIcon, String modName) implements PickerRow {
         /**
          * The sprite that stands for the stat's type: the one vanilla's statistics screen heads the type's column with.
          *
@@ -70,6 +73,23 @@ public sealed interface PickerRow {
             case "stat_type.minecraft.dropped" -> "minecraft:statistics/item_dropped";
             default -> null;
             };
+        }
+
+        /**
+         * The bar of this row.
+         *
+         * @return white for the edited column's stat, grey for another column's, otherwise none
+         */
+        public ColumnMark mark() {
+            if (isSelected) {
+                return ColumnMark.EDITED;
+            }
+            else if (columnNumber != 0) {
+                return ColumnMark.OTHER;
+            }
+            else {
+                return ColumnMark.NONE;
+            }
         }
     }
 }
