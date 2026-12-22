@@ -15,6 +15,8 @@ import java.util.function.Function;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.foursource.scoreline.client.ClientSettings;
 import io.github.foursource.scoreline.client.ColumnHeaderStyle;
@@ -378,14 +380,48 @@ public class SettingsScreenStateTest {
         assertTrue(columnsState.isOpen(columns.entry, "col"), "folded, with a search");
         assertFalse(columnsState.isOpen(columns.entry, "  "), "folded, with a blank query");
 
-        columnsState.toggleOpen(columns.entry);
+        columnsState.toggleOpen(columns.entry, "");
 
         assertTrue(columnsState.isOpen(columns.entry, ""), "opened");
         assertFalse(openWith(columns).isOpen(columns.entry, ""), "a new state while the old one is open");
 
-        columnsState.toggleOpen(columns.entry);
+        columnsState.toggleOpen(columns.entry, "");
 
         assertFalse(columnsState.isOpen(columns.entry, ""), "folded again");
+    }
+
+    /**
+     * Bug: a heading that does nothing during a search, a fold lost when the search text changes, a fold that outlives its search, or a fold during a search that opens or folds the group once the
+     * search is cleared
+     */
+    @ParameterizedTest
+    @CsvSource({ "false, ''", "true, ''", "false, '  '", "true, '  '" })
+    void t739_foldDuringSearchLastsUntilTheSearchIsCleared(boolean isOpenBefore, String cleared) {
+        FakeValue<List<String>> columns = statColumns(ClientSettings.STAT_COLUMNS.defaultValue());
+        SettingsScreenState columnsState = openWith(columns);
+        if (isOpenBefore) {
+            columnsState.toggleOpen(columns.entry, "  ");
+        }
+
+        columnsState.toggleOpen(columns.entry, "col");
+
+        assertFalse(columnsState.isOpen(columns.entry, "col"), "folded during the search");
+        assertEquals(isOpenBefore, columnsState.isOpen(columns.entry, ""), "without a search, after the fold");
+
+        columnsState.toggleOpen(columns.entry, "col");
+
+        assertTrue(columnsState.isOpen(columns.entry, "col"), "opened again during the search");
+        assertEquals(isOpenBefore, columnsState.isOpen(columns.entry, ""), "without a search, after opening again");
+
+        columnsState.toggleOpen(columns.entry, "col");
+        columnsState.changeSearch("colu");
+
+        assertFalse(columnsState.isOpen(columns.entry, "colu"), "folded, after the search text changed");
+
+        columnsState.changeSearch(cleared);
+
+        assertEquals(isOpenBefore, columnsState.isOpen(columns.entry, cleared), "after the search was cleared");
+        assertTrue(columnsState.isOpen(columns.entry, "col"), "in a new search");
     }
 
     /**
