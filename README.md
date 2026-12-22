@@ -8,4 +8,4 @@ Downloads, installation, supported versions, settings and everything else about 
 
 ## Contributing
 
-Bug reports and feature requests are welcome in the [issue tracker](https://github.com/4Source/scoreline-minecraft-mod/issues). If you want to work on something larger, please open an issue first so we can talk about the approach.
+Bug reports, ideas, translations and code are all welcome. The [contribution guide](.github/CONTRIBUTING.md) explains how each of them works, and [DEVELOPMENT.md](.github/DEVELOPMENT.md) how to build Scoreline. For questions, there are the [Q&A discussions](https://github.com/4Source/scoreline-minecraft-mod/discussions/categories/q-a).
