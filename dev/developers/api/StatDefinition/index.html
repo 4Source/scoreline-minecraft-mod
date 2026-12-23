@@ -1,0 +1,2238 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A leaderboard in your Minecraft TAB list.">
+      
+      
+      
+        <link rel="canonical" href="https://4source.github.io/scoreline-minecraft-mod/dev/developers/api/StatDefinition/">
+      
+      
+        <link rel="prev" href="../StatProvider/">
+      
+      
+        <link rel="next" href="../StatAbout/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>StatDefinition - Scoreline</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#StatDefinition" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="Scoreline" class="md-header__button md-logo" aria-label="Scoreline" data-md-component="logo">
+      
+  <img src="../../../assets/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Scoreline
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              StatDefinition
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/4Source/scoreline-minecraft-mod" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    4Source/scoreline-minecraft-mod
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="Scoreline" class="md-nav__button md-logo" aria-label="Scoreline" data-md-component="logo">
+      
+  <img src="../../../assets/logo.svg" alt="logo">
+
+    </a>
+    Scoreline
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/4Source/scoreline-minecraft-mod" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    4Source/scoreline-minecraft-mod
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../download/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Download
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../config-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Config files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../common-issues/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Common issues
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Features
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Features
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../features/tab-list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The TAB list
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../features/choosing-columns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing columns
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../features/mod-stats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stats from mods
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Players
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Players
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../players/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server admins
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Server admins
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../admins/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mod developers
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Mod developers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../when-to-use-the-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    When to use the API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../defining-stats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Defining stats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_5" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API reference
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_9_5" id="__nav_9_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_9_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../StatProvider/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    StatProvider
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    StatDefinition
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    StatDefinition
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.NO_VALUE" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        NO_VALUE
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.MAX_ID_LENGTH" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MAX_ID_LENGTH
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.MAX_KEY_LENGTH" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MAX_KEY_LENGTH
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.general" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        general(id, nameKey, kind, value)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.general-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        general(namespace, path, kind, value)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.about" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        about(about, id, typeKey, kind, value)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.about-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        about(about, namespace, path, kind, value)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        id()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.nameKey" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        nameKey()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.typeKey" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        typeKey()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.unitKey" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        unitKey()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.kind" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        kind()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.format" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        format()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.about-3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        about()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.icon" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        icon()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.valueOf" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        valueOf(player, object)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.Builder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        StatDefinition.Builder
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="StatDefinition.Builder">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#StatDefinition.Builder.typeKey" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        typeKey(typeKey)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#StatDefinition.Builder.type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        type(path)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#StatDefinition.Builder.format" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        format(format)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#StatDefinition.Builder.icon" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        icon(icon)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#StatDefinition.Builder.build" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        build()
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../StatAbout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    StatAbout
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../StatFormat/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    StatFormat
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../StatKind/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    StatKind
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
+        
+          
+          <label class="md-nav__link" for="__nav_10" id="__nav_10_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release information
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Release information
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.NO_VALUE" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        NO_VALUE
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.MAX_ID_LENGTH" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MAX_ID_LENGTH
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.MAX_KEY_LENGTH" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MAX_KEY_LENGTH
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.general" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        general(id, nameKey, kind, value)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.general-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        general(namespace, path, kind, value)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.about" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        about(about, id, typeKey, kind, value)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.about-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        about(about, namespace, path, kind, value)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        id()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.nameKey" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        nameKey()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.typeKey" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        typeKey()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.unitKey" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        unitKey()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.kind" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        kind()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.format" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        format()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.about-3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        about()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.icon" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        icon()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.valueOf" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        valueOf(player, object)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#StatDefinition.Builder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        StatDefinition.Builder
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="StatDefinition.Builder">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#StatDefinition.Builder.typeKey" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        typeKey(typeKey)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#StatDefinition.Builder.type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        type(path)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#StatDefinition.Builder.format" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        format(format)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#StatDefinition.Builder.icon" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        icon(icon)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#StatDefinition.Builder.build" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        build()
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="StatDefinition"><code>StatDefinition</code><a class="headerlink" href="#StatDefinition" title="Permanent link">&para;</a></h1>
+<div class="highlight"><pre><span></span><code><span class="kd">class</span> <span class="nc">StatDefinition</span>
+</code></pre></div>
+<p>One stat a mod adds to Scoreline: its name, how its values are written and where they come from. Start with <a href="./#StatDefinition.general"><code>general</code></a> for a stat that stands alone ("Quests Completed"), or with <a href="./#StatDefinition.about"><code>about</code></a> for one about items, blocks or mobs ("Times Sold"), and end with <a href="./#StatDefinition.Builder.build"><code>StatDefinition.Builder.build</code></a>.</p>
+<p>Immutable. Texts are translation keys from the mod's own language files; Scoreline reads them on the server, so players without the mod see them too.</p>
+<h2 id="StatDefinition.NO_VALUE"><code>NO_VALUE</code><a class="headerlink" href="#StatDefinition.NO_VALUE" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="kd">static</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="n">NO_VALUE</span>
+</code></pre></div>
+<p>What the value function returns for a player who has no value.</p>
+<h2 id="StatDefinition.MAX_ID_LENGTH"><code>MAX_ID_LENGTH</code><a class="headerlink" href="#StatDefinition.MAX_ID_LENGTH" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="kd">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">MAX_ID_LENGTH</span>
+</code></pre></div>
+<p>The most characters an ID may have, with its namespace and the colon. Applies to the IDs of the stat, of what it is about and of its icon.</p>
+<h2 id="StatDefinition.MAX_KEY_LENGTH"><code>MAX_KEY_LENGTH</code><a class="headerlink" href="#StatDefinition.MAX_KEY_LENGTH" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="kd">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">MAX_KEY_LENGTH</span>
+</code></pre></div>
+<p>The most characters a translation key may have. A key also needs at least one character, and only printable ASCII characters without spaces are allowed.</p>
+<h2 id="StatDefinition.general"><code>general(id, nameKey, kind, value)</code><a class="headerlink" href="#StatDefinition.general" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="kd">static</span><span class="w"> </span><span class="n">StatDefinition</span><span class="p">.</span><span class="na">Builder</span><span class="w"> </span><span class="nf">general</span><span class="p">(</span>
+<span class="w">        </span><span class="n">Identifier</span><span class="w"> </span><span class="n">id</span><span class="p">,</span>
+<span class="w">        </span><span class="n">String</span><span class="w"> </span><span class="n">nameKey</span><span class="p">,</span>
+<span class="w">        </span><span class="n">StatKind</span><span class="w"> </span><span class="n">kind</span><span class="p">,</span>
+<span class="w">        </span><span class="n">ToLongFunction</span><span class="o">&lt;</span><span class="n">ServerPlayer</span><span class="o">&gt;</span><span class="w"> </span><span class="n">value</span><span class="p">)</span>
+</code></pre></div>
+<p>Starts a general stat: one value per player.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>the stat's ID, with the mod's ID as namespace</td>
+</tr>
+<tr>
+<td><code>nameKey</code></td>
+<td>the translation key of its name</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td>how its value changes over time</td>
+</tr>
+<tr>
+<td><code>value</code></td>
+<td>gives a player's value, or <a href="./#StatDefinition.NO_VALUE"><code>NO_VALUE</code></a>; called on the server thread for every request, so it must be fast</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Returns</strong> the builder</p>
+<p><strong>Throws</strong> <code>IllegalArgumentException</code> when an ID or the key breaks a limit, see <a href="./#StatDefinition.MAX_ID_LENGTH"><code>MAX_ID_LENGTH</code></a> and <a href="./#StatDefinition.MAX_KEY_LENGTH"><code>MAX_KEY_LENGTH</code></a></p>
+<h2 id="StatDefinition.general-2"><code>general(namespace, path, kind, value)</code><a class="headerlink" href="#StatDefinition.general-2" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="kd">static</span><span class="w"> </span><span class="n">StatDefinition</span><span class="p">.</span><span class="na">Builder</span><span class="w"> </span><span class="nf">general</span><span class="p">(</span>
+<span class="w">        </span><span class="n">String</span><span class="w"> </span><span class="n">namespace</span><span class="p">,</span>
+<span class="w">        </span><span class="n">String</span><span class="w"> </span><span class="n">path</span><span class="p">,</span>
+<span class="w">        </span><span class="n">StatKind</span><span class="w"> </span><span class="n">kind</span><span class="p">,</span>
+<span class="w">        </span><span class="n">ToLongFunction</span><span class="o">&lt;</span><span class="n">ServerPlayer</span><span class="o">&gt;</span><span class="w"> </span><span class="n">value</span><span class="p">)</span>
+</code></pre></div>
+<p>Starts a general stat like <a href="./#StatDefinition.general"><code>general</code></a>, with the ID <code>&lt;namespace&gt;:&lt;path&gt;</code> and the name's translation key <code>stat.&lt;namespace&gt;.&lt;path&gt;</code>.</p>
+<p>The built key must keep to <a href="./#StatDefinition.MAX_KEY_LENGTH"><code>MAX_KEY_LENGTH</code></a> too. For an ID too long for that, use the other version with a shorter key.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>namespace</code></td>
+<td>the mod's ID</td>
+</tr>
+<tr>
+<td><code>path</code></td>
+<td>the stat's own part of the ID</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td>how its value changes over time</td>
+</tr>
+<tr>
+<td><code>value</code></td>
+<td>gives a player's value, or <a href="./#StatDefinition.NO_VALUE"><code>NO_VALUE</code></a>; called on the server thread for every request, so it must be fast</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Returns</strong> the builder</p>
+<p><strong>Throws</strong> <code>IdentifierException</code> when the namespace or path holds a character an ID does not allow</p>
+<p><strong>Throws</strong> <code>IllegalArgumentException</code> when the ID or the built key is too long</p>
+<h2 id="StatDefinition.about"><code>about(about, id, typeKey, kind, value)</code><a class="headerlink" href="#StatDefinition.about" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="kd">static</span><span class="w"> </span><span class="o">&lt;</span><span class="n">T</span><span class="o">&gt;</span><span class="w"> </span><span class="n">StatDefinition</span><span class="p">.</span><span class="na">Builder</span><span class="w"> </span><span class="nf">about</span><span class="p">(</span>
+<span class="w">        </span><span class="n">StatAbout</span><span class="o">&lt;</span><span class="n">T</span><span class="o">&gt;</span><span class="w"> </span><span class="n">about</span><span class="p">,</span>
+<span class="w">        </span><span class="n">Identifier</span><span class="w"> </span><span class="n">id</span><span class="p">,</span>
+<span class="w">        </span><span class="n">String</span><span class="w"> </span><span class="n">typeKey</span><span class="p">,</span>
+<span class="w">        </span><span class="n">StatKind</span><span class="w"> </span><span class="n">kind</span><span class="p">,</span>
+<span class="w">        </span><span class="n">ToLongBiFunction</span><span class="o">&lt;</span><span class="n">ServerPlayer</span><span class="p">,</span><span class="w"> </span><span class="n">T</span><span class="o">&gt;</span><span class="w"> </span><span class="n">value</span><span class="p">)</span>
+</code></pre></div>
+<p>Starts a stat about an item, block or mob, or about several of them: one value per player for each.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;T&gt;</code></td>
+<td>what the stat is about: an item, a block or an entity type</td>
+</tr>
+<tr>
+<td><code>about</code></td>
+<td>what the stat is about</td>
+</tr>
+<tr>
+<td><code>id</code></td>
+<td>the stat's ID, with the mod's ID as namespace</td>
+</tr>
+<tr>
+<td><code>typeKey</code></td>
+<td>the translation key of what it measures, such as "Times Sold"; the object's own name is added to it</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td>how its value changes over time</td>
+</tr>
+<tr>
+<td><code>value</code></td>
+<td>gives a player's value for an object, or <a href="./#StatDefinition.NO_VALUE"><code>NO_VALUE</code></a>; called on the server thread for every request, so it must be fast</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Returns</strong> the builder</p>
+<p><strong>Throws</strong> <code>IllegalArgumentException</code> when an ID or the key breaks a limit, see <a href="./#StatDefinition.MAX_ID_LENGTH"><code>MAX_ID_LENGTH</code></a> and <a href="./#StatDefinition.MAX_KEY_LENGTH"><code>MAX_KEY_LENGTH</code></a></p>
+<h2 id="StatDefinition.about-2"><code>about(about, namespace, path, kind, value)</code><a class="headerlink" href="#StatDefinition.about-2" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="kd">static</span><span class="w"> </span><span class="o">&lt;</span><span class="n">T</span><span class="o">&gt;</span><span class="w"> </span><span class="n">StatDefinition</span><span class="p">.</span><span class="na">Builder</span><span class="w"> </span><span class="nf">about</span><span class="p">(</span>
+<span class="w">        </span><span class="n">StatAbout</span><span class="o">&lt;</span><span class="n">T</span><span class="o">&gt;</span><span class="w"> </span><span class="n">about</span><span class="p">,</span>
+<span class="w">        </span><span class="n">String</span><span class="w"> </span><span class="n">namespace</span><span class="p">,</span>
+<span class="w">        </span><span class="n">String</span><span class="w"> </span><span class="n">path</span><span class="p">,</span>
+<span class="w">        </span><span class="n">StatKind</span><span class="w"> </span><span class="n">kind</span><span class="p">,</span>
+<span class="w">        </span><span class="n">ToLongBiFunction</span><span class="o">&lt;</span><span class="n">ServerPlayer</span><span class="p">,</span><span class="w"> </span><span class="n">T</span><span class="o">&gt;</span><span class="w"> </span><span class="n">value</span><span class="p">)</span>
+</code></pre></div>
+<p>Starts a stat like <a href="./#StatDefinition.about"><code>about</code></a>, with the ID <code>&lt;namespace&gt;:&lt;path&gt;</code> and the type's translation key <code>stat_type.&lt;namespace&gt;.&lt;path&gt;</code>.</p>
+<p>The built key must keep to <a href="./#StatDefinition.MAX_KEY_LENGTH"><code>MAX_KEY_LENGTH</code></a> too. For an ID too long for that, use the other version with a shorter key.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;T&gt;</code></td>
+<td>what the stat is about: an item, a block or an entity type</td>
+</tr>
+<tr>
+<td><code>about</code></td>
+<td>what the stat is about</td>
+</tr>
+<tr>
+<td><code>namespace</code></td>
+<td>the mod's ID</td>
+</tr>
+<tr>
+<td><code>path</code></td>
+<td>the stat's own part of the ID</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td>how its value changes over time</td>
+</tr>
+<tr>
+<td><code>value</code></td>
+<td>gives a player's value for an object, or <a href="./#StatDefinition.NO_VALUE"><code>NO_VALUE</code></a>; called on the server thread for every request, so it must be fast</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Returns</strong> the builder</p>
+<p><strong>Throws</strong> <code>IdentifierException</code> when the namespace or path holds a character an ID does not allow</p>
+<p><strong>Throws</strong> <code>IllegalArgumentException</code> when an ID or the built key is too long</p>
+<h2 id="StatDefinition.id"><code>id()</code><a class="headerlink" href="#StatDefinition.id" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="n">Identifier</span><span class="w"> </span><span class="nf">id</span><span class="p">()</span>
+</code></pre></div>
+<p>Gives the stat's ID.</p>
+<p><strong>Returns</strong> the ID</p>
+<h2 id="StatDefinition.nameKey"><code>nameKey()</code><a class="headerlink" href="#StatDefinition.nameKey" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="nd">@Nullable</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="nf">nameKey</span><span class="p">()</span>
+</code></pre></div>
+<p>Gives the translation key of a general stat's name.</p>
+<p><strong>Returns</strong> the key, or null for a stat about something, which is named after that</p>
+<h2 id="StatDefinition.typeKey"><code>typeKey()</code><a class="headerlink" href="#StatDefinition.typeKey" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="nd">@Nullable</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="nf">typeKey</span><span class="p">()</span>
+</code></pre></div>
+<p>Gives the translation key of what the stat measures.</p>
+<p><strong>Returns</strong> the key, or null for a general stat without a type</p>
+<h2 id="StatDefinition.unitKey"><code>unitKey()</code><a class="headerlink" href="#StatDefinition.unitKey" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="nd">@Nullable</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="nf">unitKey</span><span class="p">()</span>
+</code></pre></div>
+<p>Gives the whole translation key of the unit. The format alone cannot give it, because the key may hold the namespace of this stat's ID.</p>
+<p><strong>Returns</strong> the key, or null without a unit</p>
+<h2 id="StatDefinition.kind"><code>kind()</code><a class="headerlink" href="#StatDefinition.kind" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="n">StatKind</span><span class="w"> </span><span class="nf">kind</span><span class="p">()</span>
+</code></pre></div>
+<p>Tells how the value changes over time.</p>
+<p><strong>Returns</strong> the kind</p>
+<h2 id="StatDefinition.format"><code>format()</code><a class="headerlink" href="#StatDefinition.format" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="n">StatFormat</span><span class="w"> </span><span class="nf">format</span><span class="p">()</span>
+</code></pre></div>
+<p>Tells how the values are written.</p>
+<p><strong>Returns</strong> the format, <a href="../StatFormat/#StatFormat.number"><code>StatFormat.number</code></a> when none was set</p>
+<h2 id="StatDefinition.about-3"><code>about()</code><a class="headerlink" href="#StatDefinition.about-3" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="nd">@Nullable</span><span class="w"> </span><span class="n">StatAbout</span><span class="o">&lt;?&gt;</span><span class="w"> </span><span class="nf">about</span><span class="p">()</span>
+</code></pre></div>
+<p>Gives what the stat is about.</p>
+<p><strong>Returns</strong> what it is about, or null for a general stat</p>
+<h2 id="StatDefinition.icon"><code>icon()</code><a class="headerlink" href="#StatDefinition.icon" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="nd">@Nullable</span><span class="w"> </span><span class="n">Item</span><span class="w"> </span><span class="nf">icon</span><span class="p">()</span>
+</code></pre></div>
+<p>Gives the icon that was set.</p>
+<p><strong>Returns</strong> the item, or null when none was set, as for every stat about an item or block</p>
+<h2 id="StatDefinition.valueOf"><code>valueOf(player, object)</code><a class="headerlink" href="#StatDefinition.valueOf" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="kt">long</span><span class="w"> </span><span class="nf">valueOf</span><span class="p">(</span><span class="n">ServerPlayer</span><span class="w"> </span><span class="n">player</span><span class="p">,</span><span class="w"> </span><span class="nd">@Nullable</span><span class="w"> </span><span class="n">Object</span><span class="w"> </span><span class="n">object</span><span class="p">)</span>
+</code></pre></div>
+<p>Asks the mod's value function. Public only because Scoreline's server calls it from another package; a mod has no need to call it.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>player</code></td>
+<td>the player</td>
+</tr>
+<tr>
+<td><code>object</code></td>
+<td>the item, block or entity type to get the value for, which must fit <a href="./#StatDefinition.about-3"><code>about</code></a>; null for a general stat</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Returns</strong> the value, or <a href="./#StatDefinition.NO_VALUE"><code>NO_VALUE</code></a> when the player has none</p>
+<h2 id="StatDefinition.Builder"><code>StatDefinition.Builder</code><a class="headerlink" href="#StatDefinition.Builder" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="kd">class</span> <span class="nc">StatDefinition</span><span class="p">.</span><span class="na">Builder</span>
+</code></pre></div>
+<p>Collects what is optional about a stat. Each method changes this builder and returns it.</p>
+<h3 id="StatDefinition.Builder.typeKey"><code>typeKey(typeKey)</code><a class="headerlink" href="#StatDefinition.Builder.typeKey" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="n">StatDefinition</span><span class="p">.</span><span class="na">Builder</span><span class="w"> </span><span class="nf">typeKey</span><span class="p">(</span><span class="n">String</span><span class="w"> </span><span class="n">typeKey</span><span class="p">)</span>
+</code></pre></div>
+<p>Sets the type of a general stat by its whole translation key, for a key of another pattern than <a href="./#StatDefinition.Builder.type"><code>type</code></a> builds. It replaces a type set earlier.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>typeKey</code></td>
+<td>the translation key of the type</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Returns</strong> this builder</p>
+<p><strong>Throws</strong> <code>IllegalStateException</code> for a stat about something, whose type is already given</p>
+<p><strong>Throws</strong> <code>IllegalArgumentException</code> when the key breaks a limit, see <a href="./#StatDefinition.MAX_KEY_LENGTH"><code>StatDefinition.MAX_KEY_LENGTH</code></a></p>
+<h3 id="StatDefinition.Builder.type"><code>type(path)</code><a class="headerlink" href="#StatDefinition.Builder.type" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="n">StatDefinition</span><span class="p">.</span><span class="na">Builder</span><span class="w"> </span><span class="nf">type</span><span class="p">(</span><span class="n">String</span><span class="w"> </span><span class="n">path</span><span class="p">)</span>
+</code></pre></div>
+<p>Sets the type of a general stat, for a mod that measures the same of several things: "Wizards: Reputation" and "Thieves: Reputation" share the type "Reputation". It replaces a type set earlier.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>path</code></td>
+<td>the last part of the type's translation key: <code>reputation</code> stands for <code>stat_type.&lt;namespace&gt;.reputation</code>, with the namespace of the stat's ID</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Returns</strong> this builder</p>
+<p><strong>Throws</strong> <code>IllegalStateException</code> for a stat about something, whose type is already given</p>
+<p><strong>Throws</strong> <code>IdentifierException</code> when the path holds a character an ID does not allow</p>
+<p><strong>Throws</strong> <code>IllegalArgumentException</code> when the built key is too long, see <a href="./#StatDefinition.MAX_KEY_LENGTH"><code>StatDefinition.MAX_KEY_LENGTH</code></a></p>
+<h3 id="StatDefinition.Builder.format"><code>format(format)</code><a class="headerlink" href="#StatDefinition.Builder.format" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="n">StatDefinition</span><span class="p">.</span><span class="na">Builder</span><span class="w"> </span><span class="nf">format</span><span class="p">(</span><span class="n">StatFormat</span><span class="w"> </span><span class="n">format</span><span class="p">)</span>
+</code></pre></div>
+<p>Sets how the values are written.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>format</code></td>
+<td>the format</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Returns</strong> this builder</p>
+<p><strong>Throws</strong> <code>IllegalArgumentException</code> when the key of the format's unit breaks a limit, see <a href="./#StatDefinition.MAX_KEY_LENGTH"><code>StatDefinition.MAX_KEY_LENGTH</code></a></p>
+<h3 id="StatDefinition.Builder.icon"><code>icon(icon)</code><a class="headerlink" href="#StatDefinition.Builder.icon" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="n">StatDefinition</span><span class="p">.</span><span class="na">Builder</span><span class="w"> </span><span class="nf">icon</span><span class="p">(</span><span class="n">ItemLike</span><span class="w"> </span><span class="n">icon</span><span class="p">)</span>
+</code></pre></div>
+<p>Sets the item drawn as the stat's icon, for a general stat or one about mobs.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>icon</code></td>
+<td>the item, or a block that has one</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Returns</strong> this builder</p>
+<p><strong>Throws</strong> <code>IllegalStateException</code> for a stat about items or blocks, which shows those</p>
+<p><strong>Throws</strong> <code>IllegalArgumentException</code> for air, for a block without an item, and when the item's ID is longer than <a href="./#StatDefinition.MAX_ID_LENGTH"><code>StatDefinition.MAX_ID_LENGTH</code></a></p>
+<h3 id="StatDefinition.Builder.build"><code>build()</code><a class="headerlink" href="#StatDefinition.Builder.build" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="n">StatDefinition</span><span class="w"> </span><span class="nf">build</span><span class="p">()</span>
+</code></pre></div>
+<p>Makes the stat.</p>
+<p><strong>Returns</strong> the stat</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.sections", "navigation.indexes", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../../javascripts/shared-pages.js"></script>
+      
+        <script src="../../../javascripts/performance.mjs" type="module"></script>
+      
+    
+  </body>
+</html>

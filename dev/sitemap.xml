@@ -2,46 +2,90 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/</loc>
-         <lastmod>2026-12-20</lastmod>
+         <lastmod>2026-12-23</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/changelog/</loc>
-         <lastmod>2026-12-20</lastmod>
+         <lastmod>2026-12-23</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/common-issues/</loc>
-         <lastmod>2026-12-20</lastmod>
+         <lastmod>2026-12-23</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/config-files/</loc>
-         <lastmod>2026-12-20</lastmod>
+         <lastmod>2026-12-23</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/download/</loc>
-         <lastmod>2026-12-20</lastmod>
+         <lastmod>2026-12-23</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/install/</loc>
-         <lastmod>2026-12-20</lastmod>
+         <lastmod>2026-12-23</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/performance/</loc>
-         <lastmod>2026-12-20</lastmod>
+         <lastmod>2026-12-23</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/admins/configuration/</loc>
-         <lastmod>2026-12-20</lastmod>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://4source.github.io/scoreline-minecraft-mod/dev/developers/concepts/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://4source.github.io/scoreline-minecraft-mod/dev/developers/defining-stats/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://4source.github.io/scoreline-minecraft-mod/dev/developers/getting-started/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://4source.github.io/scoreline-minecraft-mod/dev/developers/when-to-use-the-api/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://4source.github.io/scoreline-minecraft-mod/dev/developers/api/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://4source.github.io/scoreline-minecraft-mod/dev/developers/api/StatAbout/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://4source.github.io/scoreline-minecraft-mod/dev/developers/api/StatDefinition/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://4source.github.io/scoreline-minecraft-mod/dev/developers/api/StatFormat/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://4source.github.io/scoreline-minecraft-mod/dev/developers/api/StatKind/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://4source.github.io/scoreline-minecraft-mod/dev/developers/api/StatProvider/</loc>
+         <lastmod>2026-12-23</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/features/choosing-columns/</loc>
-         <lastmod>2026-12-20</lastmod>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://4source.github.io/scoreline-minecraft-mod/dev/features/mod-stats/</loc>
+         <lastmod>2026-12-23</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/features/tab-list/</loc>
-         <lastmod>2026-12-20</lastmod>
+         <lastmod>2026-12-23</lastmod>
     </url>
     <url>
          <loc>https://4source.github.io/scoreline-minecraft-mod/dev/players/configuration/</loc>
-         <lastmod>2026-12-20</lastmod>
+         <lastmod>2026-12-23</lastmod>
     </url>
 </urlset>
