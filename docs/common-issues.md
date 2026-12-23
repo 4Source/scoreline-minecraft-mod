@@ -4,9 +4,9 @@ What you might run into, why it happens and what to do. Something missing or not
 
 ## Holding TAB shows nothing
 
-**Cause:** alone in a singleplayer world, with no scoreboard objective in the list, Minecraft shows no player list, and neither does Scoreline.
+**Cause:** you are alone in your own world and have no stat columns, or only columns whose stats neither your game nor its mods have, such as those of a mod you removed. With no scoreboard objective in the list either, Minecraft shows no player list, and neither does Scoreline.
 
-**Fix:** none needed; the list appears as soon as a second player joins or an objective is shown in the list.
+**Fix:** [choose at least one stat column](features/choosing-columns.md).
 
 ## The TAB list has no stat columns
 

@@ -41,7 +41,7 @@ Nothing is squeezed: a name or heading too long for its column scrolls slowly ba
 
 ## When it does not show
 
-The list shows exactly when Minecraft's would. Alone in a singleplayer world, with no scoreboard objective in the list, there is no list at all, as in Minecraft.
+Alone in a singleplayer world, or on a LAN world nobody has joined yet, the list shows as long as you have [chosen](choosing-columns.md) at least one stat column. With no columns and no scoreboard objective in the list, there is no list at all, as in Minecraft.
 
 ## Other mods
 

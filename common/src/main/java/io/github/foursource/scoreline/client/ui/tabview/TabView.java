@@ -76,4 +76,13 @@ public class TabView {
     public void onStatsChanged() {
         state.forgetColumns();
     }
+
+    /**
+     * Whether the list has at least one stat column. Called through {@link TabViewHook#hasStatColumns} while TAB is held.
+     *
+     * @return {@code true} if there is a column to show, so the list also shows to a player who is alone in their own world
+     */
+    public boolean hasStatColumns() {
+        return state.hasStatColumns();
+    }
 }
