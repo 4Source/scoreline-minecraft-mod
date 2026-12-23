@@ -1560,12 +1560,8 @@
 <li><a href="../../download/">Download</a> Scoreline and put its jar into the <code>mods</code> folder of your development run's game folder: <code>run/mods</code> in a project made from NeoForge's template.</li>
 <li>Start the game with <code>./gradlew runClient</code> and create a world with commands allowed. The game's log now has the line <code>1 API stat definitions from mymod</code>.</li>
 <li>Open <strong>Mods → Scoreline → Config</strong> from the pause menu, click <strong>Stat columns</strong>, then a column's button. Your stat is on the <strong>General</strong> tab, with your mod's name at the right end of its row. Pick it and press <strong>Save</strong>.</li>
-<li>Alone in a world, Minecraft shows no player list unless a scoreboard objective is in it. Add one with these two commands:</li>
+<li>Close the settings and hold TAB: the list has a column <em>Level</em>, also while you are alone in the world. <code>/xp add @s 5 levels</code> changes its value.</li>
 </ol>
-<div class="highlight"><pre><span></span><code>/scoreboard objectives add test dummy
-/scoreboard objectives setdisplay list test
-</code></pre></div>
-<p>Hold TAB: the list has a column <em>Level</em>. <code>/xp add @s 5 levels</code> changes its value.</p>
 <p>If the stat is missing, search the log for a warning from Scoreline; <a href="../concepts/#when-something-goes-wrong">concepts</a> lists them.</p>
 <h2 id="next-steps">Next steps<a class="headerlink" href="#next-steps" title="Permanent link">&para;</a></h2>
 <ul>
