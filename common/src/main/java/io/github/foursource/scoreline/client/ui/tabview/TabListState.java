@@ -51,7 +51,7 @@ public class TabListState {
     private int firstPlayer;
     /** The known columns among {@link #statColumnsCachedSource}, in their order. */
     private @Nullable List<StatColumn> statColumnsCached;
-    /** The chosen stat IDs {@link #statColumnsCached} was made from; null until the first frame that shows columns, and again after {@link #forgetColumns()}. */
+    /** The chosen stat IDs {@link #statColumnsCached} was made from; null until the columns are first needed, and again after {@link #forgetColumns()}. */
     private @Nullable List<String> statColumnsCachedSource;
 
     /**
@@ -97,7 +97,7 @@ public class TabListState {
         }
 
         // No columns without a hello; each header in the player's language
-        List<StatColumn> shown = client.hasServerHello() ? getOrComputeStatColumns() : List.of();
+        List<StatColumn> shown = shownStatColumns();
         List<MeasuredText<T>> statHeaders = new ArrayList<>(shown.size());
         List<Integer> statHeaderWidths = new ArrayList<>(shown.size());
         List<StatValueFormatter> statValueFormatters = new ArrayList<>(shown.size());
@@ -224,6 +224,24 @@ public class TabListState {
     /** Forgets the looked-up stat columns, so the next frame looks them up again. Call it when a stat ID may have another answer than before; a change of the chosen columns needs no call. */
     public void forgetColumns() {
         statColumnsCachedSource = null;
+    }
+
+    /**
+     * Whether the list has at least one stat column, so it is worth showing also to a player who is alone in their own world, where vanilla hides it.
+     *
+     * @return {@code true} if the server sent a hello and the game or the server knows the stat of at least one chosen column
+     */
+    public boolean hasStatColumns() {
+        return !shownStatColumns().isEmpty();
+    }
+
+    /**
+     * The stat columns the list has at the moment. The layout may still leave some out on a narrow screen.
+     *
+     * @return the known columns in the chosen order; none without a hello, as only a server with Scoreline can fill them
+     */
+    private List<StatColumn> shownStatColumns() {
+        return client.hasServerHello() ? getOrComputeStatColumns() : List.of();
     }
 
     /**

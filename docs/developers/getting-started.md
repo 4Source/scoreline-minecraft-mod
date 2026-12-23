@@ -91,14 +91,7 @@ Other languages go into files beside it, such as `de_de.json`. The server sends 
 1. [Download](../download.md) Scoreline and put its jar into the `mods` folder of your development run's game folder: `run/mods` in a project made from NeoForge's template.
 2. Start the game with `./gradlew runClient` and create a world with commands allowed. The game's log now has the line `1 API stat definitions from mymod`.
 3. Open **Mods → Scoreline → Config** from the pause menu, click **Stat columns**, then a column's button. Your stat is on the **General** tab, with your mod's name at the right end of its row. Pick it and press **Save**.
-4. Alone in a world, Minecraft shows no player list unless a scoreboard objective is in it. Add one with these two commands:
-
-```text
-/scoreboard objectives add test dummy
-/scoreboard objectives setdisplay list test
-```
-
-Hold TAB: the list has a column *Level*. `/xp add @s 5 levels` changes its value.
+4. Close the settings and hold TAB: the list has a column *Level*, also while you are alone in the world. `/xp add @s 5 levels` changes its value.
 
 If the stat is missing, search the log for a warning from Scoreline; [concepts](concepts.md#when-something-goes-wrong) lists them.
 

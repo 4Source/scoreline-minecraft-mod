@@ -27,7 +27,7 @@ public class ScorelineClient {
     /** The latest values the server sent; read by the TAB view. */
     private final ClientStats stats;
 
-    /** Whether the TAB view drew a frame since the last tick. Vanilla decides when the list shows, so a drawn frame is the client's only sign that it is shown. */
+    /** Whether the TAB view drew a frame since the last tick. The game's HUD decides when the list shows, so a drawn frame is the client's only sign that it is shown. */
     private boolean drawnSinceLastTick;
 
     /** Whether the TAB view was drawn during the tick before the last one; tells a frame that opens the list from one that continues it. */

@@ -122,6 +122,11 @@ public class TabListStateTest {
         return new StatColumn(statId, new StatText(nameKey, null), null, null, ValueFormat.of(form), "minecraft", "minecraft");
     }
 
+    /** The column of {@link #BALANCE}, as a server with its mod describes it. */
+    private static StatColumn balanceColumn() {
+        return new StatColumn(BALANCE, new StatText("stat.examplemod.balance", "Balance"), null, null, ValueFormat.of(Form.NUMBER), "examplemod", "examplemod");
+    }
+
     /** The texts of a frame's stat headers. */
     private static List<String> headerTexts(TabListFrame<String> frame) {
         return frame.headers().stream().map(MeasuredText::text).toList();
@@ -891,7 +896,7 @@ public class TabListStateTest {
         // The next server has a stat the last one lacked
         settings.set(ClientSettings.STAT_COLUMNS, List.of(PLAY_TIME, BALANCE, "", "", "", ""));
         TabListFrame<String> withoutBalance = state.decideFrame(input.build());
-        serverColumns.put(BALANCE, new StatColumn(BALANCE, new StatText("stat.examplemod.balance", "Balance"), null, null, ValueFormat.of(Form.NUMBER), "examplemod", "examplemod"));
+        serverColumns.put(BALANCE, balanceColumn());
         TabListFrame<String> notTold = state.decideFrame(input.build());
         state.forgetColumns();
         TabListFrame<String> told = state.decideFrame(input.build());
@@ -899,5 +904,76 @@ public class TabListStateTest {
         assertAll(() -> assertEquals(List.of(PLAY_TIME_KEY), headerTexts(withoutBalance), "the stat unknown"),
                 () -> assertEquals(List.of(PLAY_TIME_KEY), headerTexts(notTold), "known, but the state not told"),
                 () -> assertEquals(List.of(PLAY_TIME_KEY, "Balance"), headerTexts(told), "after forgetColumns"));
+    }
+
+    /**
+     * Bug: the list shown to a player alone without columns to fill, or the last server's hello still counting
+     */
+    @Test
+    void t744_statColumnsOnlyWithValidHello() {
+        boolean noHello = state.hasStatColumns();
+        client.onHello(new HelloPayload(0, REFRESH_MILLIS, List.of(), List.of()));
+        boolean invalidHello = state.hasStatColumns();
+        client.onHello(HELLO);
+        boolean validHello = state.hasStatColumns();
+        client.onDisconnect();
+        boolean disconnected = state.hasStatColumns();
+
+        assertAll(() -> assertFalse(noHello, "no hello"), () -> assertFalse(invalidHello, "invalid hello"), () -> assertTrue(validHello, "valid hello"),
+                () -> assertFalse(disconnected, "after the disconnect"));
+    }
+
+    /**
+     * Bug: the chosen IDs counted instead of the known columns
+     */
+    @Test
+    void t745_onlyKnownColumnsCount() {
+        client.onHello(HELLO);
+
+        settings.set(ClientSettings.STAT_COLUMNS, List.of("", "", "", "", "", ""));
+        assertFalse(state.hasStatColumns(), "no columns");
+        settings.set(ClientSettings.STAT_COLUMNS, List.of(UNKNOWN, "", "", "", "", ""));
+        assertFalse(state.hasStatColumns(), "only an unknown stat");
+        settings.set(ClientSettings.STAT_COLUMNS, List.of(UNKNOWN, DEATHS, "", "", "", ""));
+        assertTrue(state.hasStatColumns(), "an unknown and a known stat");
+    }
+
+    /**
+     * Bug: an old answer kept until the next frame, which never comes while the list is hidden
+     */
+    @Test
+    void t746_changedColumnsCountWithoutAFrame() {
+        client.onHello(HELLO);
+        assertTrue(state.hasStatColumns(), "the default columns");
+
+        settings.set(ClientSettings.STAT_COLUMNS, List.of("", "", "", "", "", ""));
+        assertFalse(state.hasStatColumns(), "all columns cleared");
+        settings.set(ClientSettings.STAT_COLUMNS, List.of(JUMPS, "", "", "", "", ""));
+        assertTrue(state.hasStatColumns(), "a column chosen again");
+    }
+
+    /**
+     * Bug: asking counts as drawing, so requests are sent and the wheel is taken while the list is hidden
+     */
+    @Test
+    void t747_askingDoesNotShowTheList() {
+        client.onHello(HELLO);
+
+        assertTrue(state.hasStatColumns(), "has columns");
+        assertFalse(client.isTabViewShown(), "not shown");
+    }
+
+    /**
+     * Bug: the list stays hidden for a player whose only columns are stats of the server's mods
+     */
+    @Test
+    void t748_serverStatCountsOnceKnown() {
+        client.onHello(HELLO);
+        settings.set(ClientSettings.STAT_COLUMNS, List.of(BALANCE, "", "", "", "", ""));
+        assertFalse(state.hasStatColumns(), "the stat unknown");
+
+        serverColumns.put(BALANCE, balanceColumn());
+        state.forgetColumns();
+        assertTrue(state.hasStatColumns(), "the server has the stat");
     }
 }
