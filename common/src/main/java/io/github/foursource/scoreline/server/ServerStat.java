@@ -25,12 +25,13 @@ public interface ServerStat<P> {
     StatKind kind();
 
     /**
-     * Adds this stat's value of each player to the end of that player's row. Called for one stat after the other, it fills the rows in the order of the stats.
+     * Writes this stat's value of each player into that player's row.
      * <p>
      * It takes all players at once, not one per call, so the time a stat needs for an answer is a single measurement.
      *
      * @param players the players to read
-     * @param rows one list of values per player, in the order of {@code players}: {@code rows.get(i)} belongs to {@code players.get(i)}; each gains exactly one value
+     * @param column this stat's place in every row
+     * @param rows one row of values per player, in the order of {@code players}: {@code rows[i]} belongs to {@code players.get(i)}; only {@code rows[i][column]} is written
      */
-    void appendValues(List<P> players, List<List<Long>> rows);
+    void fillColumn(List<P> players, int column, Long[][] rows);
 }

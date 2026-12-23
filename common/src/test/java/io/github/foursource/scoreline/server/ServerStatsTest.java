@@ -1,10 +1,10 @@
 package io.github.foursource.scoreline.server;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -127,9 +127,9 @@ public class ServerStatsTest {
         ServerStat<FakePlayer> stat = stats.find(id).orElseThrow(() -> new AssertionError(id + " was not found"));
         assertEquals(id, stat.id());
         assertEquals(kind, stat.kind(), () -> "kind of " + id);
-        List<List<Long>> rows = List.of(new ArrayList<>(), new ArrayList<>());
-        stat.appendValues(List.of(a, b), rows);
-        assertEquals(List.of(List.of(valueOfA), List.of(valueOfB)), rows, () -> "values of " + id);
+        Long[][] rows = new Long[2][2];
+        stat.fillColumn(List.of(a, b), 1, rows);
+        assertArrayEquals(new Long[][] { { null, valueOfA }, { null, valueOfB } }, rows, () -> "values of " + id);
     }
 
     /**
@@ -372,10 +372,10 @@ public class ServerStatsTest {
 
         byId.forEach((id, stat) -> {
             FakePlayer player = new FakePlayer(new UUID(0, 0xc), Set.of(), Map.of(stat, 21));
-            List<List<Long>> rows = List.of(new ArrayList<>());
+            Long[][] rows = new Long[1][1];
             ServerStat<FakePlayer> found = stats.find(id).orElseThrow(() -> new AssertionError(id + " was not found"));
-            found.appendValues(List.of(player), rows);
-            assertEquals(List.of(List.of(21L)), rows, id);
+            found.fillColumn(List.of(player), 0, rows);
+            assertEquals(21L, rows[0][0], id);
             assertEquals(id, found.id());
             assertEquals(StatKind.COUNTER, found.kind(), id);
         });

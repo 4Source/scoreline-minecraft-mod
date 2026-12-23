@@ -29,10 +29,10 @@ public record ApiStat<P>(GameServer<P> server, String id, ProvidedDefinition pro
     }
 
     @Override
-    public void appendValues(List<P> players, List<List<Long>> rows) {
+    public void fillColumn(List<P> players, int column, Long[][] rows) {
         long start = nanoTime.getAsLong();
         for (int i = 0; i < players.size(); i++) {
-            rows.get(i).add(valueOf(players.get(i)));
+            rows[i][column] = valueOf(players.get(i));
         }
         // One measurement for all players, because the limit is for the whole answer
         long duration = nanoTime.getAsLong() - start;

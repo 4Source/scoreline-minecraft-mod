@@ -32,9 +32,9 @@ public record MinecraftStat<P>(GameServer<P> server, Stat<?> stat) implements Se
     }
 
     @Override
-    public void appendValues(List<P> players, List<List<Long>> rows) {
+    public void fillColumn(List<P> players, int column, Long[][] rows) {
         for (int i = 0; i < players.size(); i++) {
-            rows.get(i).add((long) server.getStatValueOf(players.get(i), stat));
+            rows[i][column] = (long) server.getStatValueOf(players.get(i), stat);
         }
     }
 }

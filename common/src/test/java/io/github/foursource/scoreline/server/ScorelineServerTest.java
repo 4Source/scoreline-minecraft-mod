@@ -550,7 +550,7 @@ public class ScorelineServerTest {
     }
 
     /**
-     * Bug: rows and IDs out of step, because each stat now appends to every row
+     * Bug: rows and IDs out of step, because a stat fills another stat's column
      */
     @Test
     void t681_minecraftAndApiStatsInTheRequestsOrder() {

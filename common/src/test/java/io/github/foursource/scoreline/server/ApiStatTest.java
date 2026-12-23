@@ -3,6 +3,7 @@ package io.github.foursource.scoreline.server;
 import static io.github.foursource.scoreline.api.StatDefinition.NO_VALUE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -88,10 +89,15 @@ public class ApiStatTest {
      * @return one value per player, in their order
      */
     private List<Long> valuesOf(ServerStat<FakePlayer> stat) {
-        List<List<Long>> rows = List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
-        stat.appendValues(players, rows);
-        rows.forEach(row -> assertEquals(1, row.size(), () -> "each player's row should gain one value: " + rows));
-        return rows.stream().map(List::getFirst).toList();
+        Long[][] rows = new Long[players.size()][3];
+        stat.fillColumn(players, 1, rows);
+        List<Long> values = new ArrayList<>();
+        for (Long[] row : rows) {
+            assertNull(row[0], "the column before belongs to another stat");
+            assertNull(row[2], "the column after belongs to another stat");
+            values.add(row[1]);
+        }
+        return values;
     }
 
     /**

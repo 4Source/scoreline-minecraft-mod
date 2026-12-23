@@ -88,9 +88,9 @@ public final class ModMobTests {
 
             Optional<ServerStat<ServerPlayer>> stat = stats.find("testmod.fought:testmod.gem_golem");
             helper.assertTrue(stat.isPresent(), "the mob's stat was not found, about " + about.scope());
-            List<List<Long>> rows = List.of(new ArrayList<>());
-            stat.orElseThrow().appendValues(List.of(player), rows);
-            helper.assertTrue(rows.equals(List.of(List.of(7L))), "wrong value: " + rows);
+            Long[][] rows = new Long[1][1];
+            stat.orElseThrow().fillColumn(List.of(player), 0, rows);
+            helper.assertTrue(Long.valueOf(7).equals(rows[0][0]), "wrong value: " + rows[0][0]);
             helper.assertTrue(warnings.isEmpty(), "unexpected warnings: " + warnings);
             helper.assertTrue(stats.find("testmod.fought:minecraft." + EntityType.getKey(EntityTypes.ARROW).getPath()).isEmpty(), "an arrow is no mob");
         }
