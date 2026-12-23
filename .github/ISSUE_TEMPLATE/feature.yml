@@ -1,0 +1,38 @@
+name: Feature request
+description: An idea for something Scoreline should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do that you can't do today?
+      description: Describe the situation first, not the solution. There may be more than one way to solve it.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could Scoreline solve it?
+      description: What would you see or do? You can drag sketches or screenshots into the field.
+  - type: dropdown
+    id: audience
+    attributes:
+      label: Who is it for?
+      multiple: true
+      options:
+        - Players
+        - Server admins
+        - Developers of other mods
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Is there another way today?
+      description: For example another mod that does it, or a workaround.
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I would like to build this myself. I wait for the label `accepted` before I start.

@@ -1,0 +1,88 @@
+name: Bug report
+description: Something in Scoreline doesn't work as it should, or a text is wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Please look through the [common issues](https://4source.github.io/scoreline-minecraft-mod/latest/common-issues/) first.
+
+        Is it a security problem? Then please don't post it here, but [report it privately](https://github.com/4Source/scoreline-minecraft-mod/security/advisories/new).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens, and what did you expect?
+      description: For a wrong text, name the language and the better text. You can drag screenshots into the field.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I see it myself?
+      placeholder: |
+        1. Join a server with …
+        2. Hold TAB …
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: scoreline-version
+    attributes:
+      label: Scoreline version
+      description: It is in the game's mod list. If the server has another version, name both.
+      placeholder: 0.6.0
+    validations:
+      required: true
+  - type: input
+    id: minecraft-version
+    attributes:
+      label: Minecraft version
+      placeholder: '26.3'
+    validations:
+      required: true
+  # When a Fabric build exists: one version field and one dropdown (happens, does not happen, not tested) for each loader
+  - type: input
+    id: neoforge-version
+    attributes:
+      label: NeoForge version
+      placeholder: 26.3.0.102
+    validations:
+      required: true
+  - type: dropdown
+    id: installed
+    attributes:
+      label: Where is Scoreline installed?
+      options:
+        - On my game and on the server
+        - Only on my game
+        - Only on the server
+        - I play in singleplayer or host a LAN world
+    validations:
+      required: true
+  - type: dropdown
+    id: other-mods
+    attributes:
+      label: With which mods does it happen?
+      description: >-
+        Please try it with only Scoreline first. If it doesn't happen then, add the mods that show their own statistics
+        through Scoreline, and then the others. Mods can get in each other's way, so this helps a lot to find the cause.
+      options:
+        - With only Scoreline
+        - Only together with mods that add statistics to Scoreline
+        - Only together with other mods
+        - I could not try it with fewer mods
+    validations:
+      required: true
+  - type: textarea
+    id: mods
+    attributes:
+      label: Other mods
+      description: Unless it happens with only Scoreline, list the mods with their versions, as few as it takes.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: >-
+        Drag the file `logs/latest.log` from the game's folder into this field, and the server's if you have it. After a
+        crash, add the newest file from `crash-reports`. A log can contain player names and server addresses; remove
+        what you don't want to make public.
