@@ -3,6 +3,7 @@ package io.github.foursource.scoreline.net;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -329,5 +330,33 @@ public class RequestGateTest {
 
         assertEquals(Optional.empty(), gate.admit(P, List.of(DEATHS), expectedRefillMillis - 1));
         assertEquals(Optional.of(List.of(DEATHS)), gate.admit(P, List.of(DEATHS), expectedRefillMillis));
+    }
+
+    /**
+     * Bug: a second budget beside that of the stats requests, so a client gets twice as many answers
+     */
+    @Test
+    void t697_tryAcquireSpendsTheRequestsBudget() {
+        RequestGate gate = gateWithP();
+        for (int i = 0; i < CAP; i++) {
+            assertTrue(gate.tryAcquire(P, 0), "call " + (i + 1) + " of " + CAP + " refused");
+        }
+
+        assertFalse(gate.tryAcquire(P, 0));
+        assertEquals(Optional.empty(), gate.admit(P, List.of(DEATHS), 0));
+        // The time reaches the budget: one request is back after the refill
+        assertTrue(gate.tryAcquire(P, T));
+    }
+
+    /**
+     * Bug: an exception, or an unlimited budget, for a player who has not joined or has left
+     */
+    @Test
+    void t697_tryAcquireRefusesAPlayerWhoIsNotJoined() {
+        RequestGate gate = gateWithP();
+
+        assertFalse(gate.tryAcquire(Q, 0));
+        gate.onLeave(P);
+        assertFalse(gate.tryAcquire(P, 0));
     }
 }

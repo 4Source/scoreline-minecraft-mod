@@ -1,0 +1,21 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev'
+    id 'scoreline-style'
+}
+
+version = '1.0.0'
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(java_version)
+}
+
+neoForge {
+    // Puts Minecraft and NeoForge on the compile class path
+    version = neoforge_version
+}
+
+dependencies {
+    // Only to compile: Scoreline brings these classes when the game runs
+    compileOnly project(':api')
+}

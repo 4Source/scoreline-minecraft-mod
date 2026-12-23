@@ -1,5 +1,7 @@
 package io.github.foursource.scoreline.platform;
 
+import java.util.Optional;
+
 import io.github.foursource.scoreline.platform.services.Platform;
 
 /**
@@ -35,5 +37,13 @@ public class FakePlatform implements Platform {
     public boolean isDevelopmentEnvironment() {
 
         return isDevelopmentEnvironment;
+    }
+
+    /**
+     * Knows one mod, {@code questmod}.
+     */
+    @Override
+    public Optional<String> modNameOf(String modId) {
+        return modId.equals("questmod") ? Optional.of("Quest Mod") : Optional.empty();
     }
 }

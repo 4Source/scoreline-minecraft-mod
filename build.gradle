@@ -6,6 +6,8 @@ plugins {
     alias(libs.plugins.jmh) apply false
     // Mutation testing in common and tools, declared here for the same reason
     alias(libs.plugins.pitest) apply false
+    // Publishes the api jar to Maven Central, declared here for the same reason
+    alias(libs.plugins.maven.publish) apply false
 }
 
 // For the build workflow, whose cache all other jobs read: downloads what any task of the project could need, also the

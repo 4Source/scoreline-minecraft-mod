@@ -1,0 +1,18 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "examplemod"
+version = "1.0.0"
+displayName = "Example Mod"
+# Shown in the mod list's details
+description = "An example for developers: it shows every way a mod can add stats to the player list through Scoreline's API. Its stats are made up, so there is no use in it for playing."
+
+# Scoreline is not listed here: the mod also runs without it, then just nobody asks for its stats
+[[dependencies.examplemod]]
+modId = "minecraft"
+type = "required"
+versionRange = "[26.3, 26.4)"
+ordering = "NONE"
+side = "BOTH"

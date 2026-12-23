@@ -8,19 +8,24 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.infra.Blackhole;
 
 import io.github.foursource.scoreline.client.CountFormat;
+import io.github.foursource.scoreline.client.DecimalsFormat;
 import io.github.foursource.scoreline.client.DistanceFormat;
 import io.github.foursource.scoreline.client.StatValueFormatter;
 import io.github.foursource.scoreline.client.TimeFormat;
+import io.github.foursource.scoreline.client.UnitFormat;
+import io.github.foursource.scoreline.net.wire.StatText;
 
 /**
  * Formatting one stat value, which the TAB view does once per player and stat column every frame. The frame's own benchmark formats only hours of playtime, so the other branches are measured here.
  */
 @State(Scope.Thread)
 public class StatValueFormatBenchmark {
-    /** One branch of the decimal time format or of the distance format, the longest count or the longest tenths; only {@link #b06_formatEveryBranch} takes it, so B-05 runs once. */
+    /**
+     * One branch of the decimal time format or of the distance format, the longest count or the longest number with a decimal place; only {@link #b06_formatEveryBranch} takes it, so B-05 runs once.
+     */
     @State(Scope.Thread)
     public static class Branch {
-        @Param({ "seconds", "minutes", "hours", "days", "years", "largestCount", "centimetres", "metres", "kilometres", "tenths" })
+        @Param({ "seconds", "minutes", "hours", "days", "years", "largestCount", "centimetres", "metres", "kilometres", "decimals" })
         public String branch;
 
         StatValueFormatter formatter;
@@ -28,7 +33,7 @@ public class StatValueFormatBenchmark {
 
         @Setup
         public void setUp() {
-            // The largest value of each decimal time and distance unit before the next one takes over, the longest COUNT, the longest distance and the longest tenths
+            // The largest value of each decimal time and distance unit before the next one takes over, the longest COUNT, the longest distance and the longest number with a decimal place
             switch (branch) {
             case "seconds" -> set(TimeFormat.DECIMAL, 19, " s");
             case "minutes" -> set(TimeFormat.DECIMAL, 1_199, " min");
@@ -40,7 +45,7 @@ public class StatValueFormatBenchmark {
             case "centimetres" -> set(DistanceFormat.METRIC, 50, " cm");
             case "metres" -> set(DistanceFormat.METRIC, 50_000, " m");
             case "kilometres" -> set(DistanceFormat.METRIC, Long.MAX_VALUE, " km");
-            case "tenths" -> set(CountFormat.TENTHS, Long.MIN_VALUE, ".80");
+            case "decimals" -> set(new DecimalsFormat(1), Long.MIN_VALUE, "580.8");
             default -> throw new IllegalStateException("unknown branch " + branch);
             }
         }
@@ -59,11 +64,39 @@ public class StatValueFormatBenchmark {
     private long playTime;
     /** A few deaths. */
     private long deaths;
+    /** An amount of money, in hundredths of a coin. */
+    private long balance;
+    /** Writes {@link #balance}: "1,234.56 coins". */
+    private StatValueFormatter coins;
+    /** The longest amount with nine decimal places whose decimals need the most zeros in front. */
+    private long longestBalance;
+    /** Writes {@link #longestBalance}: "-9,223,372,036.000000001 coins". */
+    private StatValueFormatter nanoCoins;
 
     @Setup
     public void setUp() {
         playTime = 108_000;
         deaths = 12;
+        balance = 123_456;
+        longestBalance = -9_223_372_036_000_000_001L;
+        // The unit's text as the server sent it, for a player without the mod
+        StatText unit = new StatText("examplemod.unit.coins", "%s coins");
+        coins = new UnitFormat(new DecimalsFormat(2), unit, StatText::fallback);
+        nanoCoins = new UnitFormat(new DecimalsFormat(9), unit, StatText::fallback);
+        check(coins.format(balance), "1,234.56 coins");
+        check(nanoCoins.format(longestBalance), "-9,223,372,036.000000001 coins");
+    }
+
+    /**
+     * Checks a text before it is measured, so a unit that is refused cannot quietly measure the number alone.
+     *
+     * @param actual the text
+     * @param expected what it should be
+     */
+    private static void check(String actual, String expected) {
+        if (!actual.equals(expected)) {
+            throw new IllegalStateException(actual + " is not \"" + expected + "\"");
+        }
     }
 
     // B-05: a formatter created per call (new DecimalFormat, NumberFormat.getIntegerInstance), which costs more than the formatting itself
@@ -74,7 +107,7 @@ public class StatValueFormatBenchmark {
     }
 
     // B-06: one branch made slower alone (the seconds through String.format, the years computing every unit again), grouping by string inserts, the decimal format created per call, or
-    // BigDecimal for the tenths
+    // BigDecimal or String.format for the decimals
     @Benchmark
     public String b06_formatEveryBranch(Branch input) {
         return input.formatter.format(input.value);
@@ -131,5 +164,17 @@ public class StatValueFormatBenchmark {
     @Benchmark
     public String b36_formatDigitalTimeBranches(TimeBranch input) {
         return TimeFormat.DIGITAL.format(input.value);
+    }
+
+    // B-47: a DecimalFormat created per call, or the unit's text split more than once
+    @Benchmark
+    public String b47_formatDecimalsWithUnit() {
+        return coins.format(balance);
+    }
+
+    // B-48: the padding built by joining one zero at a time, or BigDecimal for a long number; B-41's values are too short to show it
+    @Benchmark
+    public String b48_formatLongestDecimalsWithUnit() {
+        return nanoCoins.format(longestBalance);
     }
 }

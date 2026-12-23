@@ -1,0 +1,122 @@
+// The classes another mod compiles against. A module of its own, so using anything else of Scoreline here does not compile.
+// Its classes are also packed into Scoreline's jar (multiloader-loader), and common's checks measure them (apiClasses).
+// Not built with multiloader-common, which would publish the jar under the mod's own name and mark it for one loader.
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev'
+    id 'scoreline-style'
+    alias(libs.plugins.maven.publish)
+}
+
+base {
+    archivesName = "${mod_id}-${project.name}-${minecraft_version}"
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(java_version)
+}
+
+tasks.withType(Jar).configureEach {
+    from(rootProject.file('LICENSE')) {
+        rename { "${it}_${mod_name}" }
+    }
+}
+
+tasks.named('javadoc', Javadoc) {
+    // By default the title is the module's name, "api"
+    title = "${mod_name} API"
+}
+
+configurations {
+    // ApiReferenceDoclet of tools, which writes the Javadoc as Markdown
+    apiReferenceDoclet {
+        canBeConsumed = false
+    }
+}
+
+dependencies {
+    apiReferenceDoclet project(':tools')
+}
+
+def apiReference = tasks.register('apiReference', Javadoc) {
+    description = "Writes the API's Javadoc as Markdown pages."
+    group = 'documentation'
+    source = sourceSets.main.allJava
+    classpath = sourceSets.main.compileClasspath
+    destinationDir = layout.buildDirectory.dir('api-reference').get().asFile
+    options.doclet = 'io.github.foursource.scoreline.tools.docs.ApiReferenceDoclet'
+    options.docletpath = configurations.apiReferenceDoclet.files.toList()
+    inputs.files(configurations.apiReferenceDoclet).withPropertyName('doclet').withNormalizer(ClasspathNormalizer)
+    // Options of the standard doclet that Gradle passes by default
+    title = null
+    options.windowTitle = null
+    options.noTimestamp = false
+}
+
+// Puts the pages into the docs site as the developers' API reference. The folder is not in Git, so this runs before every
+// mkdocs build
+tasks.register('docsJavadoc', Sync) {
+    description = "Copies the API's Javadoc into docs/developers/api for the docs site."
+    group = 'documentation'
+    from(apiReference) {
+        include '*.md'
+    }
+    into rootProject.file('docs/developers/api')
+}
+
+neoForge {
+    neoFormVersion = neo_form_version
+}
+
+configurations {
+    // The source folder: each loader compiles it into its own jar
+    apiJava {
+        canBeResolved = false
+        canBeConsumed = true
+    }
+    // The compiled classes alone: common's coverage gate, mutation tests and benchmark rule read them
+    apiClasses {
+        canBeResolved = false
+        canBeConsumed = true
+    }
+}
+
+artifacts {
+    apiJava sourceSets.main.java.sourceDirectories.singleFile
+    // Bound to compileJava, so a consumer's compilation waits for it
+    apiClasses sourceSets.main.java.classesDirectory
+}
+
+// The jar other mods compile against, on Maven Central. The version names Minecraft's too, because the API uses its classes
+mavenPublishing {
+    coordinates(api_group, "${mod_id}-${project.name}", "${version}+${minecraft_version}")
+    publishToMavenCentral()
+    // Central takes only signed files; without a key, publishToMavenLocal still works
+    if (providers.gradleProperty('signingInMemoryKey').present) {
+        signAllPublications()
+    }
+
+    pom {
+        name = "${mod_name} API"
+        description = 'Lets other Minecraft mods add their own stats to Scoreline.'
+        url = 'https://github.com/4Source/scoreline-minecraft-mod'
+        licenses {
+            license {
+                name = 'MIT'
+                url = 'https://opensource.org/license/mit'
+            }
+        }
+        developers {
+            developer {
+                id = mod_author
+                name = mod_author
+                url = 'https://github.com/4Source'
+            }
+        }
+        scm {
+            url = 'https://github.com/4Source/scoreline-minecraft-mod'
+            connection = 'scm:git:https://github.com/4Source/scoreline-minecraft-mod.git'
+            developerConnection = 'scm:git:ssh://git@github.com/4Source/scoreline-minecraft-mod.git'
+        }
+    }
+}

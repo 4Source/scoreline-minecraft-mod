@@ -22,15 +22,21 @@ What you might run into, why it happens and what to do. Something missing or not
 
 ## A column shows only "–"
 
-**Cause:** the server sends no value for this stat. Either it does not know the stat, for example one of a mod that only your game has, or it runs a Scoreline older than v0.5, which answers only play time and deaths.
+**Cause:** the server sends no value for this stat. Either it does not know the stat, for example one of a mod that only your game has, or it runs a Scoreline older than v0.5, which answers only play time and deaths. If the stat comes from a mod on the server, that mod may have failed: Scoreline then switches the stat off until the server restarts, and the server's log has a warning such as `Stat examplemod:balance of the mod examplemod failed and is switched off until the server restarts`, followed by the error.
 
-**Fix:** [choose another stat](features/choosing-columns.md) for the column, or ask the server's admin to update Scoreline. A "–" for a moment after you press TAB is normal: the first values are still on their way.
+**Fix:** [choose another stat](features/choosing-columns.md) for the column, or ask the server's admin to update Scoreline. For a failed stat, the admin can report the error from the log to that mod's author and restart the server. A "–" for a moment after you press TAB is normal: the first values are still on their way. So is a "–" for single players only: the mod has no value for them.
 
 ## A column is missing
 
-**Cause:** the list is too wide for your screen, so columns are left out from the right. Or your game does not know the column's stat, for example because the mod it belongs to was removed; the log then has a warning with the stat's ID.
+**Cause:** the list is too wide for your screen, so columns are left out from the right. Or neither your game nor this server has the column's stat, for example because it belongs to a mod of another server, or to one that was removed. While you are on a server with Scoreline, the column's button in the [settings](features/choosing-columns.md#the-stat-columns) then has yellow text, and your game's log has a warning with the stat's ID. In the main menu and on a server without Scoreline there is neither, since a server you join later may have the stat.
 
-**Fix:** put the stats that matter most into the first columns, or choose the shorter digital or decimal [time format](players/configuration.md#timeFormat) or a smaller GUI scale. For an unknown stat, [choose another one](features/choosing-columns.md) or install its mod again.
+**Fix:** put the stats that matter most into the first columns, or choose the shorter digital or decimal [time format](players/configuration.md#timeFormat) or a smaller GUI scale. For a stat this server does not have, [choose another one](features/choosing-columns.md), or keep the column for the servers that have it.
+
+## A stat has a name such as `stat.examplemod.balance`
+
+**Cause:** the stat comes from a mod on the server that has no text for its name, neither in your language nor in English. The list then shows the text's key. The same happens with `stat_type.…` in place of a type.
+
+**Fix:** none on your side; report it to the mod's author. The server's log has a warning that names the key and the file it is missing from.
 
 ## The stat columns' buttons are greyed out
 

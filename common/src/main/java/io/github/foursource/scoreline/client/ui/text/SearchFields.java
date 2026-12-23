@@ -5,8 +5,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * The texts that describe one thing for {@link FuzzyQuery}, for a stat its translated name, its translated type and its ID. They are folded once when built, so a list whose texts stay the same costs
- * no folding per key press; and since a query takes only this type, no caller can pass a text that is not folded.
+ * The texts that describe one thing for {@link FuzzyQuery}, for a stat its translated name, its translated type, its ID and the names of its mods. They are folded once when built, so a list whose
+ * texts stay the same costs no folding per key press; and since a query takes only this type, no caller can pass a text that is not folded.
  * <p>
  * Each text has a weight that multiplies a word's score in it, so a match in a name can rank above the same match in a description.
  */

@@ -104,10 +104,9 @@ public class UniqueStatListSettingTest {
      * @return one argument per item, with a name for the test report
      */
     static Stream<Arguments> badItems() {
-        return Stream.of(Arguments.of("no type", new JsonPrimitive("diamond_ore")), Arguments.of("no namespace", new JsonPrimitive("minecraft.mined:diamond_ore")),
-                Arguments.of("upper case", new JsonPrimitive("Minecraft.mined:minecraft.x")), Arguments.of("slash in the type", new JsonPrimitive("minecraft/x.custom:minecraft.a")),
-                Arguments.of("257 characters", new JsonPrimitive(idOfLength(Protocol.MAX_STAT_ID_LENGTH + 1))), Arguments.of("number", new JsonPrimitive(42)), Arguments.of("null", JsonNull.INSTANCE),
-                Arguments.of("array", new JsonArray()));
+        return Stream.of(Arguments.of("no type", new JsonPrimitive("diamond_ore")), Arguments.of("upper case", new JsonPrimitive("Minecraft.mined:minecraft.x")),
+                Arguments.of("slash in the type", new JsonPrimitive("minecraft/x.custom:minecraft.a")), Arguments.of("257 characters", new JsonPrimitive(idOfLength(Protocol.MAX_STAT_ID_LENGTH + 1))),
+                Arguments.of("number", new JsonPrimitive(42)), Arguments.of("null", JsonNull.INSTANCE), Arguments.of("array", new JsonArray()));
     }
 
     /**

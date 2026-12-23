@@ -3,6 +3,9 @@ package io.github.foursource.scoreline.platform;
 import java.util.List;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+
+import io.github.foursource.scoreline.api.StatDefinition;
 import io.github.foursource.scoreline.server.GameServer;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
@@ -50,5 +53,15 @@ public class NeoForgeGameServer implements GameServer<ServerPlayer> {
     @Override
     public int getStatValueOf(ServerPlayer player, Stat<?> stat) {
         return player.getStats().getValue(stat);
+    }
+
+    @Override
+    public long getApiValueOf(ServerPlayer player, StatDefinition definition, @Nullable Object object) {
+        return definition.valueOf(player, object);
+    }
+
+    @Override
+    public String getLanguageOf(ServerPlayer player) {
+        return player.clientInformation().language();
     }
 }

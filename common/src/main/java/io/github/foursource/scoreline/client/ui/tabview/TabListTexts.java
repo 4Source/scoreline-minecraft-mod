@@ -1,5 +1,7 @@
 package io.github.foursource.scoreline.client.ui.tabview;
 
+import io.github.foursource.scoreline.net.wire.StatText;
+
 /**
  * Makes the texts Scoreline adds to the list, in the game's language, and measures them with the game's font: the two ways Minecraft makes a text.
  * <p>
@@ -19,7 +21,7 @@ public interface TabListTexts<T> {
     MeasuredText<T> literal(String text);
 
     /**
-     * A text in the player's language, like {@code Component.translatable}: stat headers and the health.
+     * A text in the player's language, like {@code Component.translatable}: the health.
      *
      * @param key the translation key
      * @param args the values the translation puts in its placeholders
@@ -28,12 +30,20 @@ public interface TabListTexts<T> {
     MeasuredText<T> translatable(String key, Object... args);
 
     /**
-     * A translated text whose two arguments are translated too, such as a header "Diamond Ore: Times Mined". Takes exactly two, so a call makes no array.
+     * The name or type of a stat in the player's language: the translation of its key, or its fallback.
+     *
+     * @param text the key with its fallback
+     * @return the text, measured
+     */
+    MeasuredText<T> translatable(StatText text);
+
+    /**
+     * A translated text whose two arguments are a stat's name and type, such as a header "Diamond Ore: Times Mined". Takes exactly two, so a call makes no array.
      *
      * @param key the translation key of the text around the arguments
-     * @param nameKey the translation key of the first argument
-     * @param typeKey the translation key of the second argument
+     * @param name the first argument
+     * @param type the second argument
      * @return the translated text, measured
      */
-    MeasuredText<T> translatableOfKeys(String key, String nameKey, String typeKey);
+    MeasuredText<T> translatableOfTexts(String key, StatText name, StatText type);
 }

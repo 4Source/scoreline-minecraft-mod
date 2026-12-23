@@ -101,6 +101,20 @@ jobs:
             echo "| changelog | the section shown above |"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Show the Maven Central upload (dry run)
+        if: ${{ inputs.dry_run }}
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          minecraft=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2)
+          group=$(grep '^api_group=' gradle.properties | cut -d= -f2)
+          {
+            echo
+            echo "## Maven Central upload (publish.yml, job publish-maven-central, after approval)"
+            echo
+            echo "\`$group:scoreline-api:$VERSION+$minecraft\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Set up Gradle (dry run)
         if: ${{ inputs.dry_run }}
         uses: ./.github/actions/setup-gradle
@@ -141,7 +155,7 @@ jobs:
           fi
           changed=changed
           if previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2> /dev/null) &&
-              git diff --quiet "$previous" HEAD -- docs mkdocs.yml ':(exclude)docs/download.md'; then
+              git diff --quiet "$previous" HEAD -- docs api/src mkdocs.yml ':(exclude)docs/download.md'; then
             changed=unchanged
           fi
           ./gradlew --quiet :tools:docsVersions \
@@ -350,6 +364,10 @@ jobs:
 
       - name: Build
         run: ./gradlew build
+
+      # Everything Maven Central wants except the signatures; uploads nothing
+      - name: Build the API's publication
+        run: ./gradlew :api:publishToMavenLocal
 
       - name: Smoke test with the built jar
         run: scripts/smoke.sh

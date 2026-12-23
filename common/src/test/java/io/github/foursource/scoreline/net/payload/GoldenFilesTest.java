@@ -67,7 +67,6 @@ public class GoldenFilesTest {
         assertFalse(read == 0, "no known golden file found");
     }
 
-    @SuppressWarnings("unchecked")
     private static <T> void check(Path file, int version, byte[] bytes, StreamCodec<ByteBuf, T> codec) {
         ByteBuf buffer = Unpooled.wrappedBuffer(bytes);
         T payload = codec.decode(buffer);

@@ -4,17 +4,28 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
+import io.github.foursource.scoreline.api.StatAbout.Scope;
+import io.github.foursource.scoreline.api.StatAbout.Sort;
+import io.github.foursource.scoreline.api.StatFormat.Form;
+import io.github.foursource.scoreline.api.StatKind;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
-import io.github.foursource.scoreline.net.payload.PlayerStats;
+import io.github.foursource.scoreline.net.wire.ModName;
+import io.github.foursource.scoreline.net.wire.PlayerStats;
+import io.github.foursource.scoreline.net.wire.StatDescription;
+import io.github.foursource.scoreline.net.wire.StatTarget;
+import io.github.foursource.scoreline.net.wire.StatText;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
+import io.github.foursource.scoreline.net.wire.ValueFormat;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 
 /**
  * Writes the golden files of the current protocol version: one example message per payload, encoded with the payload's own codec.
@@ -27,6 +38,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  */
 public final class GoldenWriter {
 
+    /** Never called: the class has only static methods. */
     private GoldenWriter() {}
 
     /**
@@ -65,7 +77,14 @@ public final class GoldenWriter {
         String outFolder = args[0];
 
         // Fixed example data, not the setting's default: a released golden file never changes, even if the default does
-        generate(new HelloPayload(Protocol.VERSION, 2000), HelloPayload.STREAM_CODEC, outFolder);
+        generate(new HelloPayload(Protocol.VERSION, 2000, List.of(new ModName("questmod", "Quest Mod"), new ModName("shopmod", "Händler")),
+                List.of(new StatDescription(Identifier.parse("questmod:gold_earned"), StatKind.GAUGE, new StatText("stat.questmod.gold", "Gold Earned"), new StatText("type.questmod.money", "Money"),
+                        new ValueFormat(Form.DECIMALS, 2, new StatText("unit.questmod.gold", "%s g")), null, Identifier.parse("minecraft:gold_ingot")),
+                        new StatDescription(Identifier.parse("shopmod:times_sold"), StatKind.COUNTER, null, new StatText("type.shopmod.sold", "Times Sold"), ValueFormat.of(Form.NUMBER),
+                                new StatTarget(Sort.ITEM, Scope.TAG, Identifier.parse("minecraft:swords")), null),
+                        new StatDescription(Identifier.parse("questmod:time_ridden"), StatKind.COUNTER, null, new StatText("type.questmod.ridden", "Time Ridden"), new ValueFormat(Form.TIME, 0, null),
+                                new StatTarget(Sort.MOB, Scope.EVERY, null), null))),
+                HelloPayload.STREAM_CODEC, outFolder);
         generate(new StatsRequestPayload(Arrays.asList("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths")), StatsRequestPayload.STREAM_CODEC, outFolder);
         generate(new StatsResponsePayload(Arrays.asList("minecraft.custom:minecraft.play_time", "minecraft.custom:minecraft.deaths"),
                 Arrays.asList(new PlayerStats(new UUID(0xA123456789ABCDEFL, 0xAEDCBA9876543210L), Arrays.asList(72_000L, 3L)),

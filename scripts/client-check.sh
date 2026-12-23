@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Client startup check: starts a real client once and takes it through five steps; four take a screenshot of the TAB
-# list, the last one of each tab of the settings screen.
+# list, the first of them also one of the stat picker, the last one of each tab of the settings screen.
 #   vanilla      joins a vanilla server: the list without stat columns, and no stats_request sent
-#   modded       joins a server with Scoreline and 1 mock player: the list with stat columns
+#   modded       joins a server with Scoreline and 1 mock player: the list with stat columns, then modded-picker.png,
+#                the stat picker for column 3 searched for "Example Mod", whose stats only the server has
 #   modded-objective  joins the same server again, now with 4 mock players, a number objective "Kills" and 1 spectator
 #   modded-many  joins the same server again, now with 45 mock players: 20 of them, five rows down, the scroll bar;
 #                then modded-many-narrow.png, in a narrower window, which leaves stat columns out
@@ -10,12 +11,13 @@
 #                group open), settings-2.png (Server), settings-3.png (the stat picker for column 3), then 30 made-up
 #                settings: settings-4.png (top), settings-5.png (scrolled), settings-6.png (scrolled, in a narrower
 #                window, no description panel)
-# The client's settings file chooses six stat columns, so the headers show icons.
+# The client's settings file chooses six stat columns, so the headers show icons; the fourth is Example Mod's balance,
+# which the client lacks: the server with Scoreline names it in its hello, the singleplayer world leaves it out.
 # The server with Scoreline moves on to the next step's mock players each time the client leaves it.
 # The screenshots and the logs land in build/client-check/; a person looks at the screenshots. The check fails when
 # a step logs "failed" or never logs "ok", when the client did not log "Scoreline <version> loaded", when the
-# vanilla step sent a stats_request, when a modded step received no stats_response, when the settings step left
-# fewer than six screenshots, when mod loading warned about Scoreline (other mods' warnings are only listed), or at
+# vanilla step sent a stats_request, when a modded step received no stats_response, when the modded step left no
+# screenshot of the stat picker, when the settings step left fewer than six screenshots, when mod loading warned about Scoreline (other mods' warnings are only listed), or at
 # once on a mod loading error: FML logs that it failed to start (a missing dependency) or the game writes a crash
 # report (a later error).
 # The vanilla server jar is downloaded once from Mojang into build/client-check-server/<version>; starting it accepts
@@ -158,6 +160,13 @@ checkStep() {
         cp -- "$screenshots/$step.png" "$out/"
     else
         fail "$step: no screenshot"
+    fi
+    if [ "$step" = modded ]; then
+        if [ -f "$screenshots/$step-picker.png" ]; then
+            cp -- "$screenshots/$step-picker.png" "$out/"
+        else
+            fail "$step: no screenshot of the stat picker"
+        fi
     fi
     if [ "$step" = modded-many ]; then
         if [ -f "$screenshots/$step-narrow.png" ]; then
@@ -311,7 +320,8 @@ waitFor "$out/modded-server.log" '1 mock players joined' "$moddedPid" ||
     fail "the screenshot server did not start with its mock player, see $out/modded-server.log"
 
 # 4. The client, through all steps. The settings and the world of an earlier run would show instead of these. Six
-# columns of every kind: general stats, a block's and a mob's. ClientCheck finds column 3 by its name
+# columns of every kind: general stats, one of them a mod's, a block's and a mob's. ClientCheck finds column 3 by its
+# name
 rm -rf -- neoforge/runs/clientcheck/saves/scoreline-check
 rm -f -- neoforge/runs/clientcheck/config/scoreline-*.json
 mkdir -p neoforge/runs/clientcheck/config
@@ -321,7 +331,7 @@ cat > neoforge/runs/clientcheck/config/scoreline-client.json << 'EOF'
     "minecraft.custom:minecraft.play_time",
     "minecraft.custom:minecraft.deaths",
     "minecraft.custom:minecraft.walk_one_cm",
-    "minecraft.custom:minecraft.jump",
+    "examplemod:balance",
     "minecraft.mined:minecraft.diamond_ore",
     "minecraft.killed:minecraft.zombie"
   ]

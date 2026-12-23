@@ -26,6 +26,7 @@
     "scoreline.settings.expand": "expand",
     "scoreline.settings.collapse": "collapse",
     "scoreline.settings.joinToChoose": "Join a world or server to choose stats",
+    "scoreline.settings.columnLeftOut": "This server does not have this stat, so the column is left out",
     "scoreline.settings.unsaved.title": "Save changes?",
     "scoreline.settings.unsaved.message": "Some settings have changes that aren't saved yet.",
     "scoreline.settings.discard": "Discard",

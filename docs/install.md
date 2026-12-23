@@ -18,7 +18,7 @@ Put the jar into your game's `mods` folder; Scoreline needs no other mod. Its [s
 
 ### For server admins
 
-Put the jar into the server's `mods` folder and restart the server. It works without any setup: the server answers the stat requests of players who have Scoreline. Each of them chooses their own columns, so they can see any statistic of every online player. To tune it for your server, see the [server configuration](admins/configuration.md).
+Put the jar into the server's `mods` folder and restart the server. It works without any setup: the server answers the stat requests of players who have Scoreline. Each of them chooses their own columns, so they can see any statistic of every online player, including the stats that your server's mods add through [Scoreline's API](features/mod-stats.md). To tune it for your server, see the [server configuration](admins/configuration.md).
 
 ## Update check
 

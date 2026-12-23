@@ -18,6 +18,7 @@ import io.github.foursource.scoreline.settings.Setting.BooleanSetting;
 import io.github.foursource.scoreline.settings.Setting.EnumSetting;
 import io.github.foursource.scoreline.settings.Setting.IntegerSetting;
 import io.github.foursource.scoreline.settings.Setting.UniqueStatListSetting;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSelectionList;
@@ -45,7 +46,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -603,7 +603,8 @@ public final class SettingsScreen extends Screen {
      * @param index the column, from 0
      */
     private void openPicker(SettingEntry<List<String>> entry, int index) {
-        StatPickerState pickerState = new StatPickerState(catalog.generalStats(), catalog.objectStats(), catalog.mobStats(), state.value(entry), index, I18n::get);
+        StatPickerState pickerState = new StatPickerState(catalog.generalStats(), catalog.objectStats(), catalog.mobStats(), state.value(entry), index, text -> text.component().getString(),
+                catalog::modNameOf);
         minecraft.gui.setScreen(new StatPickerScreen(this, pickerState, statId -> {
             state.pickColumn(entry, index, statId);
             updateRows();
@@ -1056,6 +1057,8 @@ public final class SettingsScreen extends Screen {
         private final Button choose;
         /** Sets the column back to its default; active only when it shows another stat. */
         private final Button reset;
+        /** The description the list gave last, shown as the tooltip when nothing more pressing is; {@code null} while the panel shows it. */
+        private @Nullable Tooltip description;
 
         /**
          * Creates the row and its two buttons.
@@ -1081,12 +1084,23 @@ public final class SettingsScreen extends Screen {
             state.pointColumn(columns, index);
         }
 
-        /** Shows the column's stat, and enables Reset exactly when it is not the default. */
+        /** Shows the column's stat, in yellow when this server leaves it out, and enables Reset exactly when it is not the default. */
         @Override
         void update() {
-            choose.setMessage(SettingValueTexts.ofStat(state.value(columns).get(index), catalog::lookUp));
+            Component stat = SettingValueTexts.ofStat(state.value(columns).get(index), catalog::lookUp);
+            choose.setMessage(isLeftOut() ? stat.copy().withStyle(ChatFormatting.YELLOW) : stat);
             choose.active = canChoose();
             reset.active = !state.isColumnDefault(columns, index);
+            showTooltip();
+        }
+
+        /**
+         * Tells whether the TAB list leaves the column out, because the server with Scoreline the player is on lacks its stat.
+         *
+         * @return whether the button marks the column's stat as left out
+         */
+        private boolean isLeftOut() {
+            return SettingValueTexts.isLeftOut(state.value(columns).get(index), catalog::lookUp, catalog.hasServerStats());
         }
 
         /**
@@ -1099,13 +1113,27 @@ public final class SettingsScreen extends Screen {
         }
 
         /**
-         * Shows the description on the button; outside a world, why the button is inactive instead, also beside the panel.
+         * Keeps the description for the button's tooltip.
          *
          * @param tooltip the description, or {@code null} for none
          */
         @Override
         void setDescription(@Nullable Tooltip tooltip) {
-            choose.setTooltip(canChoose() ? tooltip : Tooltip.create(Component.translatable("scoreline.settings.joinToChoose")));
+            description = tooltip;
+            showTooltip();
+        }
+
+        /** Shows the description on the button; instead, also beside the panel, why the button is inactive outside a world, or why the TAB list leaves the column out. */
+        private void showTooltip() {
+            if (!canChoose()) {
+                choose.setTooltip(Tooltip.create(Component.translatable("scoreline.settings.joinToChoose")));
+            }
+            else if (isLeftOut()) {
+                choose.setTooltip(Tooltip.create(Component.translatable("scoreline.settings.columnLeftOut")));
+            }
+            else {
+                choose.setTooltip(description);
+            }
         }
 
         /**

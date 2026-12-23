@@ -17,6 +17,7 @@ import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.HeadingRow;
 import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.Opening;
 import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.StatRow;
 import io.github.foursource.scoreline.client.ui.text.StatColumn;
+import io.github.foursource.scoreline.net.wire.StatText;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSelectionList;
@@ -64,14 +65,14 @@ public final class StatPickerScreen extends Screen {
     private static final Identifier MENU_LIST_BACKGROUND = Identifier.withDefaultNamespace("textures/gui/menu_list_background.png");
     /** The most characters the search field takes; vanilla's default of 32 is shorter than the field. */
     private static final int SEARCH_MAX_LENGTH = 256;
-    /** The colour of the column numbers and of the line shown without matches, as vanilla's grey text. */
+    /** The color of the mod's name, of the bar that marks another column's stat and of the line shown without matches, as vanilla's grey text. */
     private static final int TEXT_COLOR = 0xFFA0A0A0;
-    /** The colour laid over the row under the pointer: white, an eighth opaque. */
+    /** The color laid over the row under the pointer: white, an eighth opaque. */
     private static final int HOVER_COLOR = 0x20FFFFFF;
-    /** The colour of the bar that marks the edited column's stat, white. */
+    /** The color of the bar that marks the edited column's stat, white. */
     private static final int CURRENT_COLOR = 0xFFFFFFFF;
-    /** The width of the bar that marks the edited column's stat. */
-    private static final int CURRENT_WIDTH = 2;
+    /** The width of the bar that marks a column's stat. */
+    private static final int MARK_WIDTH = 2;
 
     /** The screen this one returns to. */
     private final Screen parent;
@@ -307,8 +308,12 @@ public final class StatPickerScreen extends Screen {
         private final @Nullable ItemStack icon;
         /** The sprite of the stat's type, drawn in the icon's place below a heading, if the type has one. */
         private final @Nullable Identifier typeSprite;
-        /** The numbers of the other columns that show the stat or one of the heading's stats; empty for none. */
+        /** The numbers of the other columns that show the stat or one of the heading's stats, for the narrator; empty for none. */
         private final String columns;
+        /** The bar at the row's left end. */
+        private final ColumnMark mark;
+        /** The name of the mod drawn in grey at the row's right end; empty for none. */
+        private final Component modName;
 
         /**
          * Creates the row with its texts and its icon, so drawing looks nothing up.
@@ -319,18 +324,22 @@ public final class StatPickerScreen extends Screen {
             this.row = row;
             switch (row) {
             case HeadingRow heading -> {
-                text = Component.translatable(heading.nameKey());
+                text = heading.name().component();
                 icon = iconOf(heading.iconItemId());
                 typeSprite = null;
                 columns = heading.columnNumbers().stream().map(String::valueOf).collect(Collectors.joining(", "));
+                mark = heading.mark();
+                modName = Component.literal(heading.modName()).withColor(TEXT_COLOR);
             }
             case StatRow statRow -> {
                 StatColumn stat = statRow.stat();
-                text = statRow.isUnderHeading() ? Component.translatable(stat.typeKey()) : nameAndType(stat);
-                icon = statRow.isUnderHeading() ? null : iconOf(stat.iconItemId());
+                text = statRow.isUnderHeading() ? stat.type().component() : nameAndType(stat);
+                icon = statRow.shouldShowIcon() ? iconOf(stat.iconItemId()) : null;
                 String typeSpriteId = statRow.typeSpriteId();
                 typeSprite = typeSpriteId == null ? null : Identifier.parse(typeSpriteId);
                 columns = statRow.columnNumber() == 0 ? "" : String.valueOf(statRow.columnNumber());
+                mark = statRow.mark();
+                modName = Component.literal(statRow.modName()).withColor(TEXT_COLOR);
             }
             }
         }
@@ -342,8 +351,7 @@ public final class StatPickerScreen extends Screen {
          * @return its name, with its type where it has one
          */
         private static Component nameAndType(StatColumn stat) {
-            return stat.header(ColumnHeaderStyle.NAME_AND_TYPE, Component::translatable,
-                    (name, type) -> Component.translatable(StatColumn.NAME_AND_TYPE_KEY, Component.translatable(name), Component.translatable(type)));
+            return stat.header(ColumnHeaderStyle.NAME_AND_TYPE, StatText::component, (name, type) -> Component.translatable(StatColumn.NAME_AND_TYPE_KEY, name.component(), type.component()));
         }
 
         /**
@@ -357,8 +365,8 @@ public final class StatPickerScreen extends Screen {
         }
 
         /**
-         * Draws the highlight below the pointer, the mark of the edited column's stat, a heading's arrow, the icon, the name, which scrolls when it is too long, and, at the right end, the column
-         * numbers.
+         * Draws the highlight below the pointer, the bar of the columns' stats, a heading's arrow, the icon, the name, which scrolls when it is too long, and, at the right end, the mod's name, which
+         * scrolls too when it is wider than its room.
          *
          * @param graphics where the row draws
          * @param mouseX the pointer's x
@@ -371,9 +379,12 @@ public final class StatPickerScreen extends Screen {
             if (hovered) {
                 graphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), HOVER_COLOR);
             }
-            // Vanilla's outline is the keyboard's cursor and moves on, so the current stat has a mark of its own
-            if (row instanceof StatRow statRow && statRow.isSelected()) {
-                graphics.fill(getX(), getY(), getX() + CURRENT_WIDTH, getY() + getHeight(), CURRENT_COLOR);
+            // Vanilla's outline is the keyboard's cursor and moves on, so the columns' stats have a mark of their own
+            switch (mark) {
+            case EDITED -> graphics.fill(getX(), getY(), getX() + MARK_WIDTH, getY() + getHeight(), CURRENT_COLOR);
+            case OTHER -> graphics.fill(getX(), getY(), getX() + MARK_WIDTH, getY() + getHeight(), TEXT_COLOR);
+            case NONE -> {
+            }
             }
             PickerRowLayout places = new PickerRowLayout(getContentX(), getContentRight(), row instanceof StatRow statRow && statRow.isUnderHeading());
             int middle = getContentYMiddle();
@@ -388,9 +399,10 @@ public final class StatPickerScreen extends Screen {
                 int size = PickerRowLayout.TYPE_SPRITE_SIZE;
                 graphics.blitSprite(RenderPipelines.GUI_TEXTURED, typeSprite, places.typeSpriteX(), middle - size / 2, size, size);
             }
-            int columnsWidth = font.width(columns);
-            graphics.textRenderer().acceptScrolling(text, places.textX(), places.textX(), places.textRight(columnsWidth), getY(), getY() + getHeight());
-            graphics.text(font, columns, places.columnsX(columnsWidth), middle - font.lineHeight / 2, TEXT_COLOR);
+            int labelWidth = places.labelWidth(font.width(modName));
+            graphics.textRenderer().acceptScrolling(text, places.textX(), places.textX(), places.textRight(labelWidth), getY(), getY() + getHeight());
+            int labelX = places.labelX(labelWidth);
+            graphics.textRenderer().acceptScrolling(modName, labelX, labelX, labelX + labelWidth, getY(), getY() + getHeight());
         }
 
         /** Opens or closes a heading, or picks a stat. */
@@ -450,7 +462,8 @@ public final class StatPickerScreen extends Screen {
         /**
          * Names the row for the narrator.
          *
-         * @return the name, a stat's always with its type, then what the row shows besides it: whether the edited column has the stat and which others do; for a heading also what activating it does
+         * @return the name, a stat's always with its type, then the mod it comes from, then what the row shows besides it: whether the edited column has the stat and which others do; for a heading
+         * also what activating it does
          */
         @Override
         public Component getNarration() {
@@ -458,10 +471,12 @@ public final class StatPickerScreen extends Screen {
             switch (row) {
             case HeadingRow heading -> {
                 parts.add(Component.translatable("narrator.select", text));
+                addModName(parts);
                 parts.add(Component.translatable(heading.opening() == Opening.ALL ? "scoreline.settings.collapse" : "scoreline.settings.expand"));
             }
             case StatRow statRow -> {
                 parts.add(Component.translatable("narrator.select", nameAndType(statRow.stat())));
+                addModName(parts);
                 if (statRow.isSelected()) {
                     parts.add(Component.translatable("scoreline.picker.current"));
                 }
@@ -471,6 +486,17 @@ public final class StatPickerScreen extends Screen {
                 parts.add(Component.translatable("scoreline.picker.inColumns", columns));
             }
             return CommonComponents.joinForNarration(parts.toArray(Component[]::new));
+        }
+
+        /**
+         * Adds the mod the row comes from to its narration.
+         *
+         * @param parts the narration's parts so far
+         */
+        private void addModName(List<Component> parts) {
+            if (!modName.getString().isEmpty()) {
+                parts.add(modName);
+            }
         }
     }
 

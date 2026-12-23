@@ -1,7 +1,7 @@
 package io.github.foursource.scoreline.client;
 
 /**
- * Turns a stat value into the text a column or an axis shows. {@link CountFormat} and {@link TimeFormat} are the built-in ones; from v0.6, a mod's own formatting code is one too.
+ * Turns a stat value into the text a column or an axis shows. There is one for each form of a value, such as a count or a time, and one that adds a unit to another.
  */
 @FunctionalInterface
 public interface StatValueFormatter {

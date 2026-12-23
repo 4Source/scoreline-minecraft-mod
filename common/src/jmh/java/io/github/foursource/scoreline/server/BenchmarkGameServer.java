@@ -3,11 +3,15 @@ package io.github.foursource.scoreline.server;
 import java.util.List;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+
+import io.github.foursource.scoreline.api.StatDefinition;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.stats.Stat;
 
 /**
- * A game server that allocates nothing, so a benchmark measures only {@link ScorelineServer}: a player is its UUID, every client has every channel, sending does nothing, and every stat value is 1.
+ * A game server that allocates nothing, so a benchmark measures only {@link ScorelineServer}: a player is its UUID, every client has every channel and plays in English, sending does nothing, and
+ * every stat value is 1.
  */
 class BenchmarkGameServer implements GameServer<UUID> {
     /** The players online, built once in the benchmark's setup. */
@@ -33,6 +37,11 @@ class BenchmarkGameServer implements GameServer<UUID> {
     }
 
     @Override
+    public String getLanguageOf(UUID player) {
+        return "en_us";
+    }
+
+    @Override
     public boolean checkPlayerHasChannel(UUID player, CustomPacketPayload.Type<?> type) {
         return true;
     }
@@ -42,6 +51,11 @@ class BenchmarkGameServer implements GameServer<UUID> {
 
     @Override
     public int getStatValueOf(UUID player, Stat<?> stat) {
+        return 1;
+    }
+
+    @Override
+    public long getApiValueOf(UUID player, StatDefinition definition, @Nullable Object object) {
         return 1;
     }
 }

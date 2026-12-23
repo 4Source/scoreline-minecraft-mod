@@ -13,12 +13,15 @@ import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
+import org.jspecify.annotations.Nullable;
+
 import io.github.foursource.scoreline.client.ClientSettings;
 import io.github.foursource.scoreline.client.ColumnHeaderStyle;
 import io.github.foursource.scoreline.client.ScorelineClient;
 import io.github.foursource.scoreline.client.StatValueFormatter;
 import io.github.foursource.scoreline.client.ui.text.StatColumn;
 import io.github.foursource.scoreline.client.ui.text.StatFormatters;
+import io.github.foursource.scoreline.net.wire.StatText;
 
 /**
  * Decides each frame of the TAB list from what the reader read: the order, each row's cells (stat values, objective, ping), the hearts' blinking, the layout and one scroll for all text that does not
@@ -42,22 +45,22 @@ public class TabListState {
     private final Comparator<PlayerEntry<?>> order;
     /** The player's chosen columns and header style, read each frame. */
     private final ClientSettings settings;
-    /** Finds a stat's column by its ID; empty for a stat the game does not know. */
+    /** Finds a stat's column by its ID; empty for a stat neither the game nor the server has. */
     private final Function<String, Optional<StatColumn>> lookUp;
     /** The first player shown: the last frame's layout clamped it, and {@link #onScroll} moves it, possibly past an end until the next frame clamps it again. */
     private int firstPlayer;
     /** The known columns among {@link #statColumnsCachedSource}, in their order. */
-    private List<StatColumn> statColumnsCached;
-    /** The chosen stat IDs {@link #statColumnsCached} was made from; null until the first frame that shows columns. */
-    private List<String> statColumnsCachedSource;
+    private @Nullable List<StatColumn> statColumnsCached;
+    /** The chosen stat IDs {@link #statColumnsCached} was made from; null until the first frame that shows columns, and again after {@link #forgetColumns()}. */
+    private @Nullable List<String> statColumnsCachedSource;
 
     /**
      * Creates the state with no hearts kept and the list scrolled to the top.
      *
      * @param client the client side of the protocol, which knows whether the server has Scoreline and the stat values
      * @param settings the client's settings, for the chosen columns and the header style
-     * @param lookUp finds a stat's column by its ID; empty for a stat the game does not know, whose column is left out
-     * @param formatters picks the formatter for each stat column's kind of value
+     * @param lookUp finds a stat's column by its ID; empty for a stat neither the game nor the server has, whose column is left out
+     * @param formatters picks the formatter for each stat column's format
      * @param order the order the rows are listed in
      */
     public TabListState(ScorelineClient client, ClientSettings settings, Function<String, Optional<StatColumn>> lookUp, StatFormatters formatters, Comparator<PlayerEntry<?>> order) {
@@ -83,8 +86,8 @@ public class TabListState {
         ColumnHeaderStyle headerStyle = settings.get(ClientSettings.HEADER_STYLE);
         TabListTexts<T> texts = input.texts();
         // Made once per frame, not per column: they need this frame's texts
-        Function<String, MeasuredText<T>> translate = texts::translatable;
-        BiFunction<String, String, MeasuredText<T>> nameAndType = (nameKey, typeKey) -> texts.translatableOfKeys(StatColumn.NAME_AND_TYPE_KEY, nameKey, typeKey);
+        Function<StatText, MeasuredText<T>> translate = texts::translatable;
+        BiFunction<StatText, StatText, MeasuredText<T>> nameAndType = (name, type) -> texts.translatableOfTexts(StatColumn.NAME_AND_TYPE_KEY, name, type);
 
         // A frame that opens the list starts the hearts afresh, as vanilla does, so a change made while it was closed does not blink, and starts at the top
         if (client.onTabViewDrawn()) {
@@ -106,7 +109,7 @@ public class TabListState {
             headerIcons.add(showsIcon ? statColumn.iconItemId() : "");
             // The icon stands before the text, so the column needs room for both
             statHeaderWidths.add(header.width() + (showsIcon ? TabListLayout.HEADER_ICON_WIDTH : 0));
-            statValueFormatters.add(formatters.formatterFor(statColumn.kind()));
+            statValueFormatters.add(formatters.formatterFor(statColumn.format()));
         }
 
         // A copy, so the caller's list keeps its order
@@ -218,8 +221,13 @@ public class TabListState {
         cellTexts.clear();
     }
 
+    /** Forgets the looked-up stat columns, so the next frame looks them up again. Call it when a stat ID may have another answer than before; a change of the chosen columns needs no call. */
+    public void forgetColumns() {
+        statColumnsCachedSource = null;
+    }
+
     /**
-     * The stat columns to show. Looked up again only when the chosen IDs changed, so a frame normally does no lookup.
+     * The stat columns to show. Looked up again only when the chosen IDs changed or after {@link #forgetColumns()}, so a frame normally does no lookup.
      *
      * @return the known columns in the chosen order; an unknown stat is left out
      */

@@ -1,4 +1,4 @@
-package io.github.foursource.scoreline.net.payload;
+package io.github.foursource.scoreline.net.wire;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

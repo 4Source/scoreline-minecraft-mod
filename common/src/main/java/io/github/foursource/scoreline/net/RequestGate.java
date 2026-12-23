@@ -108,15 +108,8 @@ public class RequestGate {
      * list that is empty if none is known
      */
     public Optional<List<String>> admit(UUID player, List<String> requested, long nowMillis) {
-        RequestBudget budget = players.get(player);
-
-        // No entry: the player never joined, or has left; a request can still arrive after the leave, because packets are handled after the logout event
-        if (budget == null) {
-            return Optional.empty();
-        }
-
         // Budget before filtering, so a request with no known ID still costs a token
-        if (!budget.tryAcquire(nowMillis)) {
+        if (!tryAcquire(player, nowMillis)) {
             return Optional.empty();
         }
 
@@ -131,6 +124,24 @@ public class RequestGate {
         }
 
         return Optional.of(List.copyOf(admitted));
+    }
+
+    /**
+     * Spends one request of a joined player's budget, for something else the player makes the server do, such as sending the hello again.
+     *
+     * @param player the UUID of the player
+     * @param nowMillis the current time from the caller's clock, in milliseconds
+     * @return whether a request was left; false when the budget is used up or the player has not joined
+     */
+    public boolean tryAcquire(UUID player, long nowMillis) {
+        RequestBudget budget = players.get(player);
+
+        // No entry: the player never joined, or has left; a request can still arrive after the leave, because packets are handled after the logout event
+        if (budget == null) {
+            return false;
+        }
+
+        return budget.tryAcquire(nowMillis);
     }
 
     /**

@@ -17,7 +17,7 @@ import org.junit.jupiter.api.io.TempDir;
 import io.github.foursource.scoreline.CapturedLog;
 import io.github.foursource.scoreline.net.Protocol;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
-import io.github.foursource.scoreline.net.payload.PlayerStats;
+import io.github.foursource.scoreline.net.wire.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import io.github.foursource.scoreline.server.ServerSettings;
@@ -27,7 +27,7 @@ public class ScorelineClientTest {
     private static final int REFRESH_MILLIS = ServerSettings.REFRESH_INTERVAL.defaultValue();
 
     /** The hello a server with default settings sends. */
-    private static final HelloPayload HELLO = new HelloPayload(Protocol.VERSION, REFRESH_MILLIS);
+    private static final HelloPayload HELLO = new HelloPayload(Protocol.VERSION, REFRESH_MILLIS, List.of(), List.of());
 
     private static final String DEATHS = "minecraft.custom:minecraft.deaths";
     private static final String PLAY_TIME = "minecraft.custom:minecraft.play_time";
@@ -89,7 +89,7 @@ public class ScorelineClientTest {
         drawAndTick(0);
         assertEquals(List.of(), connection.sent);
 
-        client.onHello(new HelloPayload(0, REFRESH_MILLIS));
+        client.onHello(new HelloPayload(0, REFRESH_MILLIS, List.of(), List.of()));
         drawAndTick(1);
         assertEquals(List.of(), connection.sent);
     }
@@ -128,7 +128,7 @@ public class ScorelineClientTest {
     @Test
     void t220_shownListSendsOncePerHelloInterval() {
         // Not the protocol's default interval, so a client that ignores the hello's value fails
-        client.onHello(new HelloPayload(1, 5_000));
+        client.onHello(new HelloPayload(1, 5_000, List.of(), List.of()));
 
         drawAndTick(0);
         assertEquals(List.of(REQUEST), connection.sent);
@@ -178,9 +178,9 @@ public class ScorelineClientTest {
     @Test
     void t223_helloIsLogged() {
         try (CapturedLog log = CapturedLog.start()) {
-            client.onHello(new HelloPayload(1, 2_000));
+            client.onHello(new HelloPayload(1, 2_000, List.of(), List.of()));
 
-            assertEquals(List.of("DEBUG [scoreline.net.payload] Client received: hello version=1 refresh=2000ms"), log.lines());
+            assertEquals(List.of("DEBUG [scoreline.net.payload] Client received: hello version=1 refresh=2000ms mods=[] descriptions=[]"), log.lines());
         }
     }
 

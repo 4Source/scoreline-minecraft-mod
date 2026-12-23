@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Smoke test: a dedicated NeoForge server starts with the built jar, logs Scoreline's version and stops cleanly.
-# Run ./gradlew build first. The server is installed once per NeoForge version into build/smoke-server; each run 
-# starts from an empty world, mods and logs folder.
+# Smoke test: a dedicated NeoForge server starts with the built jars and stops cleanly, twice: with Scoreline and Example
+# Mod, whose stats Scoreline must find, and with Example Mod alone, which must also load where Scoreline is missing.
+# Run ./gradlew build first. The server is installed once per NeoForge version into build/smoke-server; each run
+# starts from an empty world, mods and logs folder, so console.log there is that of the last run.
 # SMOKE_START_SECONDS (default 300) bounds the start, SMOKE_STOP_SECONDS (default 60) the stop.
 set -euo pipefail
 
@@ -36,18 +37,41 @@ if [ ! -f "$server/.installed-$neoforge" ]; then
     touch "$server/.installed-$neoforge"
 fi
 
-# 2. The built jar, and a fresh world
-# The version that was built, as the mod reports it: a development build adds the commit to the one in gradle.properties
-metadata=neoforge/build/resources/main/META-INF/neoforge.mods.toml
-[ -f "$metadata" ] || fail "no built mod in neoforge/build; run ./gradlew build first"
-version=$(tr -d '\r' < "$metadata" | sed -n 's/^version = "\(.*\)"$/\1/p')
-jar=$(find neoforge/build/libs -maxdepth 1 -name "scoreline-$version+*-neoforge.jar" | head -n 1)
-[ -n "$jar" ] || fail "no built jar for version $version in neoforge/build/libs; run ./gradlew build first"
-rm -rf -- "$server/mods" "$server/world" "$server/logs" "$console"
-mkdir -p "$server/mods"
-cp -- "$jar" "$server/mods/"
-echo "eula=true" > "$server/eula.txt"
-cat > "$server/server.properties" << 'EOF'
+# The installer writes the server's arguments into files; the Windows one uses ';' in the class path
+case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) argsFile=win_args.txt ;;
+    *) argsFile=unix_args.txt ;;
+esac
+
+# 2. The built jars
+# Prints the version that was built, as the mod reports it; older jars may lie next to the new one.
+# $1: the mod's module
+built_version() {
+    tr -d '\r' < "$1/build/resources/main/META-INF/neoforge.mods.toml" | sed -n 's/^version = "\(.*\)"$/\1/p'
+}
+for module in neoforge example-mod; do
+    [ -f "$module/build/resources/main/META-INF/neoforge.mods.toml" ] || fail "no built mod in $module/build; run ./gradlew build first"
+done
+# Not the version in gradle.properties: a development build adds the commit to it
+version=$(built_version neoforge)
+scoreline=$(find neoforge/build/libs -maxdepth 1 -name "scoreline-$version+*-neoforge.jar" | head -n 1)
+[ -n "$scoreline" ] || fail "no built jar for version $version in neoforge/build/libs; run ./gradlew build first"
+exampleVersion=$(built_version example-mod)
+exampleMod=example-mod/build/libs/example-mod-$exampleVersion.jar
+[ -f "$exampleMod" ] || fail "$exampleMod is missing; run ./gradlew build first, and check that example-mod/build.gradle has the version of its neoforge.mods.toml"
+
+# Starts a server with only the given mods in a fresh world, stops it once it is ready, and fails unless both went well
+# and its log fits. Before the call, the array "expected" holds the texts the log must have, and "forbidden" a regular
+# expression that no line of it may match, or nothing.
+# $1: what is installed, for the messages; the rest: the mods' jars
+run_server() {
+    local installed=$1
+    shift
+    rm -rf -- "$server/mods" "$server/world" "$server/logs" "$console"
+    mkdir -p "$server/mods"
+    cp -- "$@" "$server/mods/"
+    echo "eula=true" > "$server/eula.txt"
+    cat > "$server/server.properties" << 'EOF'
 online-mode=false
 server-port=25599
 level-type=minecraft\:flat
@@ -57,47 +81,60 @@ spawn-protection=0
 max-players=1
 EOF
 
-# The installer writes the server's arguments into files; the Windows one uses ';' in the class path
-case "$(uname -s)" in
-    MINGW* | MSYS* | CYGWIN*) argsFile=win_args.txt ;;
-    *) argsFile=unix_args.txt ;;
-esac
-
-# 3. Start the server as a coprocess, so this script can write to its console and watch its log. The whole run is
-# bounded, so a server that hangs on start or stop fails the test instead of the job's time limit.
-coproc SERVER { cd "$server" && exec timeout "$((startSeconds + stopSeconds))" java @user_jvm_args.txt "@libraries/net/neoforged/neoforge/$neoforge/$argsFile" nogui > console.log 2>&1; }
-serverPid=$SERVER_PID
-outcome=timeout
-for ((waited = 0; waited < startSeconds; waited++)); do
-    if grep -q 'Done (' "$console" 2> /dev/null; then
-        outcome=ready
-        break
+    # A coprocess, so this script can write to the server's console and watch its log. The whole run is bounded, so a
+    # server that hangs on start or stop fails the test instead of the job's time limit.
+    coproc SERVER { cd "$server" && exec timeout "$((startSeconds + stopSeconds))" java @user_jvm_args.txt "@libraries/net/neoforged/neoforge/$neoforge/$argsFile" nogui > console.log 2>&1; }
+    local serverPid=$SERVER_PID
+    local outcome=timeout
+    local waited
+    for ((waited = 0; waited < startSeconds; waited++)); do
+        if grep -q 'Done (' "$console" 2> /dev/null; then
+            outcome=ready
+            break
+        fi
+        # A mod that fails to load leaves the server running without starting it: end it at once
+        if grep -q -e 'Failed to start the minecraft server' -e 'ModLoadingException' "$console" 2> /dev/null; then
+            outcome=failed
+            break
+        fi
+        kill -0 "$serverPid" 2> /dev/null || {
+            outcome=exited
+            break
+        }
+        sleep 1
+    done
+    if [ "$outcome" = ready ]; then
+        echo stop >&"${SERVER[1]}"
+    elif kill -0 "$serverPid" 2> /dev/null; then
+        kill "$serverPid" 2> /dev/null || true
     fi
-    # A mod that fails to load leaves the server running without starting it: end it at once
-    if grep -q -e 'Failed to start the minecraft server' -e 'ModLoadingException' "$console" 2> /dev/null; then
-        outcome=failed
-        break
-    fi
-    kill -0 "$serverPid" 2> /dev/null || {
-        outcome=exited
-        break
-    }
-    sleep 1
-done
-if [ "$outcome" = ready ]; then
-    echo stop >&"${SERVER[1]}"
-elif kill -0 "$serverPid" 2> /dev/null; then
-    kill "$serverPid" 2> /dev/null || true
-fi
-status=0
-wait "$serverPid" || status=$?
+    local status=0
+    wait "$serverPid" || status=$?
 
-# 4. The verdict
-case "$outcome" in
-    failed) fail "Scoreline $version did not load: the server failed to start" ;;
-    exited) fail "the server exited before it was ready" ;;
-    timeout) fail "the server was not ready within $startSeconds s" ;;
-esac
-grep -qF "Scoreline $version loaded" "$console" || fail "Scoreline $version did not load"
-[ "$status" -eq 0 ] || fail "the server did not stop cleanly (exit code $status)"
-echo "Smoke test passed: Scoreline $version loaded on a dedicated NeoForge $neoforge server, which stopped cleanly"
+    case "$outcome" in
+        failed) fail "the server with $installed failed to start" ;;
+        exited) fail "the server with $installed exited before it was ready" ;;
+        timeout) fail "the server with $installed was not ready within $startSeconds s" ;;
+    esac
+    local text
+    for text in "${expected[@]}"; do
+        grep -qF -- "$text" "$console" || fail "the log of the server with $installed does not say '$text'"
+    done
+    if [ -n "$forbidden" ] && grep -E -- "$forbidden" "$console"; then
+        fail "the log of the server with $installed has the lines above, which it must not have"
+    fi
+    [ "$status" -eq 0 ] || fail "the server with $installed did not stop cleanly (exit code $status)"
+    echo "Smoke test passed: a dedicated NeoForge $neoforge server with $installed started and stopped cleanly"
+}
+
+# 3. Both mods: each works as a jar, and Scoreline finds Example Mod's stats
+expected=("Scoreline $version loaded" "16 API stat definitions from examplemod")
+forbidden=""
+run_server "Scoreline $version and Example Mod" "$scoreline" "$exampleMod"
+
+# 4. Example Mod alone: its registration for Scoreline's API must not break a server without Scoreline. Without it no line
+# has a reason to name one of Scoreline's classes, so one that does is an error about a missing class. Not just "scoreline",
+# which is also in the path of this folder.
+expected=("examplemod")
+forbidden='foursource[./]scoreline'
+run_server "Example Mod only" "$exampleMod"

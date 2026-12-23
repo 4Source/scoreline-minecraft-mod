@@ -32,6 +32,7 @@ import io.github.foursource.scoreline.settings.Setting.IntegerSetting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.ConnectScreen;
@@ -69,10 +70,10 @@ import net.neoforged.neoforgespi.locating.IModFile;
 
 /**
  * The client side of the client startup check ({@code scripts/client-check.sh}): one game that goes through every {@link Step}. It joins the servers the script started in turn, and on each holds TAB
- * and takes a screenshot of the list. The last step, {@code settings}, creates a singleplayer world, opens Scoreline's settings screen and takes a screenshot of each of its tabs, General with the
- * stat columns' group open and the Server tab included, which only a game that runs its own server shows; then the stat picker for the third column; then a screen of made-up settings, longer than the
- * window, at the top, scrolled, and scrolled in a window too narrow for the description panel. It acts only when the system property {@value #CHECK_PROPERTY} is {@code true}, which only the
- * {@code clientCheck} run sets; in every other run it does nothing.
+ * and takes a screenshot of the list; on the first server with Scoreline also one of the stat picker, with the stats of a mod this client lacks. The last step, {@code settings}, creates a
+ * singleplayer world, opens Scoreline's settings screen and takes a screenshot of each of its tabs, General with the stat columns' group open and the Server tab included, which only a game that runs
+ * its own server shows; then the stat picker for the third column; then a screen of made-up settings, longer than the window, at the top, scrolled, and scrolled in a window too narrow for the
+ * description panel. It acts only when the system property {@value #CHECK_PROPERTY} is {@code true}, which only the {@code clientCheck} run sets; in every other run it does nothing.
  * <p>
  * A small state machine driven by client ticks. It logs {@code Scoreline client check: <step> started} and {@code <step> ok} for each step, and a final {@code Scoreline client check: done}; a phase
  * that does not finish within its time limit logs {@code <step> failed: <reason>}, and the check goes on with the next step, so one run shows every result. After a failed step the game ends with exit
@@ -110,6 +111,8 @@ public final class ClientCheck {
     static final int SETTINGS_SHOTS = PICKER_SHOT + 3;
     /** The name of the stat in the third column, by which its button is found; {@code scripts/client-check.sh} writes the columns into the settings file. */
     static final String THIRD_COLUMN_NAME_KEY = "stat.minecraft.walk_one_cm";
+    /** What the step {@code modded} searches the stat picker for: Example Mod's name, which the server's hello gives, so the picker lists the stats of a mod this client lacks. */
+    static final String MOD_SEARCH = "Example Mod";
     /** How many rows the list with more players than fit is scrolled, so the scroll bar's handle is away from the top. */
     static final int LIST_SCROLL_ROWS = 5;
     /** The made-up settings, far more than a 240-pixel high window shows. */
@@ -129,7 +132,7 @@ public final class ClientCheck {
     enum Step {
         /** A vanilla server: the list without stat columns. */
         VANILLA("vanilla", 1, VANILLA_SERVER),
-        /** The server with Scoreline and one mock player: the list with stat columns. The server moves on to the next step's mock players when the client leaves. */
+        /** The server with Scoreline and one mock player: the list with stat columns, then the stat picker. The server moves on to the next step's mock players when the client leaves. */
         MODDED("modded", 2, MODDED_SERVER),
         /** The same server with 4 mock players, a number objective with a heading and 1 spectator: the objective column beside the stat columns. */
         MODDED_OBJECTIVE("modded-objective", 5, MODDED_SERVER),
@@ -191,6 +194,8 @@ public final class ClientCheck {
     private Screen shownScreen;
     /** Whether the running step has scrolled the list. */
     private boolean hasScrolledList;
+    /** Whether the step {@code modded} has moved on from the list to the stat picker, so TAB stays released. */
+    private boolean isShowingPicker;
     /** The window's width before the list's screenshot in the narrow window; 0 while the window has its own width. */
     private int normalWindowWidth;
     /** The settings screenshot being taken, from 1. */
@@ -291,7 +296,7 @@ public final class ClientCheck {
         case SHOWING_TAB -> {
             minecraft.gui.toastManager().clear();
             if (minecraft.gui.screen() != shownScreen) {
-                fail("the screen of screenshot " + settingsShot + " closed", nowMillis);
+                fail("the screen of screenshot " + screenshotName() + " closed", nowMillis);
             }
             else if (nowMillis - phaseStartMillis >= TAB_SHOW_MILLIS) {
                 grab(nowMillis);
@@ -302,6 +307,9 @@ public final class ClientCheck {
             if (saved.get()) {
                 if (step == Step.SETTINGS && settingsShot < SETTINGS_SHOTS) {
                     prepareSettingsShot(settingsShot + 1, nowMillis);
+                }
+                else if (step == Step.MODDED && !isShowingPicker) {
+                    preparePickerShot(nowMillis);
                 }
                 else if (step == Step.MODDED_MANY && normalWindowWidth == 0) {
                     // Six columns fit the normal window; in the narrow one the list leaves some out. TAB stays held, so the list stays scrolled
@@ -359,6 +367,7 @@ public final class ClientCheck {
     private void begin(Step next, long nowMillis) {
         step = next;
         hasScrolledList = false;
+        isShowingPicker = false;
         LOG.info("{}{} started", PREFIX, step.id);
         // First, so a connection refused at once is noticed in this phase
         enter(Phase.JOINING, nowMillis);
@@ -409,20 +418,10 @@ public final class ClientCheck {
      * @param nowMillis the current time
      */
     private void openSettings(long nowMillis) {
-        ModContainer container = ModList.get().getModContainerById(Constants.MOD_ID).orElseThrow();
-        IConfigScreenFactory factory = IConfigScreenFactory.getForMod(container.getModInfo()).orElse(null);
-        if (factory == null) {
-            fail("Scoreline registered no config screen", nowMillis);
+        SettingsScreen settings = showSettingsScreen(nowMillis);
+        if (settings == null) {
             return;
         }
-        Screen screen = factory.createScreen(container, null);
-        if (!(screen instanceof SettingsScreen settings)) {
-            fail("the config screen is a " + screen.getClass().getName() + ", not Scoreline's SettingsScreen", nowMillis);
-            return;
-        }
-        // Setting the screen runs its init, which builds the tab bar
-        minecraft.gui.setScreen(settings);
-        settingsScreen = settings;
         LOG.info("{}{}: the settings screen has {} tabs", PREFIX, step.id, settings.tabCount());
         // The check's world runs in this game, so the screen shows General and Server
         if (settings.tabCount() != SETTINGS_TABS) {
@@ -430,6 +429,61 @@ public final class ClientCheck {
             return;
         }
         prepareSettingsShot(1, nowMillis);
+    }
+
+    /**
+     * Creates Scoreline's settings screen the way the mod list's Config button does, and shows it.
+     *
+     * @param nowMillis the current time
+     * @return the screen, also kept in {@link #settingsScreen}; null when the step failed because Scoreline has no such screen
+     */
+    private @Nullable SettingsScreen showSettingsScreen(long nowMillis) {
+        ModContainer container = ModList.get().getModContainerById(Constants.MOD_ID).orElseThrow();
+        IConfigScreenFactory factory = IConfigScreenFactory.getForMod(container.getModInfo()).orElse(null);
+        if (factory == null) {
+            fail("Scoreline registered no config screen", nowMillis);
+            return null;
+        }
+        Screen screen = factory.createScreen(container, null);
+        if (!(screen instanceof SettingsScreen settings)) {
+            fail("the config screen is a " + screen.getClass().getName() + ", not Scoreline's SettingsScreen", nowMillis);
+            return null;
+        }
+        // Setting the screen runs its init, which builds the tab bar
+        minecraft.gui.setScreen(settings);
+        settingsScreen = settings;
+        return settings;
+    }
+
+    /**
+     * Readies the step {@code modded}'s screenshot of the stat picker: releases TAB, opens the settings screen, which on a server has the General tab alone, opens the picker for the third column and
+     * searches it for Example Mod's name. The screenshot follows once the picker has been shown.
+     *
+     * @param nowMillis the current time
+     */
+    private void preparePickerShot(long nowMillis) {
+        isShowingPicker = true;
+        minecraft.options.keyPlayerList.setDown(false);
+        if (showSettingsScreen(nowMillis) == null) {
+            return;
+        }
+        // The group is folded when the screen opens
+        if (!press(ClientSettings.STAT_COLUMNS.nameKey())) {
+            fail("the General tab has no heading for the stat columns", nowMillis);
+            return;
+        }
+        if (!press(THIRD_COLUMN_NAME_KEY) || !(minecraft.gui.screen() instanceof StatPickerScreen picker)) {
+            fail("the third column's button did not open the stat picker", nowMillis);
+            return;
+        }
+        Optional<EditBox> search = picker.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).findFirst();
+        if (search.isEmpty()) {
+            fail("the stat picker has no search field", nowMillis);
+            return;
+        }
+        search.get().setValue(MOD_SEARCH);
+        shownScreen = picker;
+        enter(Phase.SHOWING_TAB, nowMillis);
     }
 
     /**
@@ -548,7 +602,8 @@ public final class ClientCheck {
         }
         // Save writes the changes into the map, as a config file would hold them
         SettingsCategory category = new SettingsCategory("scorelinecheck.category", "players/configuration", entries, changes -> changes.forEach((setting, value) -> values.put(setting.key(), value)));
-        return new SettingsScreen(null, new SettingsScreenState(List.of(category), I18n::get), DocsLinks.SITE + "latest/", new StatCatalog(LOG::warn));
+        return new SettingsScreen(null, new SettingsScreenState(List.of(category), I18n::get), DocsLinks.SITE + "latest/", new StatCatalog(LOG::warn, () -> {
+        }, id -> Optional.empty()));
     }
 
     /**
@@ -588,12 +643,12 @@ public final class ClientCheck {
     }
 
     /**
-     * Holds TAB and removes every toast, so the screenshot shows the list uncovered. Called every tick: the game sets the keys from the physical keyboard again when the window gains focus, and toasts
-     * keep coming, such as "Chat messages can't be verified" on every join of a server that does not enforce secure chat, which an offline server does not.
+     * Holds TAB, except while a screen is photographed, and removes every toast, so the screenshot shows the list uncovered. Called every tick: the game sets the keys from the physical keyboard again
+     * when the window gains focus, and toasts keep coming, such as "Chat messages can't be verified" on every join of a server that does not enforce secure chat, which an offline server does not.
      */
     private void showListOnly() {
-        // The settings step photographs its screen, not the list
-        minecraft.options.keyPlayerList.setDown(step != Step.SETTINGS);
+        // The settings step and the stat picker photograph a screen, not the list
+        minecraft.options.keyPlayerList.setDown(step != Step.SETTINGS && !isShowingPicker);
         minecraft.gui.toastManager().clear();
     }
 
@@ -610,11 +665,15 @@ public final class ClientCheck {
     /**
      * The current screenshot's file name.
      *
-     * @return the step's name, for the settings step with the screenshot's number from 1, for the list in the narrow window with {@code -narrow}, and {@code .png}
+     * @return the step's name, for the settings step with the screenshot's number from 1, for the stat picker with {@code -picker}, for the list in the narrow window with {@code -narrow}, and
+     * {@code .png}
      */
     private String screenshotName() {
         if (step == Step.SETTINGS) {
             return step.id + "-" + settingsShot + ".png";
+        }
+        if (isShowingPicker) {
+            return step.id + "-picker.png";
         }
         return normalWindowWidth != 0 ? step.id + "-narrow.png" : step.id + ".png";
     }

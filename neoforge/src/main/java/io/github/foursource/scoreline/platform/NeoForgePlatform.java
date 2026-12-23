@@ -1,6 +1,9 @@
 package io.github.foursource.scoreline.platform;
 
+import java.util.Optional;
+
 import io.github.foursource.scoreline.platform.services.Platform;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLLoader;
 
 /**
@@ -15,7 +18,6 @@ public class NeoForgePlatform implements Platform {
 
     @Override
     public String getName() {
-
         return "NeoForge";
     }
 
@@ -23,5 +25,10 @@ public class NeoForgePlatform implements Platform {
     public boolean isDevelopmentEnvironment() {
 
         return !FMLLoader.getCurrent().isProduction();
+    }
+
+    @Override
+    public Optional<String> modNameOf(String modId) {
+        return ModList.get().getModContainerById(modId).map(c -> c.getModInfo().getDisplayName());
     }
 }

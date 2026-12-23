@@ -12,12 +12,15 @@ import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.function.Function;
 
+import org.jspecify.annotations.Nullable;
+
 import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.HeadingRow;
 import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.Opening;
 import io.github.foursource.scoreline.client.ui.statpicker.PickerRow.StatRow;
 import io.github.foursource.scoreline.client.ui.text.FuzzyQuery;
 import io.github.foursource.scoreline.client.ui.text.SearchFields;
 import io.github.foursource.scoreline.client.ui.text.StatColumn;
+import io.github.foursource.scoreline.net.wire.StatText;
 
 /**
  * Everything the stat picker shows: the rows of each tab, what the search finds, which items are open and which columns already show a stat. The screen only draws what this decides.
@@ -33,6 +36,8 @@ public final class StatPickerState {
     private static final int TYPE_WEIGHT = 2;
     /** The search weight of a stat's ID, the lowest, as every vanilla ID contains "minecraft", in which "mine" matches as well as in "Times Mined". */
     private static final int ID_WEIGHT = 1;
+    /** The search weight of the names of a stat's mods, equal to the ID's: a word in a stat's own name or type then hides the stats only their mod's name fits. */
+    private static final int MOD_NAME_WEIGHT = 1;
     /** The share of the best score below which a match is not shown: such matches are mostly letters scattered over an ID. */
     private static final int MIN_PERCENT_OF_BEST = 70;
 
@@ -46,6 +51,8 @@ public final class StatPickerState {
     private final Map<PickerTab, List<Hit>> hits = new EnumMap<>(PickerTab.class);
     /** The headings the player opened or closed since the last search; the others follow the search. */
     private final Map<ObjectKey, Opening> openedByHand = new HashMap<>();
+    /** Gives the name of a mod by its ID, or an empty text for Minecraft, for the rows' labels. */
+    private final Function<String, String> modNameOf;
     /** Whether the search holds a word. */
     private boolean isSearching;
 
@@ -57,15 +64,17 @@ public final class StatPickerState {
      * @param mobStats the stats of the Mobs tab
      * @param columnStatIds the columns' stat IDs, in order; empty for a column that shows nothing
      * @param editedColumnIndex the index of the column to choose a stat for, or {@link #NO_COLUMN}
-     * @param translate turns a translation key into the text of the game's language
+     * @param translate gives a stat's name or type in the game's language
+     * @param modNameOf gives the name of a mod by its ID, or an empty text for Minecraft
      */
     public StatPickerState(List<StatColumn> generalStats, List<StatColumn> objectStats, List<StatColumn> mobStats, List<String> columnStatIds, int editedColumnIndex,
-            Function<String, String> translate) {
+            Function<StatText, String> translate, Function<String, String> modNameOf) {
         this.columnStatIds = columnStatIds;
         this.editedColumnIndex = editedColumnIndex;
-        objects.put(PickerTab.GENERAL, objectsOf(generalStats, translate));
-        objects.put(PickerTab.ITEMS, objectsOf(objectStats, translate));
-        objects.put(PickerTab.MOBS, objectsOf(mobStats, translate));
+        this.objects.put(PickerTab.GENERAL, objectsOf(generalStats, true, translate, modNameOf));
+        this.objects.put(PickerTab.ITEMS, objectsOf(objectStats, false, translate, modNameOf));
+        this.objects.put(PickerTab.MOBS, objectsOf(mobStats, false, translate, modNameOf));
+        this.modNameOf = modNameOf;
         search("");
     }
 
@@ -109,14 +118,16 @@ public final class StatPickerState {
         for (Hit hit : hits.get(tab)) {
             List<Entry> entries = hit.object().entries();
             if (entries.size() == 1) {
-                rows.add(statRow(entries.getFirst().stat(), false));
+                // A row of its own: no heading above it
+                rows.add(statRow(entries.getFirst().stat(), null));
                 continue;
             }
             Opening opening = openingOf(hit);
-            rows.add(headingRow(hit.object(), opening));
+            HeadingRow heading = headingRow(hit, opening);
+            rows.add(heading);
             for (int i = 0; i < entries.size(); i++) {
                 if (opening == Opening.ALL || opening == Opening.BEST_MATCHES && hit.scores()[i] == hit.best()) {
-                    rows.add(statRow(entries.get(i).stat(), true));
+                    rows.add(statRow(entries.get(i).stat(), heading));
                 }
             }
         }
@@ -129,7 +140,7 @@ public final class StatPickerState {
      * @param heading the heading, as {@link #rows} gave it
      */
     public void toggle(HeadingRow heading) {
-        openedByHand.put(new ObjectKey(heading.objectId(), heading.nameKey()), heading.opening() == Opening.ALL ? Opening.CLOSED : Opening.ALL);
+        openedByHand.put(new ObjectKey(heading.objectId(), heading.name()), heading.opening() == Opening.ALL ? Opening.CLOSED : Opening.ALL);
     }
 
     /**
@@ -214,26 +225,44 @@ public final class StatPickerState {
     /**
      * Makes the heading of an object.
      *
-     * @param object an object with several stats
+     * @param hit an object with several stats, and their scores in the current search
      * @param opening which of them follow the heading
-     * @return the heading, with the icon of the first stat that has one and the numbers of the other columns that show one of the stats
+     * @return the heading, with the icon all its stats share, or none, the numbers of the other columns that show one of the stats, the bar for the stats it hides and the name of the object's mod
      */
-    private HeadingRow headingRow(PickerObject object, Opening opening) {
+    private HeadingRow headingRow(Hit hit, Opening opening) {
+        PickerObject object = hit.object();
         List<StatColumn> stats = object.entries().stream().map(Entry::stat).toList();
-        String iconItemId = stats.stream().map(StatColumn::iconItemId).filter(Objects::nonNull).findFirst().orElse(null);
+        // Shared by all, or none: Minecraft's "Killed" has no icon, so one mod's mob stat with its own icon does not stand for every mob
+        String first = stats.getFirst().iconItemId();
+        String iconItemId = stats.stream().allMatch(stat -> Objects.equals(stat.iconItemId(), first)) ? first : null;
         List<Integer> columnNumbers = stats.stream().map(this::columnNumber).filter(number -> number != 0).sorted().toList();
-        return new HeadingRow(object.key().objectId(), object.key().nameKey(), iconItemId, opening, columnNumbers);
+        ColumnMark mark = ColumnMark.NONE;
+        for (int i = 0; i < stats.size(); i++) {
+            if (opening == Opening.CLOSED || opening == Opening.BEST_MATCHES && hit.scores()[i] != hit.best()) {
+                StatColumn stat = stats.get(i);
+                if (stat.statId().equals(editedStatId())) {
+                    mark = ColumnMark.EDITED;
+                    break;
+                }
+                else if (columnNumber(stat) != 0) {
+                    mark = ColumnMark.OTHER;
+                }
+            }
+        }
+        return new HeadingRow(object.key().objectId(), object.key().name(), iconItemId, opening, columnNumbers, mark, modNameOf.apply(stats.getFirst().objectModId()));
     }
 
     /**
      * Makes the row of a stat.
      *
      * @param stat the stat
-     * @param isUnderHeading whether a heading above it names its object
-     * @return the row, with the marks of the columns
+     * @param heading the heading above it that names its object, or {@code null} for a row of its own
+     * @return the row, with the marks of the columns, drawing its icon unless the heading shows the same one
      */
-    private StatRow statRow(StatColumn stat, boolean isUnderHeading) {
-        return new StatRow(stat, isUnderHeading, columnNumber(stat), stat.statId().equals(editedStatId()));
+    private StatRow statRow(StatColumn stat, @Nullable HeadingRow heading) {
+        boolean shouldShowIcon = stat.hasIcon() && (heading == null || !stat.iconItemId().equals(heading.iconItemId()));
+        String modId = heading == null && stat.modId().equals("minecraft") ? stat.objectModId() : stat.modId();
+        return new StatRow(stat, heading != null, columnNumber(stat), stat.statId().equals(editedStatId()), shouldShowIcon, modNameOf.apply(modId));
     }
 
     /**
@@ -251,19 +280,21 @@ public final class StatPickerState {
      * Gathers stats into the objects they count, sorted by name.
      *
      * @param stats the stats of one tab
-     * @param translate turns a translation key into the text of the game's language
+     * @param isGeneral whether they are the General tab's, where only equal whole IDs make one object: two mods' stats with the same path and name stay apart
+     * @param translate gives a stat's name or type in the game's language
+     * @param modNameOf gives the name of a mod by its ID, or an empty text for Minecraft
      * @return the objects by name, ignoring case; equal names keep the order of {@code stats}, as do an object's stats
      */
-    private static List<PickerObject> objectsOf(List<StatColumn> stats, Function<String, String> translate) {
+    private static List<PickerObject> objectsOf(List<StatColumn> stats, boolean isGeneral, Function<StatText, String> translate, Function<String, String> modNameOf) {
         Map<ObjectKey, List<StatColumn>> statsByObject = new LinkedHashMap<>();
         for (StatColumn stat : stats) {
-            String objectId = stat.statId().substring(stat.statId().indexOf(':') + 1);
-            statsByObject.computeIfAbsent(new ObjectKey(objectId, stat.nameKey()), key -> new ArrayList<>()).add(stat);
+            String objectId = isGeneral ? stat.statId() : stat.statId().substring(stat.statId().indexOf(':') + 1);
+            statsByObject.computeIfAbsent(new ObjectKey(objectId, stat.name()), key -> new ArrayList<>()).add(stat);
         }
         List<PickerObject> sorted = new ArrayList<>();
         statsByObject.forEach((key, objectStats) -> {
-            String name = translate.apply(key.nameKey());
-            sorted.add(new PickerObject(key, name, objectStats.stream().map(stat -> entryOf(stat, name, translate)).toList()));
+            String name = translate.apply(key.name());
+            sorted.add(new PickerObject(key, name, objectStats.stream().map(stat -> entryOf(stat, name, translate, modNameOf)).toList()));
         });
         sorted.sort(Comparator.comparing(PickerObject::name, String.CASE_INSENSITIVE_ORDER));
         return sorted;
@@ -274,24 +305,27 @@ public final class StatPickerState {
      *
      * @param stat the stat
      * @param name its translated name
-     * @param translate turns a translation key into the text of the game's language
-     * @return the stat with its name, its type where it has one, and its ID, each with its weight
+     * @param translate gives a stat's name or type in the game's language
+     * @param modNameOf gives the name of a mod by its ID, or an empty text for Minecraft
+     * @return the stat with its name, its type where it has one, its ID and the names of its type's and its object's mods, each with its weight
      */
-    private static Entry entryOf(StatColumn stat, String name, Function<String, String> translate) {
-        if (stat.typeKey() == null) {
-            return new Entry(stat, SearchFields.of(List.of(name, stat.statId()), List.of(NAME_WEIGHT, ID_WEIGHT)));
+    private static Entry entryOf(StatColumn stat, String name, Function<StatText, String> translate, Function<String, String> modNameOf) {
+        if (stat.type() == null) {
+            return new Entry(stat, SearchFields.of(List.of(name, stat.statId(), modNameOf.apply(stat.modId()), modNameOf.apply(stat.objectModId())),
+                    List.of(NAME_WEIGHT, ID_WEIGHT, MOD_NAME_WEIGHT, MOD_NAME_WEIGHT)));
         }
-        return new Entry(stat, SearchFields.of(List.of(name, translate.apply(stat.typeKey()), stat.statId()), List.of(NAME_WEIGHT, TYPE_WEIGHT, ID_WEIGHT)));
+        return new Entry(stat, SearchFields.of(List.of(name, translate.apply(stat.type()), stat.statId(), modNameOf.apply(stat.modId()), modNameOf.apply(stat.objectModId())),
+                List.of(NAME_WEIGHT, TYPE_WEIGHT, ID_WEIGHT, MOD_NAME_WEIGHT, MOD_NAME_WEIGHT)));
     }
 
     /**
      * Tells two objects apart. The name alone is not enough, as a wall torch is a block of its own with the torch's name; nor is the ID, as the wheat block is named "Wheat Crops" and its item
      * "Wheat".
      *
-     * @param objectId the part of the object's stat IDs after the colon
-     * @param nameKey the translation key of its name
+     * @param objectId the part of the object's stat IDs after the colon; on the General tab the whole ID
+     * @param name its name
      */
-    private record ObjectKey(String objectId, String nameKey) {}
+    private record ObjectKey(String objectId, StatText name) {}
 
     /**
      * A stat as the search sees it.

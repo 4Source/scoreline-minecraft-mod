@@ -1,13 +1,23 @@
 package io.github.foursource.scoreline;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.ServiceLoader;
 
+import io.github.foursource.scoreline.api.StatDefinition;
+import io.github.foursource.scoreline.api.StatProvider;
 import io.github.foursource.scoreline.net.payload.HelloPayload;
 import io.github.foursource.scoreline.net.payload.StatsRequestPayload;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 import io.github.foursource.scoreline.platform.NeoForgeGameServer;
+import io.github.foursource.scoreline.platform.Services;
+import io.github.foursource.scoreline.server.GameServer;
+import io.github.foursource.scoreline.server.TranslatedStats;
+import io.github.foursource.scoreline.server.PackLanguageFiles;
 import io.github.foursource.scoreline.server.ScorelineServer;
 import io.github.foursource.scoreline.server.ServerSettings;
+import io.github.foursource.scoreline.server.ServerStats;
+import io.github.foursource.scoreline.server.StatProviders;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Util;
 import net.neoforged.bus.api.IEventBus;
@@ -16,6 +26,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLConfig;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.ClientInformationUpdatedEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -67,6 +78,7 @@ public final class ScorelineNeoForge {
         NeoForge.EVENT_BUS.addListener(this::onServerStopped);
         NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedOut);
+        NeoForge.EVENT_BUS.addListener(this::onClientInformationUpdated);
     }
 
     /**
@@ -107,13 +119,21 @@ public final class ScorelineNeoForge {
     }
 
     /**
-     * Loads the server settings and creates the protocol's server side before any player can join; a change of the settings reaches the server side through a listener.
+     * Collects the stats other mods define and describes them for the hello, loads the server settings and creates the protocol's server side before any player can join; a change of the settings
+     * reaches the server side through a listener.
      *
      * @param event the server start event
      */
     private void onServerStarting(ServerStartingEvent event) {
+        GameServer<ServerPlayer> gameServer = new NeoForgeGameServer(event.getServer());
+        // A new loader for each start: a loader keeps the providers it created, and a new singleplayer world must not get those of the last one
+        List<StatDefinition> definitions = StatProviders.definitionsOf(ServiceLoader.load(StatProvider.class, StatProvider.class.getClassLoader()).iterator(), ScorelineCommon.LOG::warn);
+        ServerStats<ServerPlayer> serverStats = new ServerStats<>(gameServer, definitions, ScorelineCommon.LOG::warn, System::nanoTime);
         ServerSettings settings = ServerSettings.load(FMLPaths.CONFIGDIR.get(), FMLPaths.GAMEDIR.get().resolve(FMLConfig.defaultConfigPath()), ScorelineCommon.LOG::warn);
-        server = new ScorelineServer<>(new NeoForgeGameServer(event.getServer()), settings);
+        // The resource manager is asked on every read, because /reload replaces it
+        PackLanguageFiles files = new PackLanguageFiles(() -> event.getServer().getServerResources().resourceManager(), ScorelineCommon.LOG::warn);
+        TranslatedStats translatedStats = new TranslatedStats(serverStats.definitions(), files, Services.PLATFORM::modNameOf, ScorelineCommon.LOG::warn);
+        server = new ScorelineServer<>(gameServer, settings, serverStats, translatedStats);
         settings.addListener(server::onRefreshIntervalChanged, ServerSettings.REFRESH_INTERVAL);
         settings.addListener(server::onBudgetCapacityChanged, ServerSettings.BUDGET_CAPACITY);
         ScorelineNeoForge.settings = settings;
@@ -148,6 +168,17 @@ public final class ScorelineNeoForge {
     private void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (server != null && event.getEntity() instanceof ServerPlayer player) {
             server.onLeave(player);
+        }
+    }
+
+    /**
+     * Forwards a client's options to the server side, which sends the hello again when the language changed.
+     *
+     * @param event the event NeoForge posts after storing the options; it comes for every option, also for unchanged ones
+     */
+    private void onClientInformationUpdated(ClientInformationUpdatedEvent event) {
+        if (server != null) {
+            server.onClientOptionsChanged(event.getEntity(), Util.getMillis());
         }
     }
 }

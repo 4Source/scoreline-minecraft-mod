@@ -5,7 +5,8 @@ import java.util.Map;
 import java.util.OptionalLong;
 import java.util.UUID;
 
-import io.github.foursource.scoreline.net.payload.PlayerStats;
+import io.github.foursource.scoreline.api.StatDefinition;
+import io.github.foursource.scoreline.net.wire.PlayerStats;
 import io.github.foursource.scoreline.net.payload.StatsResponsePayload;
 
 /**
@@ -47,15 +48,18 @@ public class ClientStats {
      *
      * @param player the player's UUID
      * @param statId the stat's ID as the protocol carries it, for example {@code minecraft.custom:minecraft.deaths}
-     * @return the value, or empty if the last response had no value for this player and stat (no response yet, the player joined since, or the server did not send this stat); the TAB view then shows
-     * "–"
+     * @return the value, or empty if the last response had no value for this player and stat (no response yet, the player joined since, or the server did not send this stat), or if it said that the
+     * player has none; the TAB view then shows "–"
      */
     public OptionalLong value(UUID player, String statId) {
         Long stat = entries.getOrDefault(player, Map.of()).get(statId);
         if (stat == null) {
             return OptionalLong.empty();
         }
-
+        // A number reserved for "no value": a response has one value per player and stat and cannot leave one out
+        if (stat == StatDefinition.NO_VALUE) {
+            return OptionalLong.empty();
+        }
         return OptionalLong.of(stat);
     }
 

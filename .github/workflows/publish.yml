@@ -2,9 +2,10 @@ name: Publish
 
 # Finishes a release that release.yml prepared. release.yml ends once it has opened the release pull request with
 # auto-merge; the merge of that pull request starts this workflow, so nothing waits for the pull request's checks.
-# Ends with a draft GitHub Release that holds the jar, then two jobs that each wait for the maintainer's approval: the
-# jar's upload to CurseForge (environment curseforge) and publishing the draft (environment github-release), which
-# updates update.json (docs.yml). GitHub's review dialog lists both, so they are approved together or one at a time.
+# Ends with a draft GitHub Release that holds the jar, then three jobs that each wait for the maintainer's approval: the
+# jar's upload to CurseForge (environment curseforge), the API jar's upload to Maven Central (environment
+# maven-central) and publishing the draft (environment github-release), which updates update.json (docs.yml). GitHub's
+# review dialog lists them all, so they are approved together or one at a time.
 # Tag and release are made with the GitHub App token, so the repository has one bot.
 on:
   pull_request:
@@ -236,3 +237,33 @@ jobs:
           java: 25
           # Optional on either side: mc-publish tags the file with CurseForge's environments Client and Server
           environment: client? | server?
+
+  # Waits for the maintainer's approval (environment maven-central, required reviewer), then publishes the API jar.
+  # A version on Maven Central can never be changed or deleted
+  publish-maven-central:
+    needs: [version, draft]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: maven-central
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/v${{ needs.version.outputs.version }}
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        uses: ./.github/actions/setup-gradle
+
+      - name: Publish the API jar
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: ./gradlew :api:publishAndReleaseToMavenCentral

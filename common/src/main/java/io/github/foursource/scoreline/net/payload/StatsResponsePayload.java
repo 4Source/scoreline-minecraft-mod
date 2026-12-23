@@ -1,5 +1,6 @@
 package io.github.foursource.scoreline.net.payload;
 
+import io.github.foursource.scoreline.net.wire.PlayerStats;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
