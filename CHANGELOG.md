@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.6.0 - 2026-12-23
+
+### Features
+
+- **api:** Add the classes other mods define stats with
+- **net:** Add the parts of hello version 3
+- **server:** Describe API stats in any language
+- **net:** Send the API stats in the hello
+- **server:** Handle client language changes and hello updates
+- **example-mod:** Add player quest tracking and stats
+- **formatters:** Add DecimalsFormat for precise decimal representation
+- **client:** Implement ApiStats and StatCatalog
+- **stat-picker:** Enhance stat picker with mod names
+- **tab-view:** Show TAB list to players alone with stat columns
+
+### Fixes
+
+- **settings:** Let a settings group fold during a search
+
+### Other
+
+- **docs:** Name each Pages build after the gh-pages commit
+- **plan:** Add the performance page's implementation plan
+- **perf:** Recognise a changed benchmark from its compiled code
+- **perf:** Keep a comparison's medians in one small file
+- **perf:** Build one history from runs on different machines
+- **perf:** List the benchmarks that changed most for a release's summary
+- **perf:** Add every release and nightly run to the benchmarks' history
+- **perf:** Show every benchmark's history on the docs site
+- Link the performance page in the navigation
+- **plan:** Tick the history on gh-pages
+- **perf:** Draw the charts into their own element, not into the heading
+- **plan:** Tick the performance page's checks on GitHub
+- Share one download cache and wait when Maven Central is busy
+- Give development builds a version of their own
+- **perf:** Show memory below 1 byte as 0 and its changes in percent
+- **spec:** Decide v0.6: stats about items and mobs, names in the hello, Maven Central
+- **plan:** Add v0.6 implementation plan
+- **api:** Add the API module
+- **server:** Look up every stat in one place
+- **net:** Move PlayerStats to net/wire
+- **gitattributes:** Mark golden files and fuzz inputs as binary
+- **client:** Add UnitFormat for number with units
+- **client:** Enhance stat text handling with fallbacks
+- **api:** Publish the API jar to Maven Central
+- **perf:** Accept the extra memory of a stats answer
+- **docs:** Write the API reference from the Javadoc
+- Add getting started guide and API usage info
+- **server:** Write a stats answer's values into arrays
+- **spec:** Show the TAB list to a player alone if it has stat columns
+- **plan:** Add v0.6 TAB list alone implementation plan
+- Add a contribution guide, a development guide and issue forms
 ## 0.5.0 - 2026-12-13
 
 ### Features
