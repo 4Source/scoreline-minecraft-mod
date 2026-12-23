@@ -22,6 +22,48 @@ tasks.withType(Jar).configureEach {
     }
 }
 
+tasks.named('javadoc', Javadoc) {
+    // By default the title is the module's name, "api"
+    title = "${mod_name} API"
+}
+
+configurations {
+    // ApiReferenceDoclet of tools, which writes the Javadoc as Markdown
+    apiReferenceDoclet {
+        canBeConsumed = false
+    }
+}
+
+dependencies {
+    apiReferenceDoclet project(':tools')
+}
+
+def apiReference = tasks.register('apiReference', Javadoc) {
+    description = "Writes the API's Javadoc as Markdown pages."
+    group = 'documentation'
+    source = sourceSets.main.allJava
+    classpath = sourceSets.main.compileClasspath
+    destinationDir = layout.buildDirectory.dir('api-reference').get().asFile
+    options.doclet = 'io.github.foursource.scoreline.tools.docs.ApiReferenceDoclet'
+    options.docletpath = configurations.apiReferenceDoclet.files.toList()
+    inputs.files(configurations.apiReferenceDoclet).withPropertyName('doclet').withNormalizer(ClasspathNormalizer)
+    // Options of the standard doclet that Gradle passes by default
+    title = null
+    options.windowTitle = null
+    options.noTimestamp = false
+}
+
+// Puts the pages into the docs site as the developers' API reference. The folder is not in Git, so this runs before every
+// mkdocs build
+tasks.register('docsJavadoc', Sync) {
+    description = "Copies the API's Javadoc into docs/developers/api for the docs site."
+    group = 'documentation'
+    from(apiReference) {
+        include '*.md'
+    }
+    into rootProject.file('docs/developers/api')
+}
+
 neoForge {
     neoFormVersion = neo_form_version
 }

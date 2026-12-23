@@ -39,3 +39,6 @@ CLAUDE.md
 
 # MkDocs' built site (mkdocs build)
 site/
+
+# The docs site's API reference, written from the Javadoc (./gradlew :api:docsJavadoc)
+docs/developers/api/

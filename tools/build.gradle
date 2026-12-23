@@ -1,4 +1,4 @@
-// Development tools: the performance comparison, the benchmarks' history, the release version, the logo export, update.json and the configuration reference.
+// Development tools: the performance comparison, the benchmarks' history, the release version, the logo export, update.json, the configuration reference and the API reference.
 // Plain Java, no Minecraft, no ModDevGradle. Only the source set configReference uses the mod's code: common's compiled settings
 // classes, which are plain Java; main uses nothing of the mod, so the release jobs' tasks never compile common.
 // Deliberately without the multiloader-* plugins: they would treat this module as part of the mod.
