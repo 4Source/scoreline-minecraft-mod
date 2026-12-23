@@ -23,7 +23,7 @@ Scoreline is a Minecraft mod that shows player statistics as extra columns in th
 | v0.4 | Settings | `ClientSettings` and `ServerSettings`, YACL settings screen, refresh interval and request burst, time format, configuration reference |
 | v0.5 | Stat picker | Native stat picker, all stats selectable, six stat columns with a choice of header style, scrolling the TAB list with a scroll bar, Scoreline's own settings screen in place of YACL; beta from here on |
 | v0.6 | Stats API | Stat providers, vanilla stats on the same interface, stats about items, blocks and mobs, formats, API jar on Maven Central, developer guide and Javadoc |
-| v0.7 | Stat modes | A mode per stat, each player chooses who sees their stats, join notice |
+| v0.7 | Stat modes | A mode per stat, each player chooses who sees their stats, join notice; stat columns per server or world, server settings per hosted world |
 | v0.8 | History graph | Built in three parts. Part 1: the graph screen with lines, ranges and overview strip, on generated data. Part 2: recording, the history engine with all levels and retention, and a first debug command. Part 3: tile protocol and client cache, which connect the two |
 | v0.9 | Graph interaction | Selecting players, hover box, prefetching, remembered state |
 | v0.10 | History privacy | Detail limits for others, deletion, graph access, allowed players, docs |
@@ -69,7 +69,7 @@ v0.1 to v0.7 build the TAB leaderboard for online players in small steps; v0.8 t
 - **v0.4 Settings:** settings layers, YACL settings screen (optional, client only), server settings for the refresh interval and the request burst, changed live on a game that runs its own server; a choice of time format: labeled, digital or decimal.
 - **v0.5 Stat picker:** up to six columns per player, chosen from all statistics (general, per-item, per-block, per-mob). The TAB list can be scrolled. Scoreline draws its own settings screen, so every player has one and YACL is no longer needed. First beta, so the CurseForge project shows up in search.
 - **v0.6 Stats API:** other mods can add stats; these are selectable like vanilla stats, and the stat picker names the mod a stat comes from. Formats with options. Separate API jar.
-- **v0.7 Stat modes:** a mode per stat; each player chooses who sees their stats: everyone, teammates or nobody; join notice. They come before the history, so nothing is recorded or drawn that a player or an admin could not switch off.
+- **v0.7 Stat modes:** a mode per stat; each player chooses who sees their stats: everyone, teammates or nobody; join notice. They come before the history, so nothing is recorded or drawn that a player or an admin could not switch off. The stat columns can differ per server or world, and each world a player hosts has its own server settings, as its stat modes should fit that world.
 
 **v0.8 to v0.10: history and graphs**
 
@@ -266,6 +266,26 @@ Each setting is defined once in code: its key in the file, default, allowed valu
 
 A modpack can ship its own defaults in the game's `defaultconfigs/` folder (NeoForge's place for them, `defaultConfigPath` in `fml.toml`), as a file of the same name. Each setting takes its value, key by key, from `config/`, else from `defaultconfigs/`, else the mod's default. So a key a modpack update adds to its defaults also reaches players who already have a config file, as long as that file lacks the key; the next start then writes it to their file, so a later change of that default no longer reaches them, as with NeoForge's own configs. Scoreline only reads the modpack's file and never writes it; its values follow the same rules (corrected with a warning; an unreadable file is skipped with a warning). NeoForge applies `defaultconfigs/` only to configs registered through its own config system, so Scoreline does this itself.
 
+**Where the files lie (from v0.7)**
+
+| File | Holds |
+| --- | --- |
+| `config/scoreline/scoreline-client.json` | The client settings; its stat columns are the player's preference |
+| `config/scoreline/scoreline-client-servers.json` | What differs per server the player joins: a dedicated server, a Realm, or someone else's LAN world |
+| `config/scoreline/scoreline-server.json` | The server settings of a dedicated server |
+| `<world>/serverconfig/scoreline-client.json` | What differs in this world, for the player whose game runs it (singleplayer, or the host of a LAN world) |
+| `<world>/serverconfig/scoreline-server.json` | The server settings of this world, when a player's game runs it |
+
+- A modpack's defaults lie in `defaultconfigs/scoreline/`, for `scoreline-client.json` and `scoreline-server.json` only. A new world starts with them, else with the mod's defaults.
+- Files in the places used before v0.7 are ignored and not moved: all versions up to then together have too few downloads to be worth the code.
+- The docs tell modpack authors not to ship `scoreline-client-servers.json`, as it names the servers they play on.
+
+Decided for v0.7:
+
+- **Server settings belong to the world** on a game that runs its own server, because stat modes fit one world and not every world the player hosts. There is no general file that worlds override: each server has one place for its settings. A dedicated server keeps them in `config/`, so restoring an old world does not bring back looser stat modes.
+- **`<world>/serverconfig/`** rather than a folder of Scoreline's own, because NeoForge creates it in every world for settings per world, so it is where people look.
+- **One file for all servers** rather than one per server, as it holds only a few stat IDs for each. It is apart from the client settings, so a modpack can ship those without the servers its author plays on.
+
 **The settings screen**
 
 The screen opens from the mod list's Config button. It has one tab per area, and shows a tab only once it holds a setting:
@@ -286,10 +306,23 @@ From v0.5 (Scoreline's own screen):
 - **Search:** a search field below the tab bar, with a clear button at its right end, which has the focus when the screen opens and holds up to 256 characters, filters the selected tab's settings with the fuzzy search of the stat picker (see Stat picker), matched against each setting's translated name, translated description, key in the file and the version it arrived in. The key finds a setting by the name the configuration reference gives, in any language; the version finds the settings of one release. While the field holds text, the list shows the tab's matching settings, best match first, and each tab's title shows its number of matches, so matches in other tabs stay in sight; the text stays when another tab is selected. When it is cleared, the list shows the selected tab again. A search that finds nothing in the selected tab says so in the list ("No settings in this tab match"). A match in a setting's name or key ranks above one in its version, and that above one in its description, so the setting named "Refresh interval" comes before one whose description mentions the refresh interval.
 - **Deciding and drawing:** as for the TAB view, everything the screen decides (pending values, Save, Done, reset, the slider's steps, the search result, the described setting, the layout's widths, the texts) is plain Java and unit tested; vanilla's layouts place the widgets, and only the class that creates and draws them is checked on the screenshots.
 
+**Stat columns per server or world (v0.7)**
+
+Servers have different mods, and so different stats, but share the player's six columns. From v0.7 the columns can therefore differ per server or world.
+
+- **Preference and differences:** the columns in the client settings are the player's preference and apply everywhere. In a world or on a server the player edits the columns of that place, and only those that differ from the preference are stored for it, so every other column follows the preference. An entry without differences is removed.
+- **Applying them:** the columns shown are the preference with each stored column picked into it by the picker's rule, which swaps. So a stored column always wins and no stat shows twice, also when the preference later gets a stat this place already shows in another column.
+- **Recognising a server:** by its address, in lower case and without the default port; a LAN world or a Realm by its name, as a LAN world's port changes. A changed address loses the differences, and servers behind one proxy address share them. Entries of servers that no longer exist stay: they are small, and Minecraft's server list does not hold every server a player joins.
+- **Set as preference:** beside its Reset, each column has a button that makes its stat the preference; it is active when the column differs from the preference. The group's heading has one that does so for all six. If another column of the preference has the stat, the two swap there. The button's tooltip names the stat it replaces and says when two columns swap, and the description panel shows the column's preference beside its default. A press is a pending change until Save, like any other.
+- **Reset** sets a column that differs from the preference to the preference, and one that shows the preference to the default, so pressing it again alternates between the two. It is inactive when the column, the preference and the default are the same. Its tooltip names the stat it sets. It never changes the preference.
+- **When they can be edited:** only on a server with Scoreline, singleplayer included. Elsewhere, and in the main menu, all column controls are inactive and their tooltip says why, as a change would show no effect.
+
+Decided for v0.7: a button that sets the preference rather than a switch between "all servers" and "this server", because the player sees what is replaced and cannot overlook which columns are edited. The price is that a change stays local until the button is pressed. Rejected: storing all six columns for a place, as a column that looks like the preference would secretly not follow it; an ID in the hello, which would tell servers behind a proxy apart but needs a protocol change and a stored ID.
+
 **Changing server settings while the server runs**
 
 - From v0.4 to v0.10, on a game that runs its own server (singleplayer, or the host of a LAN world), the settings screen also shows the server settings. A change takes effect when the screen's changes are saved (in v0.4 when YACL saves them), and is stored; if the file cannot be written, the change is not applied, the old value stays and the log names the file; after a change of the refresh interval, the server sends every player with Scoreline a new hello with it (see Mixed mod versions), so LAN guests get it too. The request burst is not in the hello, so its change sends nothing.
-- Until v0.11, a dedicated server reads `config/scoreline-server.json` when it starts, and players on someone else's server, LAN guests included, see only their own client settings.
+- Until v0.11, a dedicated server reads its settings file (see Where the files lie) when it starts, and players on someone else's server, LAN guests included, see only their own client settings.
 
 **Operators and permissions (v0.11)**
 
@@ -308,13 +341,14 @@ From v0.11 the server settings can be changed on any server while it runs, by ev
 | Time format | v0.4 | Labeled | Labeled (`01 h 30 m 00 s`), digital (`01:30:00`) or decimal (`1.50 h`, as vanilla's statistics screen) for time stats (see TAB view) |
 | Stat columns | v0.5 | Playtime, deaths, none, none, none, none | One setting holding the six columns in order, stored in the file as one list of stat IDs, an empty ID for a column that shows nothing; in the General tab as a group (see The settings screen). Each column is a button that opens the stat picker (described under Graph screen) and has its own reset to its default. The buttons work only in a world, singleplayer or on a server, and say so in their tooltip otherwise: the game knows its items' properties, which the picker's icons and list need, only from then on. Picking a stat another column already shows swaps the two columns, so the order is changed by picking; resetting a column to its default swaps the same way, so two columns never show the same stat. From v0.6, on a server with Scoreline, a column whose stat neither the game nor that server knows, for example one of a mod the server lacks, has its button's text in yellow, with a tooltip saying that the column is left out on this server; it shows the stat's ID, as nothing else names it. Without the stats of a server with Scoreline nothing is marked, as nothing can be known; decided in v0.6: one marker that is never wrong rather than a second one for "not known yet". Reading the file keeps a stat named twice in the first column and clears the later one, with a warning; a shorter list is filled with empty columns, and a longer one is cut after six, with a warning. From v0.7 only stats the server allows are offered |
 | Column header style | v0.5 | Icon, name and type | Name and type, or icon and type, for per-item, per-block and per-mob columns (see TAB view, v0.5); in the General tab |
+| Stat columns of a server or world | v0.7 | The preference | The columns that differ from the stat columns above; see Stat columns per server or world |
 | Who can see my stats | v0.7 | Server default | Server default, everyone, teammates or nobody (see Who sees a player's stats under Privacy). Stored on the server, so each server has its own |
 | Allowed players | v0.10 | none | Up to 100 players who see the stats even when the choice above leaves them out. Stored on the server |
 | Tile cache size | v0.8 | 128 MB | 32 to 512 MB |
-| Remembered graph state | v0.9 | none | Last stat, range, selected and hidden players per server; not shown in the settings screen |
+| Remembered graph state | v0.9 | none | Last stat, range, selected and hidden players per server or world, in the same files as its stat columns; not shown in the settings screen |
 | Delete my history | v0.10 | — | A button, not a stored value. Asks for confirmation, then sends the same request as the command; the server enforces it |
 
-Saved to `config/scoreline-client.json`.
+Saved to `config/scoreline-client.json`; from v0.7 to the files under Where the files lie.
 
 **Server settings**
 
@@ -328,7 +362,7 @@ Saved to `config/scoreline-client.json`.
 | Graph access | v0.10 | Everyone | Everyone, operators only, or nobody |
 | Deletion list path | v0.10 | `scoreline/deletions.dat` in the server root | Must lie outside the world folder; see Deletion and backups under Privacy |
 
-Saved to `config/scoreline-server.json`.
+Saved to `config/scoreline-server.json`; from v0.7 to the files under Where the files lie.
 
 v0.1 to v0.3 have no settings: the columns, the refresh interval and the request burst are fixed. The stat modes below arrive in v0.7.
 
@@ -343,7 +377,7 @@ v0.1 to v0.3 have no settings: the columns, the refresh interval and the request
 
 **The settings layers**
 
-- `ClientSettings` holds every client setting: the stat columns (one setting holding all six) and their header style, the tile cache size, and what the graph screen remembers per server.
+- `ClientSettings` holds every client setting: the stat columns (one setting holding all six) and their header style, the tile cache size, and, per server or world, the columns that differ (from v0.7) and what the graph screen remembers.
 - Offers one getter and one setter that take a setting's definition, and an overload of that setter for several changes, which saves them together.
 - The settings screen, the TAB view, the graph screen and any future view use only this class.
 - The TAB view reads the columns each time it is shown and requests their stats at once, so new columns show the next time TAB is held. No change listener is needed: the TAB list cannot be shown while the settings screen is open (decided in v0.5).
@@ -1127,7 +1161,7 @@ A page's address does not follow its section: the pages without a section and th
 | v0.4 | Client and server configuration; the shared pages move to the site's root and the TAB list under Features |
 | v0.5 | Choosing columns with the stat picker |
 | v0.6 | Developer guide and Javadoc |
-| v0.7 | Stat modes, choosing who sees your stats; for admins, that a mode does not cover an API stat that reads other stats |
+| v0.7 | Stat modes, choosing who sees your stats; columns per server or world, and where the config files lie; for admins, that a mode does not cover an API stat that reads other stats |
 | v0.8 | Storage and retention; graph screen guide |
 | v0.9 | Graph screen guide: selecting players and hover |
 | v0.10 | Privacy for history, allowed players |
