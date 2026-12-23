@@ -1,5 +1,5 @@
 # The docs site: MkDocs with the Material theme, published to GitHub Pages by mike (.github/workflows/docs.yml).
-# Locally: pip install -r docs/requirements.txt, then mkdocs serve (http://127.0.0.1:8000).
+# Locally: pip install -r docs/requirements.txt and ./gradlew :api:docsJavadoc, then mkdocs serve (http://127.0.0.1:8000).
 site_name: Scoreline
 site_description: A leaderboard in your Minecraft TAB list.
 site_url: https://4source.github.io/scoreline-minecraft-mod/
@@ -8,6 +8,13 @@ repo_name: 4Source/scoreline-minecraft-mod
 edit_uri: ''
 # mkdocs build --strict turns every warning, such as a broken link, into an error
 strict: true
+# A page missing in the navigation below is a warning too, such as that of a new API class
+validation:
+  nav:
+    omitted_files: warn
+  # And a link to a heading that does not exist
+  links:
+    anchors: warn
 
 theme:
   name: material
@@ -30,6 +37,8 @@ theme:
         name: Switch to light mode
   features:
     - navigation.sections
+    # A group's own page opens from its heading: the API reference
+    - navigation.indexes
     - content.code.copy
 
 # Scoreline's colours (custom primary and accent above)
@@ -58,6 +67,9 @@ markdown_extensions:
   - pymdownx.emoji:
       emoji_index: !!python/name:material.extensions.emoji.twemoji
       emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  # Code blocks: syntax colors, and fences inside other blocks
+  - pymdownx.highlight
+  - pymdownx.superfences
   - tables
   - toc:
       permalink: true
@@ -75,10 +87,24 @@ nav:
   - Features:
       - The TAB list: features/tab-list.md
       - Choosing columns: features/choosing-columns.md
+      - Stats from mods: features/mod-stats.md
   - Players:
       - Configuration: players/configuration.md
   - Server admins:
       - Configuration: admins/configuration.md
+  - Mod developers:
+      - Getting started: developers/getting-started.md
+      - When to use the API: developers/when-to-use-the-api.md
+      - Defining stats: developers/defining-stats.md
+      - Concepts: developers/concepts.md
+      # Written from the API's Javadoc by ./gradlew :api:docsJavadoc, a page per class
+      - API reference:
+          - developers/api/index.md
+          - StatProvider: developers/api/StatProvider.md
+          - StatDefinition: developers/api/StatDefinition.md
+          - StatAbout: developers/api/StatAbout.md
+          - StatFormat: developers/api/StatFormat.md
+          - StatKind: developers/api/StatKind.md
   - Release information:
       - Changelog: changelog.md
       - Performance: performance.md

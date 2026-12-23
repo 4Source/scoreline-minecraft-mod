@@ -20,6 +20,10 @@ on:
     branches: [master]
     paths:
       - 'docs/**'
+      # The API reference is written from its Javadoc
+      - 'api/src/**'
+      - 'api/build.gradle'
+      - 'tools/src/main/java/io/github/foursource/scoreline/tools/docs/ApiReferenceDoclet.java'
       - 'mkdocs.yml'
       - 'CHANGELOG.md'
   workflow_dispatch:
@@ -44,7 +48,9 @@ jobs:
   deploy:
     if: ${{ !inputs.nightly_run }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    env:
+      ORG_GRADLE_PROJECT_spark_curseforge_file_id: ""
     steps:
       # Commits as the release workflow's GitHub App, so the repository has one bot
       - name: Create the App token
@@ -81,30 +87,31 @@ jobs:
           # mike builds on the local gh-pages branch; missing before the first deploy
           git fetch origin gh-pages:gh-pages || true
 
-      # DocsVersions (tools) decides the mike commands: a new version, a patch, a merge into the newest version when
-      # the docs did not change since the previous release, a maintenance release, and the deletes until v1.0
       - name: Set up Java
-        if: github.event_name == 'release'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 25
 
       - name: Set up Gradle
-        if: github.event_name == 'release'
         uses: ./.github/actions/setup-gradle
 
+      # The site's API reference; each docs version keeps its own
+      - name: Put the API's Javadoc into the docs
+        run: ./gradlew :api:docsJavadoc
+
+      # DocsVersions (tools) decides the mike commands: a new version, a patch, a merge into the newest version when
+      # the docs did not change since the previous release, a maintenance release, and the deletes until v1.0
       - name: Deploy a release
         if: github.event_name == 'release'
         env:
           TAG: ${{ github.event.release.tag_name }}
-          ORG_GRADLE_PROJECT_spark_curseforge_file_id: ""
         run: |
           # The docs changed unless they equal the previous release's, apart from the two shared pages: the download page
           # and the changelog show the newest content in every version
           changed=changed
           if previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$TAG^" 2> /dev/null) &&
-              git diff --quiet "$previous" "$TAG" -- docs mkdocs.yml ':(exclude)docs/download.md' ':(exclude)docs/changelog.md'; then
+              git diff --quiet "$previous" "$TAG" -- docs api/src mkdocs.yml ':(exclude)docs/download.md' ':(exclude)docs/changelog.md'; then
             changed=unchanged
           fi
           mkdir -p build/docs-deploy

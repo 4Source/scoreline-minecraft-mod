@@ -70,6 +70,10 @@ jobs:
           cache: pip
           cache-dependency-path: docs/requirements.txt
 
+      # The site's API reference
+      - name: Put the API's Javadoc into the docs
+        run: ./gradlew :api:docsJavadoc
+
       # Strict: a broken link or a missing page fails the pull request
       - name: Build the docs site
         run: |

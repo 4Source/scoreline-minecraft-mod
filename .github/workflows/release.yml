@@ -155,7 +155,7 @@ jobs:
           fi
           changed=changed
           if previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2> /dev/null) &&
-              git diff --quiet "$previous" HEAD -- docs mkdocs.yml ':(exclude)docs/download.md'; then
+              git diff --quiet "$previous" HEAD -- docs api/src mkdocs.yml ':(exclude)docs/download.md'; then
             changed=unchanged
           fi
           ./gradlew --quiet :tools:docsVersions \

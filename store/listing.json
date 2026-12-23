@@ -1,6 +1,6 @@
 {
   "name": "Scoreline – Player Stats in the Tab List",
-  "summary": "Shows playtime, deaths and any other statistic for every online player right in the TAB list. Configurable columns and server-friendly.",
+  "summary": "Shows playtime, deaths and any other statistic for every online player right in the TAB list. Configurable columns, server-friendly, with an API for other mods.",
   "gallery": [
     {
       "file": "images/six-columns.png",
@@ -20,7 +20,7 @@
     {
       "file": "images/search.png",
       "title": "Find a stat by typing",
-      "description": "Type part of a name, a type or an ID. Each tab shows how many matches it has."
+      "description": "Type part of a name, a type, an ID or a mod's name. Each tab shows how many matches it has."
     },
     {
       "file": "images/scoreboard.png",
@@ -30,7 +30,7 @@
     {
       "file": "images/header-icon-name-type.png",
       "title": "Header style: icon, name and type",
-      "description": "The default for item, block and mob columns: the item's icon, then what is counted and how, such as \"Diamond Ore: Times Mined\". Mobs have no icon."
+      "description": "The default for item, block and mob columns: the item's icon, then what is counted and how, such as \"Diamond Ore: Times Mined\". Minecraft's mob stats have no icon."
     },
     {
       "file": "images/header-name-type.png",
@@ -40,7 +40,7 @@
     {
       "file": "images/header-icon-type.png",
       "title": "Header style: icon and type",
-      "description": "The icon stands in for the name: a diamond ore block, then \"Times Mined\". Keeps headers short when you show many columns. Mobs have no icon, so they keep their name."
+      "description": "The icon stands in for the name: a diamond ore block, then \"Times Mined\". Keeps headers short when you show many columns. Minecraft's mob stats have no icon, so they keep their name."
     },
     {
       "file": "images/any-server.png",

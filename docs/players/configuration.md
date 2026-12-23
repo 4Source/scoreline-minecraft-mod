@@ -42,13 +42,13 @@ The settings screen's description panel shows the chosen format with an example 
 
 ## Column headers { #headerStyle }
 
-How the header of an item, block or mob column names its stat. General stats, such as *Jumps*, always show their name.
+How the header of an item, block or mob column names its stat. General stats, such as *Jumps*, always show their name. Some that a mod adds also have a type, such as *Wizards: Reputation*, and follow this setting too.
 
 - **Icon, name and type** shows everything: the diamond ore icon, then *Diamond Ore: Times Mined*.
 - **Name and type** leaves the icon out.
 - **Icon and type** shows the icon, then *Times Mined*. It is the narrowest, so the header more often fits its column and need not scroll.
 
-Mobs, and blocks without an item, have no icon, so they always show name and type. The TAB list page has [a picture of each style](../features/tab-list.md#column-headers).
+Minecraft's mob stats, and blocks without an item, have no icon, so they always show name and type. A general stat or a mob's stat from a mod may have an icon, which the two styles with icons show. The TAB list page has [a picture of each style](../features/tab-list.md#column-headers).
 
 <!-- generated headerStyle -->
 
@@ -62,7 +62,7 @@ Mobs, and blocks without an item, have no icon, so they always show name and typ
 
 Which stats the TAB list shows as columns, from left to right. In the settings screen, click **Stat columns** to open the group with one button per column; [choosing columns](../features/choosing-columns.md) explains it.
 
-In the file, the setting is one list with a [stat ID](../features/choosing-columns.md#stat-ids) per column. An empty ID, `""`, leaves its column empty and the others in their places. A shorter list is filled up with empty columns, and of a longer one only the first six count.
+In the file, the setting is one list with a [stat ID](#stat-ids) per column. An empty ID, `""`, leaves its column empty and the others in their places. A shorter list is filled up with empty columns, and of a longer one only the first six count.
 
 <!-- generated statColumns -->
 
@@ -71,6 +71,22 @@ In the file, the setting is one list with a [stat ID](../features/choosing-colum
 | Stat columns | `statColumns` | `["minecraft.custom:minecraft.play_time","minecraft.custom:minecraft.deaths","","","",""]` | a list of 6 stat IDs such as `minecraft.custom:minecraft.play_time`, each at most once; an empty ID leaves its column empty | v0.5 |
 
 <!-- /generated -->
+
+### Stat IDs
+
+You need these only to edit the file by hand. The simplest way to an ID is to pick the stat in the settings screen and save: the file then holds it.
+
+| Stat | ID | Example |
+| --- | --- | --- |
+| Minecraft's, general | `minecraft.custom:<stat>` | `minecraft.custom:minecraft.jump` |
+| Minecraft's, about an item, block or mob | `minecraft.<type>:<object>`, with the type `mined`, `broken`, `crafted`, `used`, `picked_up`, `dropped`, `killed` or `killed_by` | `minecraft.mined:minecraft.diamond_ore` |
+| In Minecraft's statistics, from a mod | `minecraft.custom:<mod ID>.<stat>`, or `<mod ID>.<type>:<object>` for a type of its own | `minecraft.custom:examplemod.gems_polished` |
+| From a mod through [Scoreline's API](../features/mod-stats.md), general | `<mod ID>:<stat>` | `examplemod:balance` |
+| From a mod through Scoreline's API, about an item, block or mob | `<mod ID>.<stat>:<object>` | `examplemod.times_sold:minecraft.bread` |
+
+After the colon, Minecraft's ID of the statistic, item, block or mob has a dot in place of its own colon: `minecraft.bread`. Without that first `minecraft.`, as in `minecraft.mined:diamond_ore`, the ID names no stat.
+
+A column whose ID neither your game nor the server knows is left out of the TAB list. The ID stays in the file, and while you are on a server with Scoreline, the log names it in a warning.
 
 ## Hosting a world: the Server tab
 

@@ -30,6 +30,28 @@
   --md-typeset-a-color: #5fe08a;
 }
 
+/* The menu's section headings (Features, Players, ...) stand out from the pages below them; Material's own are paler
+   than the pages. Only on wide screens, where the menu stands beside the page */
+@media screen and (min-width: 76.25em) {
+  .md-nav--primary > .md-nav__title,
+  .md-nav--primary .md-nav__item--section > .md-nav__link[for],
+  .md-nav--secondary > .md-nav__title {
+    padding-bottom: 0.2rem;
+    border-bottom: 1px solid var(--md-default-fg-color--lighter);
+    color: var(--md-typeset-color);
+    font-size: 0.8rem;
+    font-weight: 700;
+  }
+
+  /* The two titles at the top are wider than the other headings; as margin, their padding leaves the line as long */
+  .md-nav--primary > .md-nav__title,
+  .md-nav--secondary > .md-nav__title {
+    margin: 0 0.6rem;
+    padding-right: 0;
+    padding-left: 0;
+  }
+}
+
 /* Tiles: square corners like the logo's panel, and the accent colour on hover */
 .md-typeset .grid.cards > ul > li {
   border-radius: 0;
