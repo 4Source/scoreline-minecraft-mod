@@ -9,3 +9,7 @@ ProtocolBenchmark.b21_decodeHello (time)	The hello carries the server's stat def
 ProtocolBenchmark.b21_decodeHello (allocation)	The hello carries the server's stat definitions with their texts now; before it was a few bytes
 ProtocolBenchmark.b22_decodeNewerHello (time)	The hello carries the server's stat definitions with their texts now; before it was a few bytes
 ProtocolBenchmark.b22_decodeNewerHello (allocation)	The hello carries the server's stat definitions with their texts now; before it was a few bytes
+ScorelineServerBenchmark.b23_answer[players=1] (allocation)	An answer goes stat by stat, so every player's values are in memory at once: about 35 bytes per player more; a mod's stat is timed once per answer
+ScorelineServerBenchmark.b23_answer[players=10] (allocation)	An answer goes stat by stat, so every player's values are in memory at once: about 35 bytes per player more; a mod's stat is timed once per answer
+ScorelineServerBenchmark.b23_answer[players=50] (allocation)	An answer goes stat by stat, so every player's values are in memory at once: about 35 bytes per player more; a mod's stat is timed once per answer
+ScorelineServerBenchmark.b24_answerLargestRequest (allocation)	An answer goes stat by stat, so every player's values are in memory at once: about 35 bytes per player more; a mod's stat is timed once per answer
