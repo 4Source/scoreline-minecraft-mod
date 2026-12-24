@@ -97,6 +97,7 @@ Everything that is postponed to v1.0 is listed here, so nothing is forgotten whe
 | The channel version goes to `"2"` | Clients and servers before v1.0 are then refused, and Scoreline does that only with a major version (see Mixed mod versions) |
 | The hello loses its seconds field | Only clients before v0.4 read it; removing it breaks the format |
 | The response gets real gaps for missing values, in place of the reserved number (see No value) | It changes the format of a released payload |
+| The API represents "no value" without the constant `NO_VALUE`; how is decided with v1.0's plan | The compiler copies the constant's number into every mod that uses it, so those mods must be compiled again |
 | The old channel's golden files are deleted | No peer can send those messages any more |
 | The compatibility guarantee starts, with its check before each release | Mixing versions is not guaranteed before v1.0 |
 | The API loses its experimental mark and follows semantic versioning | Until then it may still change |
@@ -256,7 +257,7 @@ A vanilla stat's ID is Minecraft's own stat name, the one scoreboard objectives 
 
 A player may have no value for a stat: no account, no race finished. From v0.7 the server also leaves out values that a stat mode or the player's own choice hides from the requester. The response has exactly one number per player and stat, so the smallest `long` (−9,223,372,036,854,775,808) is reserved for "no value", and the client shows "–". A client before v0.6 would show the number itself.
 
-Decided in v0.6: a reserved number rather than a response with real gaps. The gaps would need a second response payload beside the old one until v1.0, or a new channel version, which locks out every older client. The reserved number costs 10 bytes per missing value. With v1.0 the channel changes anyway, and the response then gets real gaps (see Changes due with v1.0). The API's constant for it stays.
+Decided in v0.6: a reserved number rather than a response with real gaps. The gaps would need a second response payload beside the old one until v1.0, or a new channel version, which locks out every older client. The reserved number costs 10 bytes per missing value. With v1.0 the channel changes anyway, and the response then gets real gaps (see Changes due with v1.0). The API's constant for it, `NO_VALUE`, stays until then; v1.0 represents "no value" differently in the API too. Until v1.0 any version may break the API, so nothing is prepared for that change now.
 
 ## Configuration (v0.4, extended in later steps)
 
