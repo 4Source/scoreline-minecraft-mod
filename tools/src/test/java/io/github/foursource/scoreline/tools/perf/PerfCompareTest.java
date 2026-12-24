@@ -58,7 +58,7 @@ public class PerfCompareTest {
         Row row = compareOne(time(100.0, 100.0, 100.0), time(100.0, 100.0, 1000.0));
 
         assertEquals(Verdict.OK, row.verdict());
-        assertEquals(100.0, row.newMedian());
+        assertEquals(100.0, row.newValue());
     }
 
     /**
@@ -69,8 +69,21 @@ public class PerfCompareTest {
         Row row = compareOne(time(100.0, 200.0), time(150.0, 150.0));
 
         assertEquals(Verdict.OK, row.verdict());
-        assertEquals(150.0, row.baselineMedian());
-        assertEquals(150.0, row.newMedian());
+        assertEquals(150.0, row.baselineValue());
+        assertEquals(150.0, row.newValue());
+    }
+
+    /**
+     * Bug: the median for allocation, so it jumps between the levels that single JVMs settle on
+     */
+    @Test
+    void t749_memoryLevelsPerJvmDoNotFail() {
+        // The rounds of a nightly run on identical code: in both versions, 6 of 10 JVMs settled on 42112 bytes and 4 on about 32600
+        Row row = compareOne(allocation(42112.0, 37344.0, 42112.0, 32664.0, 37344.0), allocation(32664.0, 42112.0, 32576.0, 42112.0, 42112.0));
+
+        assertEquals(Verdict.OK, row.verdict());
+        assertEquals(38315.2, row.baselineValue(), 0.01);
+        assertEquals(38315.2, row.newValue(), 0.01);
     }
 
     /**

@@ -229,7 +229,7 @@ public final class PerfCompareMain {
                 improved++;
             }
             String note = row.note().isEmpty() ? "" : " (" + row.note() + ")";
-            out.println("| " + row.key() + " | " + row.unit() + " | " + number(row.baselineMedian()) + " | " + number(row.newMedian()) + " | " + number(row.ratio()) + " | " + verdict + note + " |");
+            out.println("| " + row.key() + " | " + row.unit() + " | " + number(row.baselineValue()) + " | " + number(row.newValue()) + " | " + number(row.ratio()) + " | " + verdict + note + " |");
         }
         out.println();
         out.println(result.rows().size() + " metrics, " + failures + " failing, " + improved + " improved");
