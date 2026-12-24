@@ -27,12 +27,13 @@ It works without any setup. Players' games ask for stats only while they hold TA
 
 ## Mods with Scoreline stats
 
-<details>
-<summary>Mods that add their own stats through Scoreline's API</summary>
+These mods add their own stats through Scoreline's API:
+
+<div class="spoiler">
 
 No mod is listed yet. Do you make one? Follow the [guide](https://4source.github.io/scoreline-minecraft-mod/latest/developers/getting-started/) and post your mod in the [discussion](https://github.com/4Source/scoreline-minecraft-mod/discussions/34).
 
-</details>
+</div>
 
 Other mods can show stats in the TAB list too, through Minecraft's own statistics. They work without any support for Scoreline and are not in this list.
 

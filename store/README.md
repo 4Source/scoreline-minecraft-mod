@@ -27,7 +27,7 @@ A release tag therefore also holds the listing that belongs to that version.
 | What you get | At most six bullets. A new feature joins a bullet or replaces one, and links to its docs page where that helps |
 | Where to install it | What players see with the mod on the server, the client or both |
 | For server admins | Setup, limits and who can see which stats |
-| Mods with Scoreline stats | A collapsed list of the mods that add stats through the API, one line each in alphabetical order. A mod joins it from the discussion [Mods that use Scoreline's API](https://github.com/4Source/scoreline-minecraft-mod/discussions/34). Keep the empty lines between the HTML tags and the Markdown, or the Markdown inside does not render |
+| Mods with Scoreline stats | A collapsed list of the mods that add stats through the API, one line each in alphabetical order. A mod joins it from the discussion [Mods that use Scoreline's API](https://github.com/4Source/scoreline-minecraft-mod/discussions/34). The list is collapsed with `<div class="spoiler">`, since CurseForge shows `<details>` as text; its button always reads "Show spoiler", so the line above says what is inside. Keep the empty lines between the HTML tags and the Markdown, or the Markdown inside does not render |
 | Planned | At most three items, each removed once it is released |
 
 Limitations belong in the docs. The stores have their own fields for the wiki and source links and show the changelog with
@@ -42,7 +42,7 @@ each file, so the description does not repeat them.
 | --- | --- |
 | `name` | `title` of the project |
 | `summary` | `description` of the project |
-| `description.md` | `body` of the project |
+| `description.md` | `body` of the project, with the spoiler `<div class="spoiler">` … `</div>` turned into `<details>` … `</details>` |
 | `title`, `description` of a gallery entry | the parameters of the same name |
 | First in `gallery` | `featured` |
 | Position in `gallery` | `ordering` |
