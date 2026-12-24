@@ -41,12 +41,12 @@ public class PerformanceRunTest {
         return run.measurements().stream().map(measurement -> measurement.variant().key()).toList();
     }
 
-    // T-611: the mean or the last round is used; old and new mixed up
+    // T-611: the last round is used, or one rule for both: time takes the median, memory the mean; old and new mixed up
     @Test
-    public void t611_takesTheMediansOfBothVersions() {
-        PerformanceRun run = run(false, new Version().with("ABenchmark.b01_a", "", "old", 10.0, 30.0, 20.0), new Version().with("ABenchmark.b01_a", "", "new", 40.0, 60.0, 50.0));
+    public void t611_takesTheComparedValuesOfBothVersions() {
+        PerformanceRun run = run(false, new Version().with("ABenchmark.b01_a", "", "old", 10.0, 60.0, 20.0), new Version().with("ABenchmark.b01_a", "", "new", 40.0, 110.0, 60.0));
         BenchmarkVariant variant = new BenchmarkVariant(new BenchmarkName("b01", "a", "A", "client"), "");
-        assertEquals(new PerformanceRun("v0.4.0", COMMIT, false, List.of(new Measurement(variant, new Measurement.Side(20, 200, "old"), new Measurement.Side(50, 500, "new")))), run);
+        assertEquals(new PerformanceRun("v0.4.0", COMMIT, false, List.of(new Measurement(variant, new Measurement.Side(20, 300, "old"), new Measurement.Side(60, 700, "new")))), run);
     }
 
     // T-612: joined by the class name; the old name stays

@@ -12,7 +12,7 @@ import java.util.Objects;
 public record Measurement(BenchmarkVariant variant, Side baseline, Side current) {
 
     /**
-     * One version's medians over all rounds.
+     * One version's values over all rounds, see {@link PerfCompare#comparedValue}.
      *
      * @param timeNanos the time per call, above 0
      * @param memoryBytes the bytes allocated per call

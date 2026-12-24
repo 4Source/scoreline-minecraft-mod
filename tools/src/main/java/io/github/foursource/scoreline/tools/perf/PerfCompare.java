@@ -8,22 +8,22 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Compares the metrics of a baseline with those of the new code, by the median of each metric's samples.
+ * Compares the metrics of a baseline with those of the new code, by one value per metric: the median of its samples for time, their mean for allocation.
  * <p>
  * The limits:
  * <ul>
- * <li>Time: a new median more than {@value #TIME_LIMIT} × the baseline's is a {@link Verdict#REGRESSION}; one below the baseline's ÷ {@value #IMPROVEMENT} is {@link Verdict#IMPROVED}.</li>
- * <li>Allocation: a regression only if the new median is more than {@value #ALLOCATION_LIMIT} × the baseline's <b>and</b> more than {@value #ALLOCATION_MIN_BYTES} bytes more, so small values do not
+ * <li>Time: a new value more than {@value #TIME_LIMIT} × the baseline's is a {@link Verdict#REGRESSION}; one below the baseline's ÷ {@value #IMPROVEMENT} is {@link Verdict#IMPROVED}.</li>
+ * <li>Allocation: a regression only if the new value is more than {@value #ALLOCATION_LIMIT} × the baseline's <b>and</b> more than {@value #ALLOCATION_MIN_BYTES} bytes more, so small values do not
  * fail on a ratio. From a baseline below {@value #ZERO_BYTES} byte ("zero"), {@value #FROM_ZERO_BYTES} bytes or more is a regression: a path that allocated nothing and now makes a small object per
  * call is exactly what the check is for. Allocation is never marked improved.</li>
  * </ul>
  */
 public final class PerfCompare {
-    /** A time median above baseline × this is a regression. */
+    /** A time above baseline × this is a regression. */
     public static final double TIME_LIMIT = 1.5;
-    /** A time median below baseline ÷ this is an improvement (reported only). */
+    /** A time below baseline ÷ this is an improvement (reported only). */
     public static final double IMPROVEMENT = 1.5;
-    /** An allocation median above baseline × this (and above {@link #ALLOCATION_MIN_BYTES} more) is a regression. */
+    /** An allocation above baseline × this (and above {@link #ALLOCATION_MIN_BYTES} more) is a regression. */
     public static final double ALLOCATION_LIMIT = 1.10;
     /** An allocation increase of at most this many bytes is never a regression, unless the baseline allocated nothing. */
     public static final double ALLOCATION_MIN_BYTES = 32;
@@ -72,16 +72,16 @@ public final class PerfCompare {
      *
      * @param key the metric's {@link Metric#key() key}
      * @param name the metric's name, without the kind
-     * @param unit the unit of the medians
-     * @param baselineMedian the baseline's median, {@code NaN} for {@link Verdict#NEW}
-     * @param newMedian the new code's median, {@code NaN} for {@link Verdict#REMOVED}
+     * @param unit the unit of the values
+     * @param baselineValue the baseline's compared value, {@code NaN} for {@link Verdict#NEW}
+     * @param newValue the new code's compared value, {@code NaN} for {@link Verdict#REMOVED}
      * @param verdict the outcome
      * @param note why the verdict is what it is, or empty
      */
-    public record Row(String key, String name, String unit, double baselineMedian, double newMedian, Verdict verdict, String note) {
+    public record Row(String key, String name, String unit, double baselineValue, double newValue, Verdict verdict, String note) {
         /** @return new ÷ baseline, or {@code NaN} if either is missing or the baseline is 0 */
         public double ratio() {
-            return baselineMedian == 0 ? Double.NaN : newMedian / baselineMedian;
+            return baselineValue == 0 ? Double.NaN : newValue / baselineValue;
         }
 
         /**
@@ -93,7 +93,7 @@ public final class PerfCompare {
         }
 
         Row with(Verdict newVerdict, String newNote) {
-            return new Row(key, name, unit, baselineMedian, newMedian, newVerdict, newNote);
+            return new Row(key, name, unit, baselineValue, newValue, newVerdict, newNote);
         }
     }
 
@@ -136,9 +136,9 @@ public final class PerfCompare {
         List<Row> rows = new ArrayList<>();
         for (Metric metric : after.values()) {
             Metric old = before.get(metric.key());
-            double newMedian = median(metric.samples());
+            double newValue = comparedValue(metric);
             if (old == null) {
-                rows.add(new Row(metric.key(), metric.name(), metric.unit(), Double.NaN, newMedian, Verdict.NEW, ""));
+                rows.add(new Row(metric.key(), metric.name(), metric.unit(), Double.NaN, newValue, Verdict.NEW, ""));
                 continue;
             }
             if (!old.unit().equals(metric.unit())) {
@@ -148,15 +148,15 @@ public final class PerfCompare {
                 throw new IllegalArgumentException(
                         metric.key() + " has " + old.samples().size() + " samples in the baseline but " + metric.samples().size() + " in the new code; a benchmark failed in some rounds");
             }
-            double baselineMedian = median(old.samples());
-            Row row = new Row(metric.key(), metric.name(), metric.unit(), baselineMedian, newMedian, verdict(metric.kind(), baselineMedian, newMedian), "");
+            double baselineValue = comparedValue(old);
+            Row row = new Row(metric.key(), metric.name(), metric.unit(), baselineValue, newValue, verdict(metric.kind(), baselineValue, newValue), "");
             String reason = options.accepted().get(metric.key());
             rows.add(reason != null && row.verdict() == Verdict.REGRESSION ? row.with(Verdict.ACCEPTED, reason) : row);
         }
         for (Metric metric : before.values()) {
             if (!after.containsKey(metric.key())) {
                 String note = options.fallback() ? "each version ran its own benchmarks" : "missing in the new code: the benchmark broke";
-                rows.add(new Row(metric.key(), metric.name(), metric.unit(), median(metric.samples()), Double.NaN, Verdict.REMOVED, note));
+                rows.add(new Row(metric.key(), metric.name(), metric.unit(), comparedValue(metric), Double.NaN, Verdict.REMOVED, note));
             }
         }
 
@@ -213,29 +213,43 @@ public final class PerfCompare {
     }
 
     /**
+     * Reduces a metric's samples to the one value that is compared: the median for time, where a single round can be far off; the mean for allocation, where each JVM settles on one of a few levels
+     * and a median would jump between them.
+     *
+     * @param metric the metric with the samples of all rounds
+     * @return the value to compare
+     */
+    static double comparedValue(Metric metric) {
+        return switch (metric.kind()) {
+        case TIME -> median(metric.samples());
+        case ALLOCATION -> metric.samples().stream().mapToDouble(Double::doubleValue).average().orElseThrow();
+        };
+    }
+
+    /**
      * @param samples at least one value
      * @return the middle value, or the mean of the two middle values for an even count
      */
-    static double median(List<Double> samples) {
+    private static double median(List<Double> samples) {
         double[] sorted = samples.stream().mapToDouble(Double::doubleValue).sorted().toArray();
         int middle = sorted.length / 2;
         return sorted.length % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
     }
 
-    static Verdict verdict(Metric.Kind kind, double baselineMedian, double newMedian) {
+    static Verdict verdict(Metric.Kind kind, double baselineValue, double newValue) {
         return switch (kind) {
         case TIME -> {
-            if (newMedian > baselineMedian * TIME_LIMIT) {
+            if (newValue > baselineValue * TIME_LIMIT) {
                 yield Verdict.REGRESSION;
             }
-            yield newMedian < baselineMedian / IMPROVEMENT ? Verdict.IMPROVED : Verdict.OK;
+            yield newValue < baselineValue / IMPROVEMENT ? Verdict.IMPROVED : Verdict.OK;
         }
         case ALLOCATION -> {
-            if (baselineMedian < ZERO_BYTES) {
-                yield newMedian >= FROM_ZERO_BYTES ? Verdict.REGRESSION : Verdict.OK;
+            if (baselineValue < ZERO_BYTES) {
+                yield newValue >= FROM_ZERO_BYTES ? Verdict.REGRESSION : Verdict.OK;
             }
             // Both conditions as products and sums, never a ratio
-            yield newMedian > baselineMedian * ALLOCATION_LIMIT && newMedian > baselineMedian + ALLOCATION_MIN_BYTES ? Verdict.REGRESSION : Verdict.OK;
+            yield newValue > baselineValue * ALLOCATION_LIMIT && newValue > baselineValue + ALLOCATION_MIN_BYTES ? Verdict.REGRESSION : Verdict.OK;
         }
         };
     }

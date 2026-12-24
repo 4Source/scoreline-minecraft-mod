@@ -14,7 +14,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * One comparison of two versions, reduced to the medians: what a release run or a nightly run hands on to the benchmarks' history.
+ * One comparison of two versions, reduced to the compared values: what a release run or a nightly run hands on to the benchmarks' history.
  *
  * @param baseline what the new code was measured against: a release's name such as {@code v0.5.0}, or a commit's full hash in a nightly run
  * @param commit the measured commit's full hash
@@ -75,7 +75,7 @@ public record PerformanceRun(String baseline, String commit, boolean ownBenchmar
      * One version's result for one line.
      *
      * @param variant the benchmark and its parameter values
-     * @param side the medians
+     * @param side the compared values
      * @param rounds how many rounds they are taken over
      */
     private record Result(BenchmarkVariant variant, Measurement.Side side, int rounds) {}
@@ -111,7 +111,7 @@ public record PerformanceRun(String baseline, String commit, boolean ownBenchmar
                 throw new IllegalArgumentException(time.name() + " is in " + time.unit() + ", not " + TIME_UNIT);
             }
             BenchmarkVariant variant = new BenchmarkVariant(BenchmarkName.of(method), name.group(2) == null ? "" : name.group(2));
-            Measurement.Side side = new Measurement.Side(PerfCompare.median(time.samples()), PerfCompare.median(memory.samples()), code.get(method));
+            Measurement.Side side = new Measurement.Side(PerfCompare.comparedValue(time), PerfCompare.comparedValue(memory), code.get(method));
             results.put(variant.key(), new Result(variant, side, time.samples().size()));
         }
         return results;
