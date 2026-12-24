@@ -858,10 +858,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#1-decide-what-to-show" class="md-nav__link">
+  <a href="#1-create-a-mod-project" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. Decide what to show
+        1. Create a mod project
       
     </span>
   </a>
@@ -917,6 +917,17 @@
     <span class="md-ellipsis">
       
         6. See it in the TAB list
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-optional-let-gradle-download-scoreline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Optional: let Gradle download Scoreline
       
     </span>
   </a>
@@ -1404,10 +1415,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#1-decide-what-to-show" class="md-nav__link">
+  <a href="#1-create-a-mod-project" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. Decide what to show
+        1. Create a mod project
       
     </span>
   </a>
@@ -1470,6 +1481,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#7-optional-let-gradle-download-scoreline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Optional: let Gradle download Scoreline
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#next-steps" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1498,22 +1520,59 @@
 
 
 <h1 id="getting-started">Getting started<a class="headerlink" href="#getting-started" title="Permanent link">&para;</a></h1>
-<p>This guide takes a NeoForge mod from nothing to its own stat in the TAB list. It uses the player's experience level, so you need no code of your own for the value. In the examples the mod's ID is <code>mymod</code> and its package <code>com.example.mymod</code>; put yours in their place.</p>
+<p>This guide takes a NeoForge mod from nothing to its own stat in the TAB list. It uses the player's experience level, so you need no code of your own for the value.</p>
 <p>Scoreline runs the stat on the server. Only the server needs your mod, and every player with Scoreline can then choose the stat as a column. A server without Scoreline ignores it, and your mod works there as before.</p>
 <p>Not sure whether you need the API? If your mod is on the server and the clients and counts something, Minecraft's own statistics are enough: see <a href="../when-to-use-the-api/">when to use the API</a>.</p>
-<h2 id="1-decide-what-to-show">1. Decide what to show<a class="headerlink" href="#1-decide-what-to-show" title="Permanent link">&para;</a></h2>
-<p>Every player can see every stat you add, for every online player. Do not add private values: read <a href="../concepts/#who-can-see-a-stat">who can see a stat</a> first.</p>
+<p>Every player can see every stat you add, for every online player. So before you add stats of your own, read <a href="../concepts/#who-can-see-a-stat">who can see a stat</a>, and do not add private values.</p>
+<h2 id="1-create-a-mod-project">1. Create a mod project<a class="headerlink" href="#1-create-a-mod-project" title="Permanent link">&para;</a></h2>
+<p>You already have a NeoForge mod? Go on with the next step, and put your mod's ID and package in place of the ones in the examples.</p>
+<p>Follow NeoForge's <a href="https://docs.neoforged.net/docs/gettingstarted/">getting started guide</a>: it shows what to install, and how to create a project with the <a href="https://neoforged.net/mod-generator/">mod generator</a> and run it.</p>
+<p>The examples in this guide use these values in the generator:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mod Name</td>
+<td><code>My Mod</code></td>
+</tr>
+<tr>
+<td>Mod ID</td>
+<td><code>mymod</code>, which the generator makes from the name</td>
+</tr>
+<tr>
+<td>Package Name</td>
+<td><code>com.example.mymod</code></td>
+</tr>
+<tr>
+<td>Minecraft Version</td>
+<td>One that <a href="../../download/#supported-versions">Scoreline supports</a>; the newest one is preselected</td>
+</tr>
+<tr>
+<td>Gradle Plugin</td>
+<td>ModDevGradle or NeoGradle, both work with Scoreline's API</td>
+</tr>
+</tbody>
+</table>
+<p>Before you add anything, check that the new project works. Run this in its folder:</p>
+<div class="highlight"><pre><span></span><code>./gradlew<span class="w"> </span>runClient
+</code></pre></div>
+<p>The first run downloads and decompiles Minecraft, which can take a while. When the game has started, <em>My Mod</em> is in the list under <strong>Mods</strong>.</p>
 <h2 id="2-add-the-dependency">2. Add the dependency<a class="headerlink" href="#2-add-the-dependency" title="Permanent link">&para;</a></h2>
-<p>The API is on Maven Central. In your <code>build.gradle</code>:</p>
+<p>The API is on Maven Central. Add these lines to the <code>repositories</code> and <code>dependencies</code> blocks in your <code>build.gradle</code>; a generated project already has both blocks:</p>
 <div class="highlight"><pre><span></span><code><span class="n">repositories</span><span class="w"> </span><span class="o">{</span>
 <span class="w">    </span><span class="n">mavenCentral</span><span class="o">()</span>
 <span class="o">}</span>
 
 <span class="n">dependencies</span><span class="w"> </span><span class="o">{</span>
-<span class="w">    </span><span class="n">compileOnly</span><span class="w"> </span><span class="s1">'io.github.4source:scoreline-api:0.6.0+26.3'</span>
+<span class="w">    </span><span class="n">compileOnly</span><span class="w"> </span><span class="s1">'io.github.4source:scoreline-api:&lt;Scoreline version&gt;+&lt;Minecraft version&gt;'</span>
 <span class="o">}</span>
 </code></pre></div>
-<p>The version names Scoreline's version, then the Minecraft version your mod is for. <a href="https://central.sonatype.com/artifact/io.github.4source/scoreline-api">Maven Central</a> lists the newest one.</p>
+<p>Put in the newest version for your mod's Minecraft version, for example <code>0.6.0+26.3</code> for Scoreline 0.6.0 and Minecraft 26.3. <a href="https://central.sonatype.com/artifact/io.github.4source/scoreline-api">Maven Central</a> lists them all.</p>
 <p>Use <code>compileOnly</code>, and never pack the API into your mod's jar: Scoreline brings these classes itself.</p>
 <h2 id="3-write-the-provider">3. Write the provider<a class="headerlink" href="#3-write-the-provider" title="Permanent link">&para;</a></h2>
 <p>A provider is one class that lists your mod's stats. Scoreline asks it each time a server starts.</p>
@@ -1548,7 +1607,7 @@
 </code></pre></div>
 <p>Your mod's main class needs no code for this, and <code>neoforge.mods.toml</code> no entry for Scoreline.</p>
 <h2 id="5-name-the-stat">5. Name the stat<a class="headerlink" href="#5-name-the-stat" title="Permanent link">&para;</a></h2>
-<p>Scoreline builds the name's translation key from the ID: <code>stat.&lt;mod ID&gt;.&lt;path&gt;</code>. Put the text into your mod's language file.</p>
+<p>Scoreline builds the name's translation key from the ID: <code>stat.&lt;mod ID&gt;.&lt;path&gt;</code>. Put the text into your mod's language file; if the file already exists, as in a generated project, add the line to it.</p>
 <p><code>src/main/resources/assets/mymod/lang/en_us.json</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">    </span><span class="nt">"stat.mymod.level"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Level"</span>
@@ -1557,12 +1616,33 @@
 <p>Other languages go into files beside it, such as <code>de_de.json</code>. The server sends each player the text in their language, or the English one, so the files are needed also for a mod that is only on the server.</p>
 <h2 id="6-see-it-in-the-tab-list">6. See it in the TAB list<a class="headerlink" href="#6-see-it-in-the-tab-list" title="Permanent link">&para;</a></h2>
 <ol>
-<li><a href="../../download/">Download</a> Scoreline and put its jar into the <code>mods</code> folder of your development run's game folder: <code>run/mods</code> in a project made from NeoForge's template.</li>
+<li><a href="../../download/">Download</a> Scoreline and put its jar into the <code>mods</code> folder of your development run's game folder. That is <code>run/mods</code> with ModDevGradle and <code>runs/client/mods</code> with NeoGradle, unless your <code>build.gradle</code> sets another folder. Create it if it does not exist.</li>
 <li>Start the game with <code>./gradlew runClient</code> and create a world with commands allowed. The game's log now has the line <code>1 API stat definitions from mymod</code>.</li>
-<li>Open <strong>Mods → Scoreline → Config</strong> from the pause menu, click <strong>Stat columns</strong>, then a column's button. Your stat is on the <strong>General</strong> tab, with your mod's name at the right end of its row. Pick it and press <strong>Save</strong>.</li>
+<li>Open <strong>Mods → Scoreline → Config</strong> from the pause menu, click <strong>Stat columns</strong>, then a column's button. Your stat is on the <strong>General</strong> tab under the name from your language file, <em>Level</em>, with your mod's name at the right end of its row. To find it quickly, type <code>level</code> or your mod's name into the <a href="../../features/choosing-columns/#search">search field</a>. Pick it and press <strong>Save</strong>.</li>
 <li>Close the settings and hold TAB: the list has a column <em>Level</em>, also while you are alone in the world. <code>/xp add @s 5 levels</code> changes its value.</li>
 </ol>
 <p>If the stat is missing, search the log for a warning from Scoreline; <a href="../concepts/#when-something-goes-wrong">concepts</a> lists them.</p>
+<h2 id="7-optional-let-gradle-download-scoreline">7. Optional: let Gradle download Scoreline<a class="headerlink" href="#7-optional-let-gradle-download-scoreline" title="Permanent link">&para;</a></h2>
+<p>Instead of putting the jar into the <code>mods</code> folder yourself, you can have Gradle download Scoreline from CurseForge for your development runs. Add this to the same two blocks in your <code>build.gradle</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="n">repositories</span><span class="w"> </span><span class="o">{</span>
+<span class="w">    </span><span class="n">exclusiveContent</span><span class="w"> </span><span class="o">{</span>
+<span class="w">        </span><span class="n">forRepository</span><span class="w"> </span><span class="o">{</span><span class="w"> </span><span class="n">maven</span><span class="w"> </span><span class="o">{</span><span class="w"> </span><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'https://cursemaven.com'</span><span class="w"> </span><span class="o">}</span><span class="w"> </span><span class="o">}</span>
+<span class="w">        </span><span class="n">filter</span><span class="w"> </span><span class="o">{</span><span class="w"> </span><span class="n">includeGroup</span><span class="w"> </span><span class="s1">'curse.maven'</span><span class="w"> </span><span class="o">}</span>
+<span class="w">    </span><span class="o">}</span>
+<span class="o">}</span>
+
+<span class="n">dependencies</span><span class="w"> </span><span class="o">{</span>
+<span class="w">    </span><span class="n">localRuntime</span><span class="w"> </span><span class="s1">'curse.maven:scoreline-1845274:&lt;file ID&gt;'</span>
+<span class="o">}</span>
+</code></pre></div>
+<p>The file ID stands for one version of Scoreline. Open the version for your Minecraft version in <a href="https://www.curseforge.com/minecraft/mc-mods/scoreline/files">Scoreline's files on CurseForge</a>: the ID is the number at the end of the page's address, for example <code>10562009</code> for Scoreline 0.6.0 and Minecraft 26.3.</p>
+<p><code>localRuntime</code> loads Scoreline only in your own runs, so your mod does not depend on it. A generated project already has this configuration; in another project, add it above the <code>dependencies</code> block:</p>
+<div class="highlight"><pre><span></span><code><span class="n">configurations</span><span class="w"> </span><span class="o">{</span>
+<span class="w">    </span><span class="n">localRuntime</span>
+<span class="w">    </span><span class="n">runtimeClasspath</span><span class="o">.</span><span class="na">extendsFrom</span><span class="w"> </span><span class="n">localRuntime</span>
+<span class="o">}</span>
+</code></pre></div>
+<p>Then delete Scoreline's jar from the <code>mods</code> folder, so it is not there twice.</p>
 <h2 id="next-steps">Next steps<a class="headerlink" href="#next-steps" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../defining-stats/">Defining stats</a>: formats and units, stats about items, blocks and mobs, icons, players without a value.</li>

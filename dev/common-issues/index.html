@@ -454,17 +454,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-stats-change-only-every-now-and-then" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The stats change only every now and then
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#a-column-shows-only" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -487,17 +476,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#a-stat-has-a-name-such-as-statexamplemodbalance" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A stat has a name such as stat.examplemod.balance
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#the-stat-columns-buttons-are-greyed-out" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -513,6 +491,17 @@
     <span class="md-ellipsis">
       
         The mouse wheel does not change the hotbar slot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-stats-change-only-every-now-and-then" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The stats change only every now and then
       
     </span>
   </a>
@@ -546,6 +535,17 @@
     <span class="md-ellipsis">
       
         Another mod's changes to the player list are gone
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-stat-has-a-name-such-as-statexamplemodbalance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A stat has a name such as stat.examplemod.balance
       
     </span>
   </a>
@@ -1468,17 +1468,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-stats-change-only-every-now-and-then" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The stats change only every now and then
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#a-column-shows-only" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1501,17 +1490,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#a-stat-has-a-name-such-as-statexamplemodbalance" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A stat has a name such as stat.examplemod.balance
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#the-stat-columns-buttons-are-greyed-out" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1527,6 +1505,17 @@
     <span class="md-ellipsis">
       
         The mouse wheel does not change the hotbar slot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-stats-change-only-every-now-and-then" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The stats change only every now and then
       
     </span>
   </a>
@@ -1566,6 +1555,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#a-stat-has-a-name-such-as-statexamplemodbalance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A stat has a name such as stat.examplemod.balance
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1584,40 +1584,67 @@
 
 
 <h1 id="common-issues">Common issues<a class="headerlink" href="#common-issues" title="Permanent link">&para;</a></h1>
-<p>What you might run into, why it happens and what to do. Something missing or not solved here? Report it in the <a href="https://github.com/4Source/scoreline-minecraft-mod/issues">issue tracker</a>.</p>
+<p>What you might run into, why it happens and what to do. Something missing or not solved here? Ask in the <a href="https://github.com/4Source/scoreline-minecraft-mod/discussions/categories/q-a">Q&amp;A discussions</a>, or report a bug in the <a href="https://github.com/4Source/scoreline-minecraft-mod/issues">issue tracker</a>.</p>
 <h2 id="holding-tab-shows-nothing">Holding TAB shows nothing<a class="headerlink" href="#holding-tab-shows-nothing" title="Permanent link">&para;</a></h2>
-<p><strong>Cause:</strong> you are alone in your own world and have no stat columns, or only columns whose stats neither your game nor its mods have, such as those of a mod you removed. With no scoreboard objective in the list either, Minecraft shows no player list, and neither does Scoreline.</p>
-<p><strong>Fix:</strong> <a href="../features/choosing-columns/">choose at least one stat column</a>.</p>
+<p>You are alone in your own world and have no stat columns, or only columns whose stats neither your game nor its mods have, such as those of a mod you removed. With no scoreboard objective in the list either, Minecraft shows no player list, and neither does Scoreline.</p>
+<div class="admonition success">
+<p class="admonition-title">Fix</p>
+<p><a href="../features/choosing-columns/">Choose at least one stat column</a>.</p>
+</div>
 <h2 id="the-tab-list-has-no-stat-columns">The TAB list has no stat columns<a class="headerlink" href="#the-tab-list-has-no-stat-columns" title="Permanent link">&para;</a></h2>
-<p><strong>Cause:</strong> the server does not have Scoreline. Your game then shows Scoreline's list without stat columns, since only the server knows every player's stats.</p>
-<p><strong>Fix:</strong> ask the server's admin to <a href="../install/">install</a> Scoreline. In singleplayer and on a LAN world you host, your game is the server, so this does not happen there.</p>
-<h2 id="the-stats-change-only-every-now-and-then">The stats change only every now and then<a class="headerlink" href="#the-stats-change-only-every-now-and-then" title="Permanent link">&para;</a></h2>
-<p><strong>Cause:</strong> the server sets how often your game asks for fresh stats while you hold TAB: once a second by default. Between two answers the list shows the last values.</p>
-<p><strong>Fix:</strong> none needed on your side. A server admin can shorten the <a href="../admins/configuration/#refreshIntervalMillis">refresh interval</a>.</p>
+<p>The server does not have Scoreline. Your game then shows Scoreline's list without stat columns, since only the server knows every player's stats.</p>
+<div class="admonition success">
+<p class="admonition-title">Fix</p>
+<p>Ask the server's admin to <a href="../install/">install</a> Scoreline. In singleplayer and on a LAN world you host, your game is the server, so this does not happen there.</p>
+</div>
 <h2 id="a-column-shows-only">A column shows only "–"<a class="headerlink" href="#a-column-shows-only" title="Permanent link">&para;</a></h2>
-<p><strong>Cause:</strong> the server sends no value for this stat. Either it does not know the stat, for example one of a mod that only your game has, or it runs a Scoreline older than v0.5, which answers only play time and deaths. If the stat comes from a mod on the server, that mod may have failed: Scoreline then switches the stat off until the server restarts, and the server's log has a warning such as <code>Stat examplemod:balance of the mod examplemod failed and is switched off until the server restarts</code>, followed by the error.</p>
-<p><strong>Fix:</strong> <a href="../features/choosing-columns/">choose another stat</a> for the column, or ask the server's admin to update Scoreline. For a failed stat, the admin can report the error from the log to that mod's author and restart the server. A "–" for a moment after you press TAB is normal: the first values are still on their way. So is a "–" for single players only: the mod has no value for them.</p>
+<p>The server sends no value for this stat. Either it does not know the stat, for example one of a mod that only your game has, or it runs a Scoreline older than v0.5, which answers only play time and deaths. If the stat comes from a mod on the server, that mod may have failed: Scoreline then switches the stat off until the server restarts, and the server's log has a warning such as <code>Stat examplemod:balance of the mod examplemod failed and is switched off until the server restarts</code>, followed by the error.</p>
+<div class="admonition success">
+<p class="admonition-title">Fix</p>
+<p><a href="../features/choosing-columns/">Choose another stat</a> for the column, or ask the server's admin to update Scoreline. For a failed stat, the admin can report the error from the log to that mod's author and restart the server. A "–" for a moment after you press TAB is normal: the first values are still on their way. So is a "–" for single players only: the mod has no value for them.</p>
+</div>
 <h2 id="a-column-is-missing">A column is missing<a class="headerlink" href="#a-column-is-missing" title="Permanent link">&para;</a></h2>
-<p><strong>Cause:</strong> the list is too wide for your screen, so columns are left out from the right. Or neither your game nor this server has the column's stat, for example because it belongs to a mod of another server, or to one that was removed. While you are on a server with Scoreline, the column's button in the <a href="../features/choosing-columns/#the-stat-columns">settings</a> then has yellow text, and your game's log has a warning with the stat's ID. In the main menu and on a server without Scoreline there is neither, since a server you join later may have the stat.</p>
-<p><strong>Fix:</strong> put the stats that matter most into the first columns, or choose the shorter digital or decimal <a href="../players/configuration/#timeFormat">time format</a> or a smaller GUI scale. For a stat this server does not have, <a href="../features/choosing-columns/">choose another one</a>, or keep the column for the servers that have it.</p>
-<h2 id="a-stat-has-a-name-such-as-statexamplemodbalance">A stat has a name such as <code>stat.examplemod.balance</code><a class="headerlink" href="#a-stat-has-a-name-such-as-statexamplemodbalance" title="Permanent link">&para;</a></h2>
-<p><strong>Cause:</strong> the stat comes from a mod on the server that has no text for its name, neither in your language nor in English. The list then shows the text's key. The same happens with <code>stat_type.…</code> in place of a type.</p>
-<p><strong>Fix:</strong> none on your side; report it to the mod's author. The server's log has a warning that names the key and the file it is missing from.</p>
+<p>The list is too wide for your screen, so columns are left out from the right. Or neither your game nor this server has the column's stat, for example because it belongs to a mod of another server, or to one that was removed. While you are on a server with Scoreline, the column's button in the <a href="../features/choosing-columns/#the-stat-columns">settings</a> then has yellow text, and your game's log has a warning with the stat's ID. In the main menu and on a server without Scoreline there is neither, since a server you join later may have the stat.</p>
+<div class="admonition success">
+<p class="admonition-title">Fix</p>
+<p>Put the stats that matter most into the first columns, or choose the shorter digital or decimal <a href="../players/configuration/#timeFormat">time format</a> or a smaller GUI scale. For a stat this server does not have, <a href="../features/choosing-columns/">choose another one</a>, or keep the column for the servers that have it.</p>
+</div>
 <h2 id="the-stat-columns-buttons-are-greyed-out">The stat columns' buttons are greyed out<a class="headerlink" href="#the-stat-columns-buttons-are-greyed-out" title="Permanent link">&para;</a></h2>
-<p><strong>Cause:</strong> you opened the settings screen from the main menu. The game knows its items only once you are in a world, and the stat picker needs them.</p>
-<p><strong>Fix:</strong> join a world or a server, then open the settings screen from the pause menu.</p>
+<p>You opened the settings screen from the main menu. The game knows its items only once you are in a world, and the stat picker needs them.</p>
+<div class="admonition success">
+<p class="admonition-title">Fix</p>
+<p>Join a world or a server, then open the settings screen from the pause menu.</p>
+</div>
 <h2 id="the-mouse-wheel-does-not-change-the-hotbar-slot">The mouse wheel does not change the hotbar slot<a class="headerlink" href="#the-mouse-wheel-does-not-change-the-hotbar-slot" title="Permanent link">&para;</a></h2>
-<p><strong>Cause:</strong> while the TAB list is shown, the wheel <a href="../features/tab-list/#many-players-and-small-screens">scrolls the list</a>, also when all players fit.</p>
-<p><strong>Fix:</strong> release TAB, or use the number keys.</p>
+<p>While the TAB list is shown, the wheel <a href="../features/tab-list/#many-players-and-small-screens">scrolls the list</a>, also when all players fit.</p>
+<div class="admonition success">
+<p class="admonition-title">Fix</p>
+<p>Release TAB, or use the number keys.</p>
+</div>
+<h2 id="the-stats-change-only-every-now-and-then">The stats change only every now and then<a class="headerlink" href="#the-stats-change-only-every-now-and-then" title="Permanent link">&para;</a></h2>
+<p>The server sets how often your game asks for fresh stats while you hold TAB: once a second by default. Between two answers the list shows the last values.</p>
+<p>Nothing is wrong, so there is nothing to fix. A server admin can shorten the <a href="../admins/configuration/#refreshIntervalMillis">refresh interval</a>.</p>
 <h2 id="the-settings-screen-has-no-server-tab">The settings screen has no Server tab<a class="headerlink" href="#the-settings-screen-has-no-server-tab" title="Permanent link">&para;</a></h2>
-<p><strong>Cause:</strong> the Server tab shows the settings of the server your game runs itself, so it appears only in singleplayer and while you host a LAN world.</p>
-<p><strong>Fix:</strong> on someone else's server, its admin changes the <a href="../admins/configuration/">server configuration</a>.</p>
+<p>The Server tab shows the settings of the server your game runs itself, so it appears only in singleplayer and while you host a LAN world.</p>
+<div class="admonition success">
+<p class="admonition-title">Fix</p>
+<p>On someone else's server, its admin changes the <a href="../admins/configuration/">server configuration</a>.</p>
+</div>
 <h2 id="a-change-in-the-config-file-is-lost-or-ignored">A change in the config file is lost or ignored<a class="headerlink" href="#a-change-in-the-config-file-is-lost-or-ignored" title="Permanent link">&para;</a></h2>
-<p><strong>Cause:</strong> Scoreline reads its files only when it starts, and saving in the settings screen writes the whole file. An edit made while the game ran is therefore ignored until the next start, or overwritten by the settings screen. A value Scoreline cannot use is replaced by an allowed one, in the file too, with a warning in the log.</p>
-<p><strong>Fix:</strong> close the game or stop the server, edit the file, start again, and check the log for a warning from Scoreline. The <a href="../config-files/">config files</a> page has the rules.</p>
+<p>Scoreline reads its files only when it starts, and saving in the settings screen writes the whole file. An edit made while the game ran is therefore ignored until the next start, or overwritten by the settings screen. A value Scoreline cannot use is replaced by an allowed one, in the file too, with a warning in the log.</p>
+<div class="admonition success">
+<p class="admonition-title">Fix</p>
+<p>Close the game or stop the server, edit the file, start again, and check the log for a warning from Scoreline. The <a href="../config-files/">config files</a> page has the rules.</p>
+</div>
 <h2 id="another-mods-changes-to-the-player-list-are-gone">Another mod's changes to the player list are gone<a class="headerlink" href="#another-mods-changes-to-the-player-list-are-gone" title="Permanent link">&para;</a></h2>
-<p><strong>Cause:</strong> Scoreline draws its own player list in place of Minecraft's, so what other mods change in Minecraft's list, such as ping numbers or styling, does not appear in it.</p>
-<p><strong>Fix:</strong> none yet; see <a href="../features/tab-list/#other-mods">The TAB list</a>.</p>
+<p>Scoreline draws its own player list in place of Minecraft's, so what other mods change in Minecraft's list, such as ping numbers or styling, does not appear in it.</p>
+<p>There is no fix yet; see <a href="../features/tab-list/#other-mods">The TAB list</a>.</p>
+<h2 id="a-stat-has-a-name-such-as-statexamplemodbalance">A stat has a name such as <code>stat.examplemod.balance</code><a class="headerlink" href="#a-stat-has-a-name-such-as-statexamplemodbalance" title="Permanent link">&para;</a></h2>
+<p>The stat comes from a mod on the server that has no text for its name, neither in your language nor in English. The list then shows the text's key. The same happens with <code>stat_type.…</code> in place of a type.</p>
+<div class="admonition success">
+<p class="admonition-title">Fix</p>
+<p>Report it to the mod's author. The server's log has a warning that names the key and the file it is missing from.</p>
+</div>
 
 
 
