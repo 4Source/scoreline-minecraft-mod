@@ -1207,7 +1207,10 @@ The logo is seen first in store search lists, where it competes with other mod i
 
 ## Open points
 
-One design question is open, and waits for the graphs: whether combined stats are recorded as their own series, rebuilt from their inputs' tiles, or some of each (see Combined stats; decided with v0.13's plan). The other points can only be answered while building.
+Two design questions are open. The other points can only be answered while building.
+
+- [ ] What a player sees for a chosen column whose stat has the mode Off (decided with v0.7's plan). Either it counts as a stat the server lacks: left out of the TAB list, marked yellow in the settings, and not counted when the list shows to a player alone. Or it is handled separately, so the player learns why a stat they know, such as `minecraft.mined:minecraft.diamond_ore`, is missing: the server has it but does not share it.
+- [ ] Whether combined stats are recorded as their own series, rebuilt from their inputs' tiles, or some of each (see Combined stats; decided with v0.13's plan, when the graphs exist).
 
 **Decided**
 
